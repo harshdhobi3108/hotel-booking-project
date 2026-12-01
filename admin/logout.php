@@ -1,132 +1,363 @@
+
 <?php
 session_start();
+
+// Clear all session variables
+$_SESSION = [];
+
+// Remove session cookie
+if (ini_get("session.use_cookies")) {
+    $params = session_get_cookie_params();
+
+    setcookie(
+        session_name(),
+        '',
+        time() - 42000,
+        $params["path"],
+        $params["domain"],
+        $params["secure"],
+        $params["httponly"]
+    );
+}
+
+// Destroy session
 session_unset();
 session_destroy();
+
+// Prevent browser from caching protected pages
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+header("Pragma: no-cache");
+header("Expires: 0");
 ?>
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Logging out...</title>
 
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <!-- Auto redirect -->
-    <meta http-equiv="refresh" content="2;url=/hotel-booking/admin/login.php">
+    <title>Logging Out | HotelLux</title>
+
+    <meta http-equiv="refresh" content="3;url=/hotel-booking/admin/login.php">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
     <style>
 
         * {
+            margin: 0;
+            padding: 0;
             box-sizing: border-box;
         }
 
+        :root {
+            --navy: #111827;
+            --purple: #7565e8;
+            --purple-light: #a99dfb;
+            --muted: #9ba6b8;
+        }
+
         body {
-            margin: 0;
-            font-family: 'Poppins', sans-serif;
-            background: linear-gradient(135deg, #1e293b, #0f172a);
-
-            display: flex;
-            justify-content: center;
-            align-items: center;
-
             min-height: 100vh;
             padding: 20px;
-
-            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'DM Sans', sans-serif;
+            background:
+                radial-gradient(circle at 15% 15%, rgba(117,101,232,.15), transparent 35%),
+                linear-gradient(145deg, #111827, #172033 60%, #252447);
+            color: #fff;
         }
 
-        .logout-box {
-            background: rgba(255,255,255,0.05);
-            backdrop-filter: blur(12px);
-            padding: 40px;
-            border-radius: 18px;
-            text-align: center;
-
+        .logout-wrapper {
             width: 100%;
-            max-width: 380px;
-
-            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+            max-width: 440px;
+            text-align: center;
         }
 
-        .logout-box h2 {
-            margin-bottom: 10px;
-            font-size: 22px;
-            font-weight: 600;
+        /* LOGO */
+
+        .brand {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 11px;
+            margin-bottom: 35px;
         }
 
-        .logout-box p {
-            color: #cbd5e1;
-            font-size: 14px;
+        .brand-icon {
+            width: 43px;
+            height: 43px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--purple);
+            border-radius: 12px;
+            font-size: 19px;
+            box-shadow: 0 7px 20px rgba(117,101,232,.3);
+        }
+
+        .brand-name {
+            font-size: 23px;
+            font-weight: 800;
+            letter-spacing: -.8px;
+        }
+
+        .brand-name span {
+            color: var(--purple-light);
+        }
+
+        /* LOGOUT CARD */
+
+        .logout-card {
+            background: rgba(255,255,255,.055);
+            border: 1px solid rgba(255,255,255,.10);
+            border-radius: 20px;
+            padding: 46px 38px;
+            backdrop-filter: blur(15px);
+            box-shadow: 0 25px 65px rgba(0,0,0,.25);
+        }
+
+        .success-icon {
+            width: 76px;
+            height: 76px;
+            margin: 0 auto 27px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: rgba(117,101,232,.15);
+            border: 1px solid rgba(169,157,251,.25);
+            color: #b8adff;
+            font-size: 29px;
+            animation: appear .6s ease;
+        }
+
+        .eyebrow {
+            color: var(--purple-light);
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin-bottom: 13px;
+        }
+
+        h1 {
+            font-size: 25px;
+            font-weight: 800;
+            letter-spacing: -.6px;
+            margin-bottom: 12px;
+        }
+
+        .description {
+            color: #aeb8c9;
+            font-size: 13px;
+            line-height: 1.8;
+            max-width: 290px;
+            margin: 0 auto;
+        }
+
+        /* LOADER */
+
+        .loader-area {
+            margin: 30px auto 24px;
         }
 
         .loader {
-            margin: 20px auto;
-            width: 42px;
-            height: 42px;
-            border: 4px solid rgba(255,255,255,0.2);
-            border-top: 4px solid #ef4444;
+            width: 38px;
+            height: 38px;
+            margin: 0 auto 12px;
+            border: 3px solid rgba(255,255,255,.12);
+            border-top-color: var(--purple-light);
             border-radius: 50%;
-            animation: spin 1s linear infinite;
+            animation: spin .8s linear infinite;
+        }
+
+        .redirect-text {
+            color: #929db0;
+            font-size: 11px;
+        }
+
+        /* BUTTON */
+
+        .login-button {
+            width: 100%;
+            min-height: 49px;
+            margin-top: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            background: var(--purple);
+            color: #fff;
+            text-decoration: none;
+            border-radius: 9px;
+            font-size: 13px;
+            font-weight: 700;
+            transition: .25s ease;
+        }
+
+        .login-button:hover {
+            background: #6554d9;
+            transform: translateY(-2px);
+            box-shadow: 0 9px 22px rgba(117,101,232,.25);
+        }
+
+        /* SECURITY NOTE */
+
+        .security-note {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            color: #8290a5;
+            font-size: 11px;
+            margin-top: 25px;
+        }
+
+        .security-note i {
+            color: #6bc49a;
+        }
+
+        .footer {
+            margin-top: 27px;
+            color: #68768b;
+            font-size: 10px;
         }
 
         @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
+            to {
+                transform: rotate(360deg);
+            }
         }
 
-        .btn-login {
-            margin-top: 18px;
-            display: inline-block;
-            padding: 12px 18px;
-            width: 100%;
-
-            background: linear-gradient(135deg, #ef4444, #dc2626);
-            color: white;
-            text-decoration: none;
-            border-radius: 10px;
-
-            font-size: 14px;
-            font-weight: 500;
-
-            transition: 0.3s;
+        @keyframes appear {
+            from {
+                opacity: 0;
+                transform: scale(.75);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
         }
 
-        .btn-login:hover {
-            background: linear-gradient(135deg, #dc2626, #b91c1c);
-            transform: translateY(-2px);
-        }
+        /* RESPONSIVE */
 
-        /* ===== MOBILE PERFECT ===== */
         @media (max-width: 480px) {
 
-            .logout-box {
-                padding: 25px;
-                border-radius: 14px;
+            body {
+                padding: 16px;
             }
 
-            .logout-box h2 {
-                font-size: 20px;
+            .brand {
+                margin-bottom: 27px;
             }
 
-            .loader {
-                width: 36px;
-                height: 36px;
+            .logout-card {
+                padding: 38px 23px;
+                border-radius: 16px;
+            }
+
+            h1 {
+                font-size: 22px;
+            }
+
+            .success-icon {
+                width: 68px;
+                height: 68px;
+                font-size: 25px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .01ms !important;
             }
         }
 
     </style>
+
 </head>
 
 <body>
 
-<div class="logout-box">
-    <h2>Logging Out...</h2>
-    <div class="loader"></div>
-    <p>You are being securely logged out.</p>
+<div class="logout-wrapper">
 
-    <a href="/hotel-booking/admin/login.php" class="btn-login">
-        Go to Login
-    </a>
+    <!-- BRAND -->
+
+    <div class="brand">
+
+        <div class="brand-icon">
+            <i class="fa-solid fa-hotel"></i>
+        </div>
+
+        <div class="brand-name">
+            Hotel<span>Lux</span>
+        </div>
+
+    </div>
+
+
+    <!-- LOGOUT CARD -->
+
+    <div class="logout-card">
+
+        <div class="success-icon">
+            <i class="fa-solid fa-check"></i>
+        </div>
+
+        <div class="eyebrow">
+            Secure Session Ended
+        </div>
+
+        <h1>You have logged out</h1>
+
+        <p class="description">
+            Your HotelLux administrator session has been securely closed.
+            Thank you for managing your hotel with us.
+        </p>
+
+
+        <div class="loader-area">
+
+            <div class="loader"></div>
+
+            <div class="redirect-text">
+                Redirecting you to the login page...
+            </div>
+
+        </div>
+
+
+        <a href="/hotel-booking/admin/login.php" class="login-button">
+            <i class="fa-solid fa-arrow-right-to-bracket"></i>
+            Return to Login
+        </a>
+
+
+        <div class="security-note">
+            <i class="fa-solid fa-shield-halved"></i>
+            Your administrator session has been cleared
+        </div>
+
+    </div>
+
+
+    <div class="footer">
+        &copy; <?php echo date('Y'); ?> HotelLux. All rights reserved.
+    </div>
+
 </div>
 
 </body>

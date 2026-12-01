@@ -2,3 +2,6 @@
 /.env
 /node_modules/
 debug.txt
+vendor.zip
+uploads/invoices/
+uploads/profile/
