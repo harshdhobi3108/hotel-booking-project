@@ -1,12 +1,83 @@
-
 <?php
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 
 $currentPage = basename($_SERVER['PHP_SELF']);
 $currentPath = str_replace('\\', '/', $_SERVER['PHP_SELF']);
 
-function sidebarActive($path, $currentPath) {
-    return strpos($currentPath, $path) === 0 ? 'active' : '';
+$adminRole = $_SESSION['admin_role'] ?? 'admin';
+
+// Role permissions for sidebar navigation
+$sidebarPermissions = [
+
+    'admin' => [
+        'dashboard',
+        'rooms',
+        'availability',
+        'bookings',
+        'calendar',
+        'customers',
+        'revenue',
+        'staff'
+    ],
+
+    'manager' => [
+        'dashboard',
+        'rooms',
+        'availability',
+        'bookings',
+        'calendar',
+        'customers',
+        'revenue'
+    ],
+
+    'receptionist' => [
+        'dashboard',
+        'availability',
+        'bookings',
+        'calendar',
+        'customers'
+    ],
+
+    'housekeeping' => [
+        'availability'
+    ],
+
+    'accountant' => [
+        'dashboard',
+        'bookings',
+        'calendar',
+        'revenue'
+    ]
+
+];
+
+// Current role permissions
+$allowedMenuItems = $sidebarPermissions[$adminRole] ?? [];
+
+// Helper to check sidebar permission
+if (!function_exists('sidebarCanAccess')) {
+    function sidebarCanAccess($permission)
+    {
+        global $allowedMenuItems;
+
+        return in_array($permission, $allowedMenuItems, true);
+    }
 }
+
+// Helper for active menu
+if (!function_exists('sidebarActive')) {
+    function sidebarActive($path, $currentPath)
+    {
+        return strpos($currentPath, $path) === 0 ? 'active' : '';
+    }
+}
+
+$adminName = $_SESSION['admin_name'] ?? 'Administrator';
+$adminRoleLabel = $_SESSION['admin_role_label'] ?? ucfirst($adminRole);
+$staffId = $_SESSION['admin_staff_id'] ?? '';
 
 ?>
 
@@ -39,6 +110,8 @@ function sidebarActive($path, $currentPath) {
         <nav class="nav-menu">
 
             <!-- DASHBOARD -->
+            <?php if (sidebarCanAccess('dashboard')): ?>
+
             <a
                 href="/hotel-booking/admin/dashboard.php"
                 class="nav-link <?= $currentPage === 'dashboard.php' && strpos($currentPath, '/admin/') !== false ? 'active' : '' ?>"
@@ -50,11 +123,15 @@ function sidebarActive($path, $currentPath) {
                 <span class="nav-label">Dashboard</span>
             </a>
 
+            <?php endif; ?>
+
 
             <!-- ROOMS -->
+            <?php if (sidebarCanAccess('rooms')): ?>
+
             <a
                 href="/hotel-booking/admin/modules/rooms/list.php"
-                class="nav-link <?= sidebarActive('/admin/modules/rooms/', $currentPath) && (strpos($currentPath, '/admin/modules/rooms/list.php') !== false || strpos($currentPath, '/admin/modules/rooms/add.php') !== false || strpos($currentPath, '/admin/modules/rooms/edit.php') !== false) ? 'active' : '' ?>"
+                class="nav-link <?= strpos($currentPath, '/admin/modules/rooms/') !== false && strpos($currentPath, 'availability.php') === false ? 'active' : '' ?>"
             >
                 <span class="nav-icon">
                     <i class="fa-solid fa-bed"></i>
@@ -63,8 +140,12 @@ function sidebarActive($path, $currentPath) {
                 <span class="nav-label">Rooms</span>
             </a>
 
+            <?php endif; ?>
+
 
             <!-- ROOM AVAILABILITY -->
+            <?php if (sidebarCanAccess('availability')): ?>
+
             <a
                 href="/hotel-booking/admin/modules/rooms/availability.php"
                 class="nav-link <?= strpos($currentPath, '/admin/modules/rooms/availability.php') !== false ? 'active' : '' ?>"
@@ -76,11 +157,15 @@ function sidebarActive($path, $currentPath) {
                 <span class="nav-label">Room Availability</span>
             </a>
 
+            <?php endif; ?>
+
 
             <!-- BOOKINGS -->
+            <?php if (sidebarCanAccess('bookings')): ?>
+
             <a
                 href="/hotel-booking/admin/modules/bookings/list.php"
-                class="nav-link <?= strpos($currentPath, '/admin/modules/bookings/') !== false && strpos($currentPath, '/admin/modules/bookings/calendar.php') === false && strpos($currentPath, '/admin/modules/bookings/view.php') === false && strpos($currentPath, '/admin/modules/bookings/edit.php') === false ? 'active' : '' ?>"
+                class="nav-link <?= strpos($currentPath, '/admin/modules/bookings/') !== false && strpos($currentPath, 'calendar.php') === false && strpos($currentPath, 'view.php') === false && strpos($currentPath, 'edit.php') === false ? 'active' : '' ?>"
             >
                 <span class="nav-icon">
                     <i class="fa-solid fa-book-open"></i>
@@ -89,8 +174,12 @@ function sidebarActive($path, $currentPath) {
                 <span class="nav-label">Bookings</span>
             </a>
 
+            <?php endif; ?>
+
 
             <!-- RESERVATION CALENDAR -->
+            <?php if (sidebarCanAccess('calendar')): ?>
+
             <a
                 href="/hotel-booking/admin/modules/bookings/calendar.php"
                 class="nav-link <?= strpos($currentPath, '/admin/modules/bookings/calendar.php') !== false ? 'active' : '' ?>"
@@ -102,8 +191,12 @@ function sidebarActive($path, $currentPath) {
                 <span class="nav-label">Reservation Calendar</span>
             </a>
 
+            <?php endif; ?>
 
-            <!-- USERS -->
+
+            <!-- CUSTOMERS -->
+            <?php if (sidebarCanAccess('customers')): ?>
+
             <a
                 href="/hotel-booking/admin/modules/users/list.php"
                 class="nav-link <?= strpos($currentPath, '/admin/modules/users/') !== false ? 'active' : '' ?>"
@@ -115,8 +208,12 @@ function sidebarActive($path, $currentPath) {
                 <span class="nav-label">Customers</span>
             </a>
 
+            <?php endif; ?>
+
 
             <!-- REVENUE -->
+            <?php if (sidebarCanAccess('revenue')): ?>
+
             <a
                 href="/hotel-booking/admin/modules/reports/revenue.php"
                 class="nav-link <?= strpos($currentPath, '/admin/modules/reports/') !== false ? 'active' : '' ?>"
@@ -128,6 +225,25 @@ function sidebarActive($path, $currentPath) {
                 <span class="nav-label">Revenue & Payments</span>
             </a>
 
+            <?php endif; ?>
+
+
+            <!-- STAFF MANAGEMENT -->
+            <?php if (sidebarCanAccess('staff')): ?>
+
+            <a
+                href="/hotel-booking/admin/modules/staff/list.php"
+                class="nav-link <?= strpos($currentPath, '/admin/modules/staff/') !== false ? 'active' : '' ?>"
+            >
+                <span class="nav-icon">
+                    <i class="fa-solid fa-user-shield"></i>
+                </span>
+
+                <span class="nav-label">Staff Management</span>
+            </a>
+
+            <?php endif; ?>
+
         </nav>
 
     </div>
@@ -136,22 +252,59 @@ function sidebarActive($path, $currentPath) {
     <!-- SIDEBAR FOOTER -->
     <div class="sidebar-footer">
 
-        <div class="sidebar-footer-info">
-            <div class="footer-status-dot"></div>
-            <span>Admin Panel</span>
-            <span class="footer-version">v1.0</span>
+        <!-- STAFF INFO -->
+        <div class="sidebar-staff-info">
+
+            <div class="staff-avatar">
+                <i class="fa-solid fa-user"></i>
+            </div>
+
+            <div class="staff-details">
+
+                <span class="staff-name">
+                    <?= htmlspecialchars($adminName, ENT_QUOTES, 'UTF-8') ?>
+                </span>
+
+                <span class="staff-role">
+                    <?= htmlspecialchars($adminRoleLabel, ENT_QUOTES, 'UTF-8') ?>
+                </span>
+
+                <?php if (!empty($staffId)): ?>
+                    <span class="staff-id">
+                        <?= htmlspecialchars($staffId, ENT_QUOTES, 'UTF-8') ?>
+                    </span>
+                <?php endif; ?>
+
+            </div>
+
         </div>
 
+
+        <!-- STATUS -->
+        <div class="sidebar-footer-info">
+
+            <div class="footer-status-dot"></div>
+
+            <span>System Online</span>
+
+            <span class="footer-version">v1.0</span>
+
+        </div>
+
+
+        <!-- LOGOUT -->
         <a
             href="/hotel-booking/admin/logout.php"
             class="logout-link"
             onclick="return confirm('Are you sure you want to logout?')"
         >
+
             <span class="nav-icon">
                 <i class="fa-solid fa-arrow-right-from-bracket"></i>
             </span>
 
             <span class="nav-label">Logout</span>
+
         </a>
 
     </div>
@@ -197,13 +350,13 @@ function sidebarActive($path, $currentPath) {
 }
 
 
-/* =========================================
-   BRAND
-========================================= */
+/* BRAND */
 
 .sidebar-brand {
     padding: 25px 10px 24px;
+
     border-bottom: 1px solid rgba(255,255,255,0.07);
+
     margin-bottom: 25px;
 }
 
@@ -255,9 +408,7 @@ function sidebarActive($path, $currentPath) {
 }
 
 
-/* =========================================
-   NAVIGATION CONTENT
-========================================= */
+/* NAVIGATION */
 
 .sidebar-content {
     flex: 1;
@@ -281,9 +432,7 @@ function sidebarActive($path, $currentPath) {
 }
 
 
-/* =========================================
-   NAVIGATION LINKS
-========================================= */
+/* LINKS */
 
 .nav-link {
     position: relative;
@@ -370,9 +519,77 @@ function sidebarActive($path, $currentPath) {
 }
 
 
-/* =========================================
-   SIDEBAR FOOTER
-========================================= */
+/* STAFF INFORMATION */
+
+.sidebar-staff-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    padding: 12px 9px;
+
+    margin-bottom: 15px;
+
+    background: rgba(255,255,255,0.035);
+
+    border: 1px solid rgba(255,255,255,0.055);
+
+    border-radius: 10px;
+}
+
+.staff-avatar {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    background: rgba(111,91,210,0.2);
+
+    color: #b8aaff;
+
+    border-radius: 9px;
+
+    font-size: 13px;
+}
+
+.staff-details {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+
+    min-width: 0;
+}
+
+.staff-name {
+    color: #f0f2f8;
+
+    font-size: 11px;
+    font-weight: 700;
+
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.staff-role {
+    color: #a99af5;
+
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.staff-id {
+    color: #6f7c92;
+
+    font-size: 9px;
+    letter-spacing: .5px;
+}
+
+
+/* FOOTER */
 
 .sidebar-footer {
     padding: 15px 0 18px;
@@ -390,6 +607,7 @@ function sidebarActive($path, $currentPath) {
     margin-bottom: 12px;
 
     color: #8491a7;
+
     font-size: 10px;
     font-weight: 600;
 }
@@ -399,6 +617,7 @@ function sidebarActive($path, $currentPath) {
     height: 7px;
 
     border-radius: 50%;
+
     background: #35bd83;
 
     box-shadow: 0 0 8px rgba(53,189,131,0.35);
@@ -406,14 +625,14 @@ function sidebarActive($path, $currentPath) {
 
 .footer-version {
     margin-left: auto;
+
     color: #647187;
+
     font-size: 9px;
 }
 
 
-/* =========================================
-   LOGOUT
-========================================= */
+/* LOGOUT */
 
 .logout-link {
     display: flex;
@@ -447,9 +666,7 @@ function sidebarActive($path, $currentPath) {
 }
 
 
-/* =========================================
-   SCROLLBAR
-========================================= */
+/* SCROLLBAR */
 
 .sidebar::-webkit-scrollbar {
     width: 4px;
@@ -469,15 +686,15 @@ function sidebarActive($path, $currentPath) {
 }
 
 
-/* =========================================
-   MOBILE RESPONSIVE
-========================================= */
+/* MOBILE */
 
 @media (max-width: 768px) {
 
     .sidebar {
         width: 250px;
+
         transform: translateX(-100%);
+
         box-shadow: 10px 0 30px rgba(0,0,0,0.18);
     }
 

@@ -7,339 +7,642 @@ if (isset($_SESSION['user_email'])) {
 }
 
 $error = "";
+
 if (isset($_GET['error'])) {
-    $error = "Something went wrong!";
+    $error = "Something went wrong. Please check your details and try again.";
 }
 ?>
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Sign Up - Hotel Booking</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-  <!-- GOOGLE FONT -->
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <title>Create Account | HotelLux</title>
+    <meta name="description" content="Create your HotelLux account and discover a better hotel booking experience.">
 
-  <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-      font-family: 'Poppins', sans-serif;
-    }
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
 
-    body {
-      height: 100vh;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      background: linear-gradient(135deg, #240046, #5a189a, #9d4edd);
-    }
+    <style>
+        :root {
+            --navy: #111827;
+            --navy-light: #1e293b;
+            --purple: #7651c9;
+            --purple-dark: #6040ae;
+            --text: #202334;
+            --muted: #85899a;
+            --border: #e8e8ef;
+            --background: #f7f7fa;
+        }
 
-    .auth-container {
-      width: 100%;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
 
-    .auth-card {
-      width: 400px;
-      padding: 40px 30px;
-      border-radius: 18px;
-      background: rgba(255, 255, 255, 0.1);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
-      text-align: center;
-      color: white;
-      animation: fadeIn 0.6s ease;
-    }
+        body {
+            min-height: 100vh;
+            font-family: 'DM Sans', sans-serif;
+            background: var(--background);
+            color: var(--text);
+        }
 
-    @keyframes fadeIn {
-      from {
-        opacity: 0;
-        transform: translateY(25px);
-      }
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
-    }
+        .auth-layout {
+            min-height: 100vh;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+        }
 
-    .auth-card h2 {
-      font-weight: 600;
-      margin-bottom: 8px;
-    }
+        /* LEFT IMAGE PANEL */
 
-    .subtitle {
-      font-size: 14px;
-      color: #ddd;
-      margin-bottom: 25px;
-    }
+        .visual-panel {
+            position: relative;
+            min-height: 100vh;
+            background:
+                linear-gradient(
+                    180deg,
+                    rgba(10, 16, 30, 0.18) 0%,
+                    rgba(10, 16, 30, 0.45) 45%,
+                    rgba(10, 16, 30, 0.90) 100%
+                ),
+                url('/hotel-booking/assets/images/hotel.jpg') center/cover no-repeat;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 48px 55px;
+            color: #fff;
+        }
 
-    .input-group {
-      position: relative;
-      margin-bottom: 20px;
-    }
+        .brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            color: #fff;
+            text-decoration: none;
+        }
 
-    .input-group input {
-      width: 100%;
-      padding: 12px;
-      border-radius: 10px;
-      border: 1px solid rgba(255,255,255,0.3);
-      background: transparent;
-      color: white;
-      outline: none;
-      font-size: 14px;
-    }
+        .brand-mark {
+            width: 42px;
+            height: 42px;
+            border: 1px solid rgba(255,255,255,.65);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Playfair Display', serif;
+            font-size: 24px;
+        }
 
-    .input-group label {
-      position: absolute;
-      top: 50%;
-      left: 12px;
-      transform: translateY(-50%);
-      font-size: 13px;
-      color: #ccc;
-      pointer-events: none;
-      transition: 0.3s;
-    }
+        .brand-name {
+            font-family: 'Playfair Display', serif;
+            font-size: 25px;
+            letter-spacing: .3px;
+        }
 
-    .input-group input:focus + label,
-    .input-group input:valid + label {
-      top: -8px;
-      font-size: 11px;
-      color: #c77dff;
-    }
+        .visual-content {
+            max-width: 490px;
+            padding-bottom: 35px;
+        }
 
-    .login-btn {
-      width: 100%;
-      padding: 12px;
-      border: none;
-      border-radius: 10px;
-      background: linear-gradient(135deg, #7b2cbf, #9d4edd);
-      color: white;
-      font-weight: 500;
-      cursor: pointer;
-      transition: 0.3s;
-    }
+        .eyebrow {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 2.5px;
+            text-transform: uppercase;
+            color: #d9c8ff;
+            margin-bottom: 22px;
+        }
 
-    .login-btn:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 10px 20px rgba(157, 78, 221, 0.4);
-    }
+        .visual-content h1 {
+            font-family: 'Playfair Display', serif;
+            font-size: clamp(38px, 4.2vw, 59px);
+            font-weight: 500;
+            line-height: 1.15;
+            margin-bottom: 22px;
+        }
 
-    .google-btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      padding: 12px;
-      border-radius: 10px;
-      text-decoration: none;
-      background: white;
-      color: #333;
-      margin-top: 15px;
-      font-weight: 500;
-      transition: 0.3s;
-    }
+        .visual-content p {
+            max-width: 410px;
+            color: rgba(255,255,255,.78);
+            font-size: 15px;
+            line-height: 1.9;
+        }
 
-    .google-btn img {
-      width: 18px;
-    }
+        .visual-footer {
+            font-size: 12px;
+            color: rgba(255,255,255,.65);
+            letter-spacing: .3px;
+        }
 
-    .google-btn:hover {
-      transform: scale(1.02);
-    }
+        /* RIGHT FORM PANEL */
 
-    .divider {
-      margin: 20px 0;
-      font-size: 12px;
-      color: #ccc;
-      display: flex;
-      align-items: center;
-    }
+        .form-panel {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 45px 35px;
+            background: #fff;
+        }
 
-    .divider::before,
-    .divider::after {
-      content: "";
-      flex: 1;
-      border-bottom: 1px solid rgba(255,255,255,0.2);
-    }
+        .form-container {
+            width: 100%;
+            max-width: 430px;
+            animation: appear .55s ease both;
+        }
 
-    .divider span {
-      margin: 0 10px;
-    }
+        @keyframes appear {
+            from {
+                opacity: 0;
+                transform: translateY(15px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
 
-    .links {
-      margin-top: 15px;
-      font-size: 13px;
-    }
+        .mobile-brand {
+            display: none;
+        }
 
-    .links a {
-      color: #e0aaff;
-      text-decoration: none;
-      font-weight: 500;
-    }
+        .form-heading {
+            margin-bottom: 30px;
+        }
 
-    .links a:hover {
-      text-decoration: underline;
-    }
+        .form-heading .eyebrow {
+            color: var(--purple);
+            margin-bottom: 12px;
+        }
 
-    .error {
-      color: #ff6b6b;
-      font-size: 13px;
-      margin-bottom: 10px;
-    }
+        .form-heading h2 {
+            font-family: 'Playfair Display', serif;
+            font-size: 38px;
+            font-weight: 600;
+            color: var(--navy);
+            margin-bottom: 10px;
+        }
 
-    /* ================= RESPONSIVE FIX ================= */
+        .form-heading p {
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.7;
+        }
 
-    /* Tablets */
-    @media (max-width: 768px) {
-      .auth-card {
-        width: 90%;
-        padding: 30px 20px;
-      }
+        .error-message {
+            padding: 13px 15px;
+            border: 1px solid #f3caca;
+            background: #fff5f5;
+            color: #bd3838;
+            border-radius: 9px;
+            font-size: 13px;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
 
-      .auth-card h2 {
-        font-size: 20px;
-      }
+        .form-group {
+            margin-bottom: 17px;
+        }
 
-      .subtitle {
-        font-size: 13px;
-      }
+        .form-group label {
+            display: block;
+            color: #343849;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
 
-      .login-btn,
-      .google-btn {
-        padding: 11px;
-        font-size: 14px;
-      }
-    }
+        .input-wrap {
+            position: relative;
+        }
 
-    /* Mobile */
-    @media (max-width: 480px) {
-      body {
-        padding: 15px;
-        align-items: flex-start; /* 👈 important for small screens */
-      }
+        .form-group input {
+            width: 100%;
+            height: 51px;
+            padding: 0 15px;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            background: #fff;
+            color: var(--text);
+            font-family: 'DM Sans', sans-serif;
+            font-size: 14px;
+            outline: none;
+            transition: border-color .2s, box-shadow .2s;
+        }
 
-      .auth-card {
-        width: 100%;
-        padding: 25px 15px;
-        border-radius: 14px;
-        margin-top: 20px;
-      }
+        .form-group input::placeholder {
+            color: #b0b2bd;
+        }
 
-      .auth-card h2 {
-        font-size: 18px;
-      }
+        .form-group input:focus {
+            border-color: var(--purple);
+            box-shadow: 0 0 0 3px rgba(118,81,201,.10);
+        }
 
-      .subtitle {
-        font-size: 12px;
-      }
+        .password-input {
+            padding-right: 65px !important;
+        }
 
-      .input-group input {
-        padding: 10px;
-        font-size: 14px;
-      }
+        .toggle-password {
+            position: absolute;
+            right: 13px;
+            top: 50%;
+            transform: translateY(-50%);
+            border: none;
+            background: transparent;
+            color: var(--purple);
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
 
-      .login-btn {
-        padding: 10px;
-        font-size: 14px;
-      }
+        .password-hint {
+            margin-top: 7px;
+            font-size: 11px;
+            color: var(--muted);
+        }
 
-      .google-btn {
-        padding: 10px;
-        font-size: 13px;
-      }
+        .submit-btn {
+            width: 100%;
+            height: 52px;
+            margin-top: 8px;
+            border: none;
+            border-radius: 9px;
+            background: var(--purple);
+            color: #fff;
+            font-family: 'DM Sans', sans-serif;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background .2s, transform .2s, box-shadow .2s;
+        }
 
-      .links {
-        font-size: 12px;
-      }
-    }
+        .submit-btn:hover {
+            background: var(--purple-dark);
+            transform: translateY(-1px);
+            box-shadow: 0 8px 20px rgba(96,64,174,.2);
+        }
 
-    /* ================= FINAL PERFECT CENTER FIX ================= */
+        .divider {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin: 24px 0;
+            color: #a0a2ad;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 1px;
+        }
 
-/* Fix full height stretching */
-body {
-  min-height: 100dvh;
-  height: auto;
-}
+        .divider::before,
+        .divider::after {
+            content: "";
+            flex: 1;
+            height: 1px;
+            background: var(--border);
+        }
 
-/* Make container control spacing properly */
-.auth-container {
-  min-height: 100dvh;
-}
+        .google-btn {
+            height: 51px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 11px;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            text-decoration: none;
+            color: #343849;
+            font-size: 13px;
+            font-weight: 600;
+            transition: background .2s, border-color .2s;
+        }
 
-/* Mobile optimization */
-@media (max-width: 480px) {
+        .google-btn:hover {
+            background: #faf9fd;
+            border-color: #cfc3e9;
+        }
 
-  .auth-container {
-    align-items: flex-start; /* move slightly down */
-    padding-top: 30px;
-    padding-bottom: 30px;
-  }
+        .google-btn img {
+            width: 19px;
+            height: 19px;
+            object-fit: contain;
+        }
 
-  .auth-card {
-    margin: 0 auto;
-  }
-}
-  </style>
+        .login-link {
+            text-align: center;
+            margin-top: 26px;
+            font-size: 13px;
+            color: var(--muted);
+        }
 
+        .login-link a {
+            color: var(--purple);
+            text-decoration: none;
+            font-weight: 700;
+        }
+
+        .login-link a:hover {
+            text-decoration: underline;
+        }
+
+        .form-legal {
+            margin-top: 24px;
+            text-align: center;
+            color: #a0a2ad;
+            font-size: 11px;
+            line-height: 1.7;
+        }
+
+        /* RESPONSIVE */
+
+        @media (max-width: 900px) {
+            .auth-layout {
+                grid-template-columns: 0.85fr 1.15fr;
+            }
+
+            .visual-panel {
+                padding: 35px;
+            }
+
+            .form-panel {
+                padding: 35px 25px;
+            }
+
+            .visual-content h1 {
+                font-size: 42px;
+            }
+        }
+
+        @media (max-width: 650px) {
+            .auth-layout {
+                display: block;
+                min-height: 100vh;
+            }
+
+            .visual-panel {
+                display: none;
+            }
+
+            .form-panel {
+                min-height: 100vh;
+                padding: 35px 23px;
+                align-items: flex-start;
+            }
+
+            .form-container {
+                max-width: 430px;
+                margin: 0 auto;
+            }
+
+            .mobile-brand {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                margin-bottom: 42px;
+                color: var(--navy);
+                text-decoration: none;
+            }
+
+            .mobile-brand .brand-mark {
+                border-color: #ded6ed;
+                color: var(--purple);
+            }
+
+            .mobile-brand .brand-name {
+                color: var(--navy);
+            }
+
+            .form-heading h2 {
+                font-size: 34px;
+            }
+        }
+
+        @media (max-width: 380px) {
+            .form-panel {
+                padding: 28px 17px;
+            }
+
+            .form-heading h2 {
+                font-size: 30px;
+            }
+
+            .mobile-brand {
+                margin-bottom: 32px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: .01ms !important;
+                transition-duration: .01ms !important;
+            }
+        }
+    </style>
 </head>
+
 <body>
 
-<div class="auth-container">
-  <div class="auth-card">
+<div class="auth-layout">
 
-    <h2>HotelLux</h2>
-    <p class="subtitle">Join us and start booking hotel rooms</p>
+    <!-- LEFT VISUAL SECTION -->
+    <section class="visual-panel">
 
-    <?php if ($error): ?>
-      <div class="error"><?php echo $error; ?></div>
-    <?php endif; ?>
+        <a href="../index.php" class="brand">
+            <span class="brand-mark">H</span>
+            <span class="brand-name">HotelLux</span>
+        </a>
 
-    <form action="/hotel-booking/auth/register_process.php" method="POST">
+        <div class="visual-content">
+            <span class="eyebrow">A better way to stay</span>
 
-      <div class="input-group">
-        <input type="text" name="name" required>
-        <label>Full Name</label>
-      </div>
+            <h1>Your next memorable stay starts here.</h1>
 
-      <div class="input-group">
-        <input type="email" name="email" required>
-        <label>Email</label>
-      </div>
+            <p>
+                Create your HotelLux account and discover thoughtfully
+                selected spaces, effortless reservations and a more
+                comfortable way to travel.
+            </p>
+        </div>
 
-      <div class="input-group">
-        <input type="password" name="password" required>
-        <label>Password</label>
-      </div>
+        <div class="visual-footer">
+            © <?php echo date("Y"); ?> HotelLux. All rights reserved.
+        </div>
 
-      <div class="input-group">
-        <input type="password" name="confirm_password" required>
-        <label>Confirm Password</label>
-      </div>
+    </section>
 
-      <button type="submit" class="login-btn">Sign Up</button>
-    </form>
 
-    <div class="divider"><span>OR</span></div>
+    <!-- RIGHT REGISTRATION SECTION -->
+    <main class="form-panel">
 
-    <a href="google_auth.php" class="google-btn">
-      <img src="https://cdn-icons-png.flaticon.com/512/281/281764.png">
-      Continue with Google
-    </a>
+        <div class="form-container">
 
-    <div class="links">
-      <p>Already have an account? <a href="login.php">Login</a></p>
-    </div>
+            <a href="../index.php" class="mobile-brand">
+                <span class="brand-mark">H</span>
+                <span class="brand-name">HotelLux</span>
+            </a>
 
-  </div>
+            <div class="form-heading">
+                <span class="eyebrow">JOIN HOTEL LUX</span>
+
+                <h2>Create your account</h2>
+
+                <p>
+                    Enter your details below to get started with
+                    your HotelLux experience.
+                </p>
+            </div>
+
+            <?php if ($error): ?>
+                <div class="error-message" role="alert">
+                    <?php echo htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?>
+                </div>
+            <?php endif; ?>
+
+
+            <form action="/hotel-booking/auth/register_process.php" method="POST">
+
+                <div class="form-group">
+                    <label for="name">Full name</label>
+
+                    <input
+                        type="text"
+                        id="name"
+                        name="name"
+                        placeholder="Enter your full name"
+                        autocomplete="name"
+                        maxlength="150"
+                        required
+                    >
+                </div>
+
+
+                <div class="form-group">
+                    <label for="email">Email address</label>
+
+                    <input
+                        type="email"
+                        id="email"
+                        name="email"
+                        placeholder="you@example.com"
+                        autocomplete="email"
+                        required
+                    >
+                </div>
+
+
+                <div class="form-group">
+                    <label for="password">Password</label>
+
+                    <div class="input-wrap">
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            class="password-input"
+                            placeholder="Enter your password"
+                            autocomplete="new-password"
+                            required
+                        >
+
+                        <button
+                            type="button"
+                            class="toggle-password"
+                            data-target="password"
+                            aria-label="Show password"
+                        >Show</button>
+                    </div>
+
+                    <p class="password-hint">
+                        Use a strong password that you don't use elsewhere.
+                    </p>
+                </div>
+
+
+                <div class="form-group">
+                    <label for="confirm_password">Confirm password</label>
+
+                    <div class="input-wrap">
+                        <input
+                            type="password"
+                            id="confirm_password"
+                            name="confirm_password"
+                            class="password-input"
+                            placeholder="Re-enter your password"
+                            autocomplete="new-password"
+                            required
+                        >
+
+                        <button
+                            type="button"
+                            class="toggle-password"
+                            data-target="confirm_password"
+                            aria-label="Show confirm password"
+                        >Show</button>
+                    </div>
+                </div>
+
+
+                <button type="submit" class="submit-btn">
+                    Create Account
+                </button>
+
+            </form>
+
+
+            <div class="divider">
+                <span>OR CONTINUE WITH</span>
+            </div>
+
+
+            <a href="google_auth.php" class="google-btn">
+                <img
+                    src="https://cdn-icons-png.flaticon.com/512/281/281764.png"
+                    alt=""
+                >
+                Continue with Google
+            </a>
+
+
+            <div class="login-link">
+                Already have an account?
+                <a href="login.php">Sign in</a>
+            </div>
+
+
+            <div class="form-legal">
+                By creating an account, you agree to use HotelLux
+                responsibly and provide accurate account information.
+            </div>
+
+        </div>
+
+    </main>
+
 </div>
+
+
+<script>
+document.querySelectorAll('.toggle-password').forEach(function(button) {
+    button.addEventListener('click', function() {
+        const input = document.getElementById(this.dataset.target);
+
+        if (!input) return;
+
+        const isPassword = input.type === 'password';
+
+        input.type = isPassword ? 'text' : 'password';
+        this.textContent = isPassword ? 'Hide' : 'Show';
+        this.setAttribute(
+            'aria-label',
+            isPassword ? 'Hide password' : 'Show password'
+        );
+    });
+});
+</script>
 
 </body>
 </html>

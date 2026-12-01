@@ -1,6 +1,14 @@
 
 <?php
+
 require_once __DIR__ . '/../../includes/auth_check.php';
+
+/* =========================================================
+   ROLE-BASED ACCESS CONTROL
+========================================================= */
+
+hotelLuxRequirePermission('calendar');
+
 require_once __DIR__ . '/../../includes/db.php';
 
 if (!function_exists('e')) {
@@ -70,11 +78,19 @@ $sql = "
 $stmt = $conn->prepare($sql);
 
 if (!$stmt) {
-    die('Unable to load calendar reservations.');
+    error_log('Reservation calendar query preparation failed: ' . $conn->error);
+    http_response_code(500);
+    exit('Unable to load calendar reservations.');
 }
 
 $stmt->bind_param('ss', $endDate, $startDate);
-$stmt->execute();
+
+if (!$stmt->execute()) {
+    error_log('Reservation calendar query execution failed: ' . $stmt->error);
+    $stmt->close();
+    http_response_code(500);
+    exit('Unable to load calendar reservations.');
+}
 
 $result = $stmt->get_result();
 
@@ -117,7 +133,6 @@ foreach ($bookings as $booking) {
     $bookingStart = new DateTimeImmutable($booking['booking_date']);
     $bookingEnd   = new DateTimeImmutable($booking['check_out']);
 
-    // Restrict iteration to the displayed month.
     $visibleStart = $bookingStart < $firstDay
         ? $firstDay
         : $bookingStart;
@@ -204,9 +219,7 @@ while (count($calendarCells) % 7 !== 0) {
 }
 
 
-/* =========================================================
-   PAGE HEADER
-========================================================= */
+/* PAGE HEADER */
 
 .calendar-header {
     display: flex;
@@ -250,9 +263,7 @@ while (count($calendarCells) % 7 !== 0) {
 }
 
 
-/* =========================================================
-   HEADER ACTIONS
-========================================================= */
+/* HEADER ACTIONS */
 
 .calendar-actions {
     display: flex;
@@ -302,9 +313,7 @@ while (count($calendarCells) % 7 !== 0) {
 }
 
 
-/* =========================================================
-   STATISTICS
-========================================================= */
+/* STATISTICS */
 
 .calendar-stats {
     display: grid;
@@ -386,9 +395,7 @@ while (count($calendarCells) % 7 !== 0) {
 }
 
 
-/* =========================================================
-   CALENDAR CARD
-========================================================= */
+/* CALENDAR CARD */
 
 .calendar-card {
     overflow: hidden;
@@ -428,9 +435,7 @@ while (count($calendarCells) % 7 !== 0) {
 }
 
 
-/* =========================================================
-   LEGEND
-========================================================= */
+/* LEGEND */
 
 .calendar-legend {
     display: flex;
@@ -467,9 +472,7 @@ while (count($calendarCells) % 7 !== 0) {
 }
 
 
-/* =========================================================
-   CALENDAR GRID
-========================================================= */
+/* CALENDAR GRID */
 
 .calendar-scroll {
     width: 100%;
@@ -551,9 +554,7 @@ while (count($calendarCells) % 7 !== 0) {
 }
 
 
-/* =========================================================
-   BOOKING ITEMS
-========================================================= */
+/* BOOKING ITEMS */
 
 .booking-item {
     display: block;
@@ -633,9 +634,7 @@ while (count($calendarCells) % 7 !== 0) {
 }
 
 
-/* =========================================================
-   TODAY'S RESERVATIONS
-========================================================= */
+/* TODAY'S RESERVATIONS */
 
 .today-section {
     margin-top: 23px;
@@ -733,9 +732,7 @@ while (count($calendarCells) % 7 !== 0) {
 }
 
 
-/* =========================================================
-   STATUS BADGES
-========================================================= */
+/* STATUS BADGES */
 
 .calendar-page .status-badge {
     flex-shrink: 0;
@@ -765,9 +762,7 @@ while (count($calendarCells) % 7 !== 0) {
 }
 
 
-/* =========================================================
-   EMPTY STATE
-========================================================= */
+/* EMPTY STATE */
 
 .today-empty {
     display: flex;
@@ -798,9 +793,7 @@ while (count($calendarCells) % 7 !== 0) {
 }
 
 
-/* =========================================================
-   RESPONSIVE DESIGN
-========================================================= */
+/* RESPONSIVE DESIGN */
 
 @media (max-width: 1100px) {
 

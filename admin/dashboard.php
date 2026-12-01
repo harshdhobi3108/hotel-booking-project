@@ -1,1046 +1,1382 @@
 
 <?php
-require_once("includes/auth_check.php");
-require_once("includes/db.php");
+/* =========================================================
+   TIMEZONE
+========================================================= */
 
-/* =========================================
+date_default_timezone_set('Asia/Kolkata');
+
+require_once __DIR__ . '/includes/auth_check.php';
+
+hotelLuxRequirePermission('dashboard');
+
+require_once __DIR__ . '/includes/db.php';
+
+/* =========================================================
+   STAFF ROLE
+========================================================= */
+
+$adminName = $_SESSION['admin_name'] ?? 'Staff';
+$adminRole = $_SESSION['admin_role'] ?? 'admin';
+
+$roleLabels = [
+    'admin'        => 'Administrator',
+    'manager'      => 'Hotel Manager',
+    'receptionist' => 'Receptionist',
+    'housekeeping' => 'Housekeeping Staff',
+    'accountant'   => 'Accountant'
+];
+
+$adminRoleLabel = $roleLabels[$adminRole] ?? 'Staff';
+
+$isAdmin = $adminRole === 'admin';
+$isManager = $adminRole === 'manager';
+$isReceptionist = $adminRole === 'receptionist';
+$isHousekeeping = $adminRole === 'housekeeping';
+$isAccountant = $adminRole === 'accountant';
+
+/* =========================================================
+   PERMISSIONS
+========================================================= */
+
+$canViewRooms = hotelLuxCanAccess('rooms');
+$canViewAvailability = hotelLuxCanAccess('availability');
+$canViewBookings = hotelLuxCanAccess('bookings');
+$canViewCustomers = hotelLuxCanAccess('customers');
+$canViewRevenue = hotelLuxCanAccess('revenue');
+$canViewCalendar = hotelLuxCanAccess('calendar');
+$canViewStaff = hotelLuxCanAccess('staff');
+
+/* =========================================================
    HELPERS
-========================================= */
+========================================================= */
 
-function dashValue($conn, $sql, $field = 'total') {
-    $result = $conn->query($sql);
+if (!function_exists('dashValue')) {
+    function dashValue($conn, $sql, $field = 'total')
+    {
+        $result = $conn->query($sql);
 
-    if (!$result) {
-        return 0;
+        if (!$result) {
+            return 0;
+        }
+
+        $row = $result->fetch_assoc();
+
+        return $row[$field] ?? 0;
+    }
+}
+
+if (!function_exists('money')) {
+    function money($value)
+    {
+        return '₹' . number_format((float)$value, 2);
+    }
+}
+
+if (!function_exists('dashEscape')) {
+    function dashEscape($value)
+    {
+        return htmlspecialchars(
+            (string)($value ?? ''),
+            ENT_QUOTES,
+            'UTF-8'
+        );
+    }
+}
+
+/* =========================================================
+   INDIAN DATE & GREETING
+========================================================= */
+
+$now = new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata'));
+
+$hour = (int)$now->format('G');
+
+if ($hour < 12) {
+    $greeting = 'Good morning';
+} elseif ($hour < 17) {
+    $greeting = 'Good afternoon';
+} else {
+    $greeting = 'Good evening';
+}
+
+$today = $now->format('Y-m-d');
+$monthStart = $now->format('Y-m-01');
+$chartStart = $now->modify('-6 days')->format('Y-m-d');
+
+$formattedDate = $now->format('l, d F Y');
+
+/* =========================================================
+   DEFAULT VALUES
+========================================================= */
+
+$totalCustomers = 0;
+$totalRooms = 0;
+$availableRooms = 0;
+
+$totalOrders = 0;
+$confirmedOrders = 0;
+$pendingOrders = 0;
+$cancelledOrders = 0;
+
+$totalRevenue = 0;
+$todayRevenue = 0;
+$monthRevenue = 0;
+$totalPayments = 0;
+
+$recentBookings = [];
+$chartLabels = [];
+$chartValues = [];
+
+/* =========================================================
+   CUSTOMER METRICS
+========================================================= */
+
+if ($canViewCustomers) {
+    $totalCustomers = (int)dashValue(
+        $conn,
+        "SELECT COUNT(*) AS total FROM users"
+    );
+}
+
+/* =========================================================
+   ROOM METRICS
+========================================================= */
+
+if ($canViewRooms || $canViewAvailability) {
+
+    $totalRooms = (int)dashValue(
+        $conn,
+        "SELECT COUNT(*) AS total FROM rooms"
+    );
+
+    $availableRooms = (int)dashValue(
+        $conn,
+        "SELECT COUNT(*) AS total
+         FROM rooms
+         WHERE status = 'available'"
+    );
+}
+
+/* =========================================================
+   BOOKING METRICS
+========================================================= */
+
+if ($canViewBookings) {
+
+    $totalOrders = (int)dashValue(
+        $conn,
+        "SELECT COUNT(*) AS total FROM orders"
+    );
+
+    $confirmedOrders = (int)dashValue(
+        $conn,
+        "SELECT COUNT(*) AS total
+         FROM orders
+         WHERE booking_status = 'confirmed'"
+    );
+
+    $pendingOrders = (int)dashValue(
+        $conn,
+        "SELECT COUNT(*) AS total
+         FROM orders
+         WHERE booking_status = 'pending'"
+    );
+
+    $cancelledOrders = (int)dashValue(
+        $conn,
+        "SELECT COUNT(*) AS total
+         FROM orders
+         WHERE booking_status = 'cancelled'"
+    );
+}
+
+/* =========================================================
+   REVENUE METRICS
+========================================================= */
+
+if ($canViewRevenue) {
+
+    $totalRevenue = (float)dashValue(
+        $conn,
+        "SELECT COALESCE(SUM(amount), 0) AS total
+         FROM payments
+         WHERE payment_status = 'paid'"
+    );
+
+    $todayRevenue = (float)dashValue(
+        $conn,
+        "SELECT COALESCE(SUM(amount), 0) AS total
+         FROM payments
+         WHERE payment_status = 'paid'
+         AND DATE(created_at) = '$today'"
+    );
+
+    $monthRevenue = (float)dashValue(
+        $conn,
+        "SELECT COALESCE(SUM(amount), 0) AS total
+         FROM payments
+         WHERE payment_status = 'paid'
+         AND DATE(created_at) >= '$monthStart'"
+    );
+
+    $totalPayments = (int)dashValue(
+        $conn,
+        "SELECT COUNT(*) AS total
+         FROM payments
+         WHERE payment_status = 'paid'"
+    );
+
+    /* Revenue chart */
+
+    $chartSql = "
+        SELECT
+            DATE(created_at) AS payment_date,
+            COALESCE(SUM(amount), 0) AS daily_total
+        FROM payments
+        WHERE payment_status = 'paid'
+        AND DATE(created_at) >= '$chartStart'
+        AND DATE(created_at) <= '$today'
+        GROUP BY DATE(created_at)
+        ORDER BY payment_date ASC
+    ";
+
+    $chartResult = $conn->query($chartSql);
+    $revenueByDate = [];
+
+    if ($chartResult) {
+        while ($row = $chartResult->fetch_assoc()) {
+            $revenueByDate[$row['payment_date']] =
+                (float)$row['daily_total'];
+        }
     }
 
-    $data = $result->fetch_assoc();
-    return $data[$field] ?? 0;
+    for ($i = 6; $i >= 0; $i--) {
+
+        $date = $now->modify("-$i days")->format('Y-m-d');
+
+        $chartLabels[] = $now->modify("-$i days")->format('d M');
+
+        $chartValues[] = $revenueByDate[$date] ?? 0;
+    }
 }
 
-function money($value) {
-    return '₹' . number_format((float)$value, 2);
-}
+/* =========================================================
+   RECENT BOOKINGS
+========================================================= */
 
-/* =========================================
-   CORE METRICS
-========================================= */
+if ($canViewBookings) {
 
-$users = (int) dashValue($conn,
-    "SELECT COUNT(*) AS total FROM users"
-);
+    $recentSql = "
+        SELECT
+            o.id,
+            o.user_name,
+            o.email,
+            o.room_id,
+            o.booking_date,
+            o.check_out,
+            o.amount,
+            o.booking_status,
+            r.name AS room_name
+        FROM orders o
+        LEFT JOIN rooms r ON o.room_id = r.id
+        ORDER BY o.created_at DESC
+        LIMIT 6
+    ";
 
-$totalRooms = (int) dashValue($conn,
-    "SELECT COUNT(*) AS total FROM rooms"
-);
+    $recentResult = $conn->query($recentSql);
 
-$availableRooms = (int) dashValue($conn,
-    "SELECT COUNT(*) AS total FROM rooms WHERE status='available'"
-);
-
-$totalBookings = (int) dashValue($conn,
-    "SELECT COUNT(*) AS total FROM orders"
-);
-
-$confirmedBookings = (int) dashValue($conn,
-    "SELECT COUNT(*) AS total FROM orders WHERE booking_status='confirmed'"
-);
-
-$pendingBookings = (int) dashValue($conn,
-    "SELECT COUNT(*) AS total FROM orders WHERE booking_status='pending'"
-);
-
-$cancelledBookings = (int) dashValue($conn,
-    "SELECT COUNT(*) AS total FROM orders WHERE booking_status='cancelled'"
-);
-
-$totalRevenue = (float) dashValue($conn,
-    "SELECT COALESCE(SUM(amount),0) AS total
-     FROM payments WHERE payment_status='paid'"
-);
-
-$todayRevenue = (float) dashValue($conn,
-    "SELECT COALESCE(SUM(amount),0) AS total
-     FROM payments
-     WHERE payment_status='paid'
-     AND DATE(created_at)=CURDATE()"
-);
-
-$monthRevenue = (float) dashValue($conn,
-    "SELECT COALESCE(SUM(amount),0) AS total
-     FROM payments
-     WHERE payment_status='paid'
-     AND YEAR(created_at)=YEAR(CURDATE())
-     AND MONTH(created_at)=MONTH(CURDATE())"
-);
-
-$successfulPayments = (int) dashValue($conn,
-    "SELECT COUNT(*) AS total
-     FROM payments WHERE payment_status='paid'"
-);
-
-/* =========================================
-   REVENUE CHART - LAST 7 DAYS
-========================================= */
-
-$revenueLabels = [];
-$revenueValues = [];
-
-for ($i = 6; $i >= 0; $i--) {
-    $date = date('Y-m-d', strtotime("-$i days"));
-
-    $revenueLabels[] = date('D', strtotime($date));
-    $revenueValues[$date] = 0;
-}
-
-$chartStart = date('Y-m-d', strtotime('-6 days'));
-
-$chartQuery = $conn->query("
-    SELECT DATE(created_at) AS payment_date,
-           SUM(amount) AS daily_revenue
-    FROM payments
-    WHERE payment_status='paid'
-      AND DATE(created_at) >= '$chartStart'
-      AND DATE(created_at) <= CURDATE()
-    GROUP BY DATE(created_at)
-    ORDER BY payment_date ASC
-");
-
-if ($chartQuery) {
-    while ($chartRow = $chartQuery->fetch_assoc()) {
-        $date = $chartRow['payment_date'];
-
-        if (isset($revenueValues[$date])) {
-            $revenueValues[$date] = (float)$chartRow['daily_revenue'];
+    if ($recentResult) {
+        while ($row = $recentResult->fetch_assoc()) {
+            $recentBookings[] = $row;
         }
     }
 }
 
-$revenueChartValues = array_values($revenueValues);
+/* =========================================================
+   PERCENTAGES
+========================================================= */
 
-/* =========================================
-   RECENT BOOKINGS
-========================================= */
-
-$recent = $conn->query("
-    SELECT
-        o.id,
-        o.user_name,
-        o.email,
-        o.booking_date,
-        o.check_out,
-        o.amount,
-        o.booking_status,
-        r.name AS room_name
-    FROM orders o
-    LEFT JOIN rooms r ON o.room_id = r.id
-    ORDER BY o.id DESC
-    LIMIT 6
-");
-
-/* =========================================
-   STATUS PERCENTAGES
-========================================= */
-
-$confirmedPercent = $totalBookings > 0
-    ? round(($confirmedBookings / $totalBookings) * 100)
+$confirmedPercentage = $totalOrders > 0
+    ? round(($confirmedOrders / $totalOrders) * 100)
     : 0;
 
-$pendingPercent = $totalBookings > 0
-    ? round(($pendingBookings / $totalBookings) * 100)
+$pendingPercentage = $totalOrders > 0
+    ? round(($pendingOrders / $totalOrders) * 100)
     : 0;
 
-$cancelledPercent = $totalBookings > 0
-    ? round(($cancelledBookings / $totalBookings) * 100)
+$cancelledPercentage = $totalOrders > 0
+    ? round(($cancelledOrders / $totalOrders) * 100)
     : 0;
 
-$roomAvailabilityPercent = $totalRooms > 0
+$availabilityPercentage = $totalRooms > 0
     ? round(($availableRooms / $totalRooms) * 100)
     : 0;
 
-$hour = (int)date('H');
-
-$greeting = $hour < 12
-    ? 'Good morning'
-    : ($hour < 17 ? 'Good afternoon' : 'Good evening');
-
+require_once __DIR__ . '/includes/header.php';
 ?>
 
-<?php include("includes/header.php"); ?>
-
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
 <style>
-/* =========================================
-   HOTEL LUX - ADMIN DASHBOARD
-========================================= */
-
-.dashboard {
-    --primary: #51439a;
-    --primary-soft: #f1effb;
-    --ink: #20243a;
-    --muted: #858ba0;
-    --border: #e9eaf0;
-    --surface: #ffffff;
-    --page: #f7f7fa;
-    --success: #16845d;
-    --warning: #b7791f;
-    --danger: #c34f58;
-
-    color: var(--ink);
+.dashboard-page {
     width: 100%;
-    max-width: 1600px;
-    margin: 0 auto;
-    padding: 8px 0 35px;
-    font-family: inherit;
+    color: #202536;
 }
 
-.dashboard * {
-    box-sizing: border-box;
-}
-
-.dashboard a {
-    text-decoration: none;
-}
-
-/* HEADER */
-
-.dash-header {
+.dashboard-welcome {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 20px;
     margin-bottom: 28px;
+    padding: 28px 30px;
+    background: linear-gradient(115deg, #171b35, #29234c);
+    border-radius: 16px;
+    color: #fff;
+    box-shadow: 0 8px 25px rgba(24,27,53,.12);
 }
 
-.dash-eyebrow {
-    color: var(--primary);
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 1.5px;
-    text-transform: uppercase;
-    margin-bottom: 9px;
-}
-
-.dash-heading {
+.dashboard-welcome h1 {
+    margin: 0 0 8px;
     font-size: 25px;
-    line-height: 1.25;
-    font-weight: 750;
-    letter-spacing: -.7px;
-    color: var(--ink);
+    font-weight: 700;
+    letter-spacing: -.5px;
+}
+
+.dashboard-welcome p {
     margin: 0;
-}
-
-.dash-description {
+    color: rgba(255,255,255,.72);
     font-size: 13px;
-    color: var(--muted);
-    margin-top: 7px;
 }
 
-.dash-date {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    border: 1px solid var(--border);
-    background: #fff;
-    padding: 11px 14px;
-    border-radius: 9px;
-    color: #596077;
+.dashboard-welcome-meta {
+    text-align: right;
+    flex-shrink: 0;
+}
+
+.dashboard-welcome-meta strong {
+    display: block;
+    font-size: 14px;
+    margin-bottom: 5px;
+}
+
+.dashboard-welcome-meta span {
+    color: rgba(255,255,255,.65);
     font-size: 12px;
-    font-weight: 600;
-    white-space: nowrap;
 }
 
-/* KPI GRID */
+.dashboard-section {
+    margin-bottom: 28px;
+}
 
-.kpi-grid {
+.dashboard-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.dashboard-section-header h2 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    color: #202536;
+}
+
+.dashboard-section-header p {
+    margin: 5px 0 0;
+    font-size: 12px;
+    color: #8790a1;
+}
+
+.dashboard-kpi-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
-    margin-bottom: 20px;
+    gap: 16px;
 }
 
-.kpi {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 11px;
-    padding: 19px 20px;
+.dashboard-kpi {
+    background: #fff;
+    border: 1px solid #e9ebf1;
+    border-radius: 13px;
+    padding: 20px;
     min-width: 0;
-    transition: border-color .2s, transform .2s;
+    box-shadow: 0 3px 12px rgba(20,25,45,.035);
+    transition: transform .2s ease, box-shadow .2s ease;
 }
 
-.kpi:hover {
-    border-color: #cfc9eb;
-    transform: translateY(-2px);
+.dashboard-kpi:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 9px 22px rgba(20,25,45,.07);
 }
 
-.kpi-top {
+.dashboard-kpi-top {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 17px;
 }
 
-.kpi-label {
-    color: var(--muted);
+.dashboard-kpi-label {
+    color: #7c8495;
     font-size: 12px;
     font-weight: 600;
 }
 
-.kpi-icon {
-    width: 34px;
-    height: 34px;
+.dashboard-kpi-icon {
+    width: 38px;
+    height: 38px;
     display: flex;
+    align-items: center;
     justify-content: center;
-    align-items: center;
-    background: var(--primary-soft);
-    color: var(--primary);
-    border-radius: 9px;
-    font-size: 14px;
+    border-radius: 10px;
+    font-size: 15px;
+    background: #f0edff;
+    color: #6955bc;
 }
 
-.kpi-number {
-    font-size: 27px;
-    line-height: 1.3;
+.dashboard-kpi-value {
+    color: #202536;
+    font-size: 25px;
     font-weight: 750;
-    letter-spacing: -.8px;
-    color: var(--ink);
-    margin-top: 13px;
+    line-height: 1.2;
+    letter-spacing: -.5px;
     overflow-wrap: anywhere;
 }
 
-.kpi-meta {
-    margin-top: 5px;
-    color: #9a9eae;
+.dashboard-kpi-note {
+    margin-top: 8px;
+    color: #9aa1ae;
     font-size: 11px;
 }
 
-/* GENERAL PANEL */
-
-.dash-panel {
-    background: #fff;
-    border: 1px solid var(--border);
-    border-radius: 11px;
-    padding: 20px;
-    min-width: 0;
-}
-
-.panel-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 15px;
-    margin-bottom: 20px;
-}
-
-.panel-title {
-    font-size: 14px;
-    font-weight: 750;
-    color: var(--ink);
-    margin: 0;
-}
-
-.panel-caption {
-    font-size: 11px;
-    color: #999eae;
-    margin-top: 5px;
-}
-
-.panel-link {
-    color: var(--primary);
-    font-size: 11px;
-    font-weight: 700;
-    white-space: nowrap;
-}
-
-/* ANALYTICS GRID */
-
-.analytics-grid {
+.dashboard-content-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.55fr) minmax(280px, .8fr);
-    gap: 16px;
-    margin-bottom: 20px;
+    grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr);
+    gap: 18px;
 }
 
-/* REVENUE */
-
-.revenue-total {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: 15px;
-    margin-bottom: 20px;
+.dashboard-panel {
+    background: #fff;
+    border: 1px solid #e9ebf1;
+    border-radius: 14px;
+    padding: 22px;
+    min-width: 0;
+    box-shadow: 0 3px 12px rgba(20,25,45,.035);
 }
 
-.revenue-label {
-    font-size: 11px;
-    color: var(--muted);
-}
-
-.revenue-amount {
-    font-size: 28px;
-    font-weight: 750;
-    letter-spacing: -.8px;
-    margin-top: 5px;
-    color: var(--ink);
-    overflow-wrap: anywhere;
-}
-
-.revenue-chip {
-    background: #edf7f1;
-    color: var(--success);
-    border-radius: 6px;
-    padding: 7px 9px;
-    font-size: 10px;
+.dashboard-panel h3 {
+    margin: 0;
+    color: #202536;
+    font-size: 15px;
     font-weight: 700;
-    white-space: nowrap;
 }
 
-.chart-container {
+.dashboard-panel-subtitle {
+    margin: 6px 0 20px;
+    color: #9299a8;
+    font-size: 11px;
+}
+
+.dashboard-chart-wrap {
     position: relative;
-    height: 205px;
     width: 100%;
+    height: 260px;
 }
 
-/* STATUS */
-
-.status-row {
-    margin-bottom: 20px;
+.dashboard-status-row {
+    margin-bottom: 19px;
 }
 
-.status-row:last-child {
-    margin-bottom: 0;
-}
-
-.status-info {
+.dashboard-status-info {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    gap: 10px;
+    gap: 12px;
     margin-bottom: 8px;
-    font-size: 11px;
+    font-size: 12px;
 }
 
-.status-info span:first-child {
-    color: #697186;
-    font-weight: 600;
+.dashboard-status-info span:first-child {
+    color: #737c8e;
 }
 
-.status-info strong {
-    color: var(--ink);
-    font-size: 11px;
+.dashboard-status-info strong {
+    color: #30384a;
 }
 
-.status-track {
+.dashboard-progress {
     height: 7px;
-    background: #f0f1f5;
-    border-radius: 20px;
     overflow: hidden;
+    border-radius: 20px;
+    background: #f0f1f5;
 }
 
-.status-bar {
+.dashboard-progress-fill {
     height: 100%;
     border-radius: 20px;
 }
 
-.bar-confirmed { background: #319a75; }
-.bar-pending { background: #d8a34c; }
-.bar-cancelled { background: #cf646b; }
-.bar-rooms { background: #7668b8; }
-
-.status-divider {
-    border: 0;
-    border-top: 1px solid var(--border);
-    margin: 19px 0;
-}
-
-.availability-line {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 11px;
-    color: #737b8f;
-}
-
-.availability-line strong {
-    color: var(--ink);
-}
-
-/* REVENUE SUMMARY */
-
-.revenue-summary {
+.dashboard-quick-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    margin-top: 17px;
+    gap: 12px;
 }
 
-.summary-item {
-    background: #fafafd;
-    border: 1px solid #f0f0f5;
-    border-radius: 8px;
-    padding: 12px;
-}
-
-.summary-item span {
-    display: block;
-    font-size: 10px;
-    color: var(--muted);
-}
-
-.summary-item strong {
-    display: block;
-    font-size: 15px;
-    color: var(--ink);
-    margin-top: 6px;
-    overflow-wrap: anywhere;
-}
-
-/* QUICK LINKS */
-
-.quick-links {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 20px;
-}
-
-.quick-link {
+.dashboard-quick-link {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 12px;
+    padding: 15px;
+    min-width: 0;
+    text-decoration: none;
+    color: #30384a;
+    border: 1px solid #e9ebf1;
+    border-radius: 11px;
+    transition: .2s ease;
     background: #fff;
-    border: 1px solid var(--border);
-    padding: 11px 14px;
-    border-radius: 8px;
-    color: #535b71 !important;
-    font-size: 11px;
-    font-weight: 700;
-    transition: .2s;
 }
 
-.quick-link i {
-    color: var(--primary);
+.dashboard-quick-link:hover {
+    border-color: #c9c0ee;
+    background: #faf9ff;
+    color: #6955bc;
+    transform: translateY(-2px);
 }
 
-.quick-link:hover {
-    border-color: #cfc9eb;
-    background: #fbfaff;
+.dashboard-quick-icon {
+    width: 35px;
+    height: 35px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 9px;
+    color: #6955bc;
+    background: #f0edff;
 }
 
-/* TABLE */
+.dashboard-quick-link strong {
+    display: block;
+    font-size: 12px;
+    font-weight: 650;
+}
 
-.table-scroll {
+.dashboard-quick-link small {
+    display: block;
+    margin-top: 4px;
+    color: #9299a8;
+    font-size: 10px;
+}
+
+.dashboard-table-wrap {
     width: 100%;
     overflow-x: auto;
 }
 
-.booking-table {
+.dashboard-table {
     width: 100%;
     border-collapse: collapse;
-    min-width: 690px;
+    min-width: 650px;
 }
 
-.booking-table th {
-    padding: 12px 11px;
-    background: #fafafd;
-    color: #9297a7;
-    text-align: left;
+.dashboard-table th {
+    padding: 13px 12px;
+    background: #f8f8fb;
+    color: #858d9c;
     font-size: 10px;
-    font-weight: 750;
-    letter-spacing: .55px;
-    text-transform: uppercase;
-    white-space: nowrap;
-    border-bottom: 1px solid var(--border);
-}
-
-.booking-table td {
-    padding: 14px 11px;
-    font-size: 11px;
-    color: #626a7d;
-    border-bottom: 1px solid #f0f1f5;
-    white-space: nowrap;
-}
-
-.booking-table tbody tr:last-child td {
-    border-bottom: 0;
-}
-
-.booking-table tbody tr:hover {
-    background: #fcfbff;
-}
-
-.booking-code {
-    color: var(--primary);
-    font-weight: 750;
-}
-
-.guest-primary {
-    color: #30374d;
     font-weight: 700;
-    font-size: 11px;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    white-space: nowrap;
 }
 
-.guest-secondary {
-    color: #a0a4b2;
-    font-size: 10px;
+.dashboard-table td {
+    padding: 14px 12px;
+    border-bottom: 1px solid #f0f1f5;
+    color: #4e5668;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.dashboard-table tr:last-child td {
+    border-bottom: none;
+}
+
+.dashboard-guest-name {
+    color: #252c3d;
+    font-weight: 650;
+}
+
+.dashboard-guest-email {
     margin-top: 4px;
+    color: #9aa1ae;
+    font-size: 10px;
 }
 
-.booking-status {
+.dashboard-status {
     display: inline-flex;
-    align-items: center;
-    gap: 6px;
+    padding: 5px 9px;
+    border-radius: 20px;
     font-size: 10px;
     font-weight: 700;
     text-transform: capitalize;
 }
 
-.booking-status:before {
-    content: "";
-    height: 6px;
-    width: 6px;
-    border-radius: 50%;
-    background: currentColor;
+.dashboard-status.confirmed {
+    background: #e8f7ef;
+    color: #218653;
 }
 
-.confirmed { color: #16845d; }
-.pending { color: #b7791f; }
-.cancelled { color: #c34f58; }
-.other-status { color: #81889a; }
-
-.table-action {
-    color: var(--primary);
-    font-size: 10px;
-    font-weight: 750;
+.dashboard-status.pending {
+    background: #fff5df;
+    color: #a87313;
 }
 
-.empty-message {
-    padding: 35px !important;
+.dashboard-status.cancelled {
+    background: #ffeded;
+    color: #c34d4d;
+}
+
+.dashboard-status.other {
+    background: #eef0f5;
+    color: #697386;
+}
+
+.dashboard-view-link {
+    color: #6955bc;
+    text-decoration: none;
+    font-weight: 650;
+}
+
+.dashboard-view-link:hover {
+    text-decoration: underline;
+}
+
+.dashboard-empty {
+    padding: 35px 15px;
     text-align: center;
-    color: #9a9eae !important;
+    color: #9299a8;
+    font-size: 12px;
 }
-
-/* RESPONSIVE */
 
 @media (max-width: 1100px) {
-    .analytics-grid {
+    .dashboard-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 850px) {
+    .dashboard-content-grid {
         grid-template-columns: 1fr;
     }
 }
 
-@media (max-width: 760px) {
-    .kpi-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .dash-header {
+@media (max-width: 600px) {
+    .dashboard-welcome {
         align-items: flex-start;
         flex-direction: column;
+        padding: 22px;
     }
 
-    .dash-date {
-        width: 100%;
-    }
-}
-
-@media (max-width: 480px) {
-    .dashboard {
-        padding-top: 4px;
-    }
-
-    .dash-heading {
-        font-size: 22px;
-    }
-
-    .kpi-grid {
-        gap: 9px;
-    }
-
-    .kpi {
-        padding: 13px;
-        border-radius: 9px;
-    }
-
-    .kpi-number {
+    .dashboard-welcome h1 {
         font-size: 21px;
     }
 
-    .kpi-label {
-        font-size: 10px;
+    .dashboard-welcome-meta {
+        text-align: left;
     }
 
-    .kpi-icon {
-        width: 29px;
-        height: 29px;
-        font-size: 12px;
+    .dashboard-kpi-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
     }
 
-    .dash-panel {
+    .dashboard-kpi {
         padding: 15px;
     }
 
-    .revenue-amount {
-        font-size: 24px;
+    .dashboard-kpi-value {
+        font-size: 20px;
     }
 
-    .quick-links {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+    .dashboard-panel {
+        padding: 16px;
     }
 
-    .quick-link {
-        padding: 11px 9px;
-        font-size: 10px;
-    }
-
-    .chart-container {
-        height: 175px;
+    .dashboard-quick-grid {
+        grid-template-columns: 1fr;
     }
 }
 
-@media (max-width: 340px) {
-    .kpi-grid {
+@media (max-width: 380px) {
+    .dashboard-kpi-grid {
         grid-template-columns: 1fr;
     }
 }
 </style>
 
-<div class="dashboard">
+<div class="dashboard-page">
 
-    <!-- HEADER -->
-    <div class="dash-header">
+    <!-- WELCOME -->
+
+    <section class="dashboard-welcome">
+
         <div>
-            <div class="dash-eyebrow">HotelLux / Overview</div>
-
-            <h1 class="dash-heading">
-                <?= htmlspecialchars($greeting) ?>, Admin
+            <h1>
+                <?= dashEscape($greeting) ?>,
+                <?= dashEscape($adminName) ?>
             </h1>
 
-            <div class="dash-description">
-                Monitor your hotel's performance and daily operations.
-            </div>
+            <p>
+                Welcome to HotelLux. Here is your
+                <?= dashEscape(strtolower($adminRoleLabel)) ?>
+                dashboard overview.
+            </p>
         </div>
 
-        <div class="dash-date">
-            <i class="fa-regular fa-calendar"></i>
-            <?= date('d F Y') ?>
-        </div>
-    </div>
-
-    <!-- KPI CARDS -->
-    <div class="kpi-grid">
-
-        <div class="kpi">
-            <div class="kpi-top">
-                <span class="kpi-label">Total Customers</span>
-                <div class="kpi-icon"><i class="fa-solid fa-users"></i></div>
-            </div>
-            <div class="kpi-number"><?= number_format($users) ?></div>
-            <div class="kpi-meta">Registered guest accounts</div>
-        </div>
-
-        <div class="kpi">
-            <div class="kpi-top">
-                <span class="kpi-label">Room Inventory</span>
-                <div class="kpi-icon"><i class="fa-solid fa-bed"></i></div>
-            </div>
-            <div class="kpi-number"><?= number_format($totalRooms) ?></div>
-            <div class="kpi-meta"><?= number_format($availableRooms) ?> marked available</div>
-        </div>
-
-        <div class="kpi">
-            <div class="kpi-top">
-                <span class="kpi-label">Total Reservations</span>
-                <div class="kpi-icon"><i class="fa-solid fa-calendar-check"></i></div>
-            </div>
-            <div class="kpi-number"><?= number_format($totalBookings) ?></div>
-            <div class="kpi-meta">All-time booking records</div>
-        </div>
-
-        <div class="kpi">
-            <div class="kpi-top">
-                <span class="kpi-label">Confirmed Reservations</span>
-                <div class="kpi-icon"><i class="fa-solid fa-circle-check"></i></div>
-            </div>
-            <div class="kpi-number"><?= number_format($confirmedBookings) ?></div>
-            <div class="kpi-meta"><?= $confirmedPercent ?>% of all reservations</div>
-        </div>
-
-        <div class="kpi">
-            <div class="kpi-top">
-                <span class="kpi-label">Cancelled Reservations</span>
-                <div class="kpi-icon"><i class="fa-solid fa-ban"></i></div>
-            </div>
-            <div class="kpi-number"><?= number_format($cancelledBookings) ?></div>
-            <div class="kpi-meta"><?= $cancelledPercent ?>% of all reservations</div>
-        </div>
-
-        <div class="kpi">
-            <div class="kpi-top">
-                <span class="kpi-label">Total Collected Revenue</span>
-                <div class="kpi-icon"><i class="fa-solid fa-indian-rupee-sign"></i></div>
-            </div>
-            <div class="kpi-number"><?= money($totalRevenue) ?></div>
-            <div class="kpi-meta"><?= number_format($successfulPayments) ?> successful payments</div>
-        </div>
-
-    </div>
-
-    <!-- ANALYTICS -->
-    <div class="analytics-grid">
-
-        <!-- REVENUE ANALYTICS -->
-        <section class="dash-panel">
-
-            <div class="panel-heading">
-                <div>
-                    <h3 class="panel-title">Revenue Analytics</h3>
-                    <div class="panel-caption">
-                        Successful payments over the last 7 days
-                    </div>
-                </div>
-
-                <span class="revenue-chip">Payment data</span>
-            </div>
-
-            <div class="revenue-total">
-                <div>
-                    <div class="revenue-label">Lifetime collected revenue</div>
-                    <div class="revenue-amount"><?= money($totalRevenue) ?></div>
-                </div>
-            </div>
-
-            <div class="chart-container">
-                <canvas id="revenueChart"></canvas>
-            </div>
-
-            <div class="revenue-summary">
-                <div class="summary-item">
-                    <span>Today's Revenue</span>
-                    <strong><?= money($todayRevenue) ?></strong>
-                </div>
-
-                <div class="summary-item">
-                    <span>This Month's Revenue</span>
-                    <strong><?= money($monthRevenue) ?></strong>
-                </div>
-            </div>
-
-        </section>
-
-        <!-- BOOKING STATUS -->
-        <section class="dash-panel">
-
-            <div class="panel-heading">
-                <div>
-                    <h3 class="panel-title">Operations Overview</h3>
-                    <div class="panel-caption">
-                        Current booking and room status
-                    </div>
-                </div>
-            </div>
-
-            <div class="status-row">
-                <div class="status-info">
-                    <span>Confirmed bookings</span>
-                    <strong><?= number_format($confirmedBookings) ?></strong>
-                </div>
-                <div class="status-track">
-                    <div class="status-bar bar-confirmed"
-                         style="width:<?= $confirmedPercent ?>%"></div>
-                </div>
-            </div>
-
-            <div class="status-row">
-                <div class="status-info">
-                    <span>Pending bookings</span>
-                    <strong><?= number_format($pendingBookings) ?></strong>
-                </div>
-                <div class="status-track">
-                    <div class="status-bar bar-pending"
-                         style="width:<?= $pendingPercent ?>%"></div>
-                </div>
-            </div>
-
-            <div class="status-row">
-                <div class="status-info">
-                    <span>Cancelled bookings</span>
-                    <strong><?= number_format($cancelledBookings) ?></strong>
-                </div>
-                <div class="status-track">
-                    <div class="status-bar bar-cancelled"
-                         style="width:<?= $cancelledPercent ?>%"></div>
-                </div>
-            </div>
-
-            <hr class="status-divider">
-
-            <div class="status-info">
-                <span>Room availability</span>
-                <strong><?= $roomAvailabilityPercent ?>%</strong>
-            </div>
-
-            <div class="status-track">
-                <div class="status-bar bar-rooms"
-                     style="width:<?= $roomAvailabilityPercent ?>%"></div>
-            </div>
-
-            <div class="availability-line" style="margin-top:12px">
-                <span>Available rooms</span>
-                <strong><?= number_format($availableRooms) ?> / <?= number_format($totalRooms) ?></strong>
-            </div>
-
-        </section>
-
-    </div>
-
-    <!-- QUICK NAVIGATION -->
-    <div class="quick-links">
-
-        <a href="modules/bookings/list.php" class="quick-link">
-            <i class="fa-solid fa-calendar-check"></i>
-            Manage Reservations
-        </a>
-
-        <a href="modules/bookings/calendar.php" class="quick-link">
-            <i class="fa-regular fa-calendar-days"></i>
-            Reservation Calendar
-        </a>
-
-        <a href="modules/rooms/availability.php" class="quick-link">
-            <i class="fa-solid fa-bed"></i>
-            Room Availability
-        </a>
-
-        <a href="modules/reports/revenue.php" class="quick-link">
-            <i class="fa-solid fa-chart-line"></i>
-            Revenue Reports
-        </a>
-
-    </div>
-
-    <!-- RECENT BOOKINGS -->
-    <section class="dash-panel">
-
-        <div class="panel-heading">
-            <div>
-                <h3 class="panel-title">Recent Reservations</h3>
-                <div class="panel-caption">
-                    Latest booking activity across your property
-                </div>
-            </div>
-
-            <a href="modules/bookings/list.php" class="panel-link">
-                View all reservations →
-            </a>
-        </div>
-
-        <div class="table-scroll">
-            <table class="booking-table">
-
-                <thead>
-                    <tr>
-                        <th>Booking</th>
-                        <th>Guest</th>
-                        <th>Room</th>
-                        <th>Check-in</th>
-                        <th>Check-out</th>
-                        <th>Amount</th>
-                        <th>Status</th>
-                        <th></th>
-                    </tr>
-                </thead>
-
-                <tbody>
-
-                <?php if ($recent && $recent->num_rows > 0): ?>
-
-                    <?php while ($row = $recent->fetch_assoc()): ?>
-
-                        <?php
-                        $status = strtolower(trim($row['booking_status'] ?? ''));
-
-                        $statusClass = 'other-status';
-
-                        if ($status === 'confirmed') {
-                            $statusClass = 'confirmed';
-                        } elseif ($status === 'pending') {
-                            $statusClass = 'pending';
-                        } elseif ($status === 'cancelled') {
-                            $statusClass = 'cancelled';
-                        }
-                        ?>
-
-                        <tr>
-                            <td>
-                                <span class="booking-code">
-                                    #<?= (int)$row['id'] ?>
-                                </span>
-                            </td>
-
-                            <td>
-                                <div class="guest-primary">
-                                    <?= htmlspecialchars($row['user_name'] ?? 'Guest') ?>
-                                </div>
-                                <div class="guest-secondary">
-                                    <?= htmlspecialchars($row['email'] ?? '') ?>
-                                </div>
-                            </td>
-
-                            <td>
-                                <?= htmlspecialchars($row['room_name'] ?? 'Unavailable') ?>
-                            </td>
-
-                            <td>
-                                <?= !empty($row['booking_date'])
-                                    ? date('d M Y', strtotime($row['booking_date']))
-                                    : '-' ?>
-                            </td>
-
-                            <td>
-                                <?= !empty($row['check_out'])
-                                    ? date('d M Y', strtotime($row['check_out']))
-                                    : '-' ?>
-                            </td>
-
-                            <td>
-                                <?= money($row['amount']) ?>
-                            </td>
-
-                            <td>
-                                <span class="booking-status <?= $statusClass ?>">
-                                    <?= htmlspecialchars($status ?: 'unknown') ?>
-                                </span>
-                            </td>
-
-                            <td>
-                                <a class="table-action"
-                                   href="modules/bookings/view.php?id=<?= (int)$row['id'] ?>">
-                                    View
-                                </a>
-                            </td>
-                        </tr>
-
-                    <?php endwhile; ?>
-
-                <?php else: ?>
-
-                    <tr>
-                        <td colspan="8" class="empty-message">
-                            No reservation records found.
-                        </td>
-                    </tr>
-
-                <?php endif; ?>
-
-                </tbody>
-
-            </table>
+        <div class="dashboard-welcome-meta">
+            <strong><?= dashEscape($formattedDate) ?></strong>
+            <span><?= dashEscape($adminRoleLabel) ?></span>
         </div>
 
     </section>
 
+    <!-- OPERATIONS OVERVIEW -->
+
+    <?php if ($isAdmin || $isManager || $isReceptionist): ?>
+
+        <section class="dashboard-section">
+
+            <div class="dashboard-section-header">
+                <div>
+                    <h2>Operations Overview</h2>
+                    <p>Current hotel operations and reservation statistics</p>
+                </div>
+            </div>
+
+            <div class="dashboard-kpi-grid">
+
+                <?php if ($canViewCustomers): ?>
+                    <div class="dashboard-kpi">
+                        <div class="dashboard-kpi-top">
+                            <span class="dashboard-kpi-label">Total Customers</span>
+                            <span class="dashboard-kpi-icon">
+                                <i class="fas fa-users"></i>
+                            </span>
+                        </div>
+                        <div class="dashboard-kpi-value">
+                            <?= number_format($totalCustomers) ?>
+                        </div>
+                        <div class="dashboard-kpi-note">
+                            Registered customer accounts
+                        </div>
+                    </div>
+                <?php endif; ?>
+
+                <?php if ($canViewRooms || $canViewAvailability): ?>
+                    <div class="dashboard-kpi">
+                        <div class="dashboard-kpi-top">
+                            <span class="dashboard-kpi-label">Room Inventory</span>
+                            <span class="dashboard-kpi-icon">
+                                <i class="fas fa-bed"></i>
+                            </span>
+                        </div>
+                        <div class="dashboard-kpi-value">
+                            <?= number_format($totalRooms) ?>
+                        </div>
+                        <div class="dashboard-kpi-note">
+                            Total rooms registered
+                        </div>
+                    </div>
+
+                    <div class="dashboard-kpi">
+                        <div class="dashboard-kpi-top">
+                            <span class="dashboard-kpi-label">Available Rooms</span>
+                            <span class="dashboard-kpi-icon">
+                                <i class="fas fa-door-open"></i>
+                            </span>
+                        </div>
+                        <div class="dashboard-kpi-value">
+                            <?= number_format($availableRooms) ?>
+                        </div>
+                        <div class="dashboard-kpi-note">
+                            <?= $availabilityPercentage ?>% of room inventory
+                        </div>
+                    </div>
+                <?php endif; ?>
+
+                <?php if ($canViewBookings): ?>
+                    <div class="dashboard-kpi">
+                        <div class="dashboard-kpi-top">
+                            <span class="dashboard-kpi-label">Total Reservations</span>
+                            <span class="dashboard-kpi-icon">
+                                <i class="fas fa-calendar-check"></i>
+                            </span>
+                        </div>
+                        <div class="dashboard-kpi-value">
+                            <?= number_format($totalOrders) ?>
+                        </div>
+                        <div class="dashboard-kpi-note">
+                            All recorded reservations
+                        </div>
+                    </div>
+
+                    <div class="dashboard-kpi">
+                        <div class="dashboard-kpi-top">
+                            <span class="dashboard-kpi-label">Confirmed Reservations</span>
+                            <span class="dashboard-kpi-icon">
+                                <i class="fas fa-check-circle"></i>
+                            </span>
+                        </div>
+                        <div class="dashboard-kpi-value">
+                            <?= number_format($confirmedOrders) ?>
+                        </div>
+                        <div class="dashboard-kpi-note">
+                            <?= $confirmedPercentage ?>% of total reservations
+                        </div>
+                    </div>
+
+                    <div class="dashboard-kpi">
+                        <div class="dashboard-kpi-top">
+                            <span class="dashboard-kpi-label">Pending Reservations</span>
+                            <span class="dashboard-kpi-icon">
+                                <i class="fas fa-clock"></i>
+                            </span>
+                        </div>
+                        <div class="dashboard-kpi-value">
+                            <?= number_format($pendingOrders) ?>
+                        </div>
+                        <div class="dashboard-kpi-note">
+                            <?= $pendingPercentage ?>% of total reservations
+                        </div>
+                    </div>
+                <?php endif; ?>
+
+            </div>
+        </section>
+
+    <?php endif; ?>
+
+    <!-- HOUSEKEEPING DASHBOARD -->
+
+    <?php if ($isHousekeeping): ?>
+
+        <section class="dashboard-section">
+
+            <div class="dashboard-section-header">
+                <div>
+                    <h2>Room Overview</h2>
+                    <p>Room inventory information for housekeeping operations</p>
+                </div>
+            </div>
+
+            <div class="dashboard-kpi-grid">
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Total Rooms</span>
+                        <span class="dashboard-kpi-icon">
+                            <i class="fas fa-bed"></i>
+                        </span>
+                    </div>
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($totalRooms) ?>
+                    </div>
+                    <div class="dashboard-kpi-note">
+                        Registered room inventory
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Available Rooms</span>
+                        <span class="dashboard-kpi-icon">
+                            <i class="fas fa-door-open"></i>
+                        </span>
+                    </div>
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($availableRooms) ?>
+                    </div>
+                    <div class="dashboard-kpi-note">
+                        Rooms currently marked available
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+    <?php endif; ?>
+
+    <!-- ACCOUNTANT DASHBOARD -->
+
+    <?php if ($isAccountant): ?>
+
+        <section class="dashboard-section">
+
+            <div class="dashboard-section-header">
+                <div>
+                    <h2>Financial Overview</h2>
+                    <p>Payment and revenue performance</p>
+                </div>
+            </div>
+
+            <div class="dashboard-kpi-grid">
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Total Collected Revenue</span>
+                        <span class="dashboard-kpi-icon">
+                            <i class="fas fa-wallet"></i>
+                        </span>
+                    </div>
+                    <div class="dashboard-kpi-value">
+                        <?= money($totalRevenue) ?>
+                    </div>
+                    <div class="dashboard-kpi-note">
+                        Successful paid transactions
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Today's Revenue</span>
+                        <span class="dashboard-kpi-icon">
+                            <i class="fas fa-calendar-day"></i>
+                        </span>
+                    </div>
+                    <div class="dashboard-kpi-value">
+                        <?= money($todayRevenue) ?>
+                    </div>
+                    <div class="dashboard-kpi-note">
+                        Payments received today
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Monthly Revenue</span>
+                        <span class="dashboard-kpi-icon">
+                            <i class="fas fa-chart-line"></i>
+                        </span>
+                    </div>
+                    <div class="dashboard-kpi-value">
+                        <?= money($monthRevenue) ?>
+                    </div>
+                    <div class="dashboard-kpi-note">
+                        Payments received this month
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Successful Payments</span>
+                        <span class="dashboard-kpi-icon">
+                            <i class="fas fa-receipt"></i>
+                        </span>
+                    </div>
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($totalPayments) ?>
+                    </div>
+                    <div class="dashboard-kpi-note">
+                        Transactions marked as paid
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    <?php endif; ?>
+
+    <!-- REVENUE ANALYTICS -->
+
+    <?php if ($canViewRevenue): ?>
+
+        <section class="dashboard-section">
+
+            <div class="dashboard-section-header">
+                <div>
+                    <h2>Revenue Analytics</h2>
+                    <p>Financial performance based on successful payments</p>
+                </div>
+            </div>
+
+            <div class="dashboard-content-grid">
+
+                <div class="dashboard-panel">
+                    <h3>Revenue Performance</h3>
+                    <p class="dashboard-panel-subtitle">
+                        Daily collected revenue for the last seven days
+                    </p>
+
+                    <div class="dashboard-chart-wrap">
+                        <canvas id="revenueChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="dashboard-panel">
+                    <h3>Revenue Summary</h3>
+                    <p class="dashboard-panel-subtitle">
+                        Payment collection overview
+                    </p>
+
+                    <div class="dashboard-status-row">
+                        <div class="dashboard-status-info">
+                            <span>Lifetime Revenue</span>
+                            <strong><?= money($totalRevenue) ?></strong>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-status-row">
+                        <div class="dashboard-status-info">
+                            <span>Today's Revenue</span>
+                            <strong><?= money($todayRevenue) ?></strong>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-status-row">
+                        <div class="dashboard-status-info">
+                            <span>This Month</span>
+                            <strong><?= money($monthRevenue) ?></strong>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-status-row">
+                        <div class="dashboard-status-info">
+                            <span>Successful Payments</span>
+                            <strong><?= number_format($totalPayments) ?></strong>
+                        </div>
+                    </div>
+
+                    <a href="/hotel-booking/admin/modules/revenue/index.php"
+                       class="dashboard-view-link">
+                        View Revenue Reports
+                        <i class="fas fa-arrow-right"></i>
+                    </a>
+                </div>
+
+            </div>
+
+        </section>
+
+    <?php endif; ?>
+
+    <!-- RESERVATION STATUS -->
+
+    <?php if ($canViewBookings): ?>
+
+        <section class="dashboard-section">
+
+            <div class="dashboard-section-header">
+                <div>
+                    <h2>Reservation Status</h2>
+                    <p>Current reservation status distribution</p>
+                </div>
+            </div>
+
+            <div class="dashboard-panel">
+
+                <div class="dashboard-status-row">
+                    <div class="dashboard-status-info">
+                        <span>Confirmed Reservations</span>
+                        <strong>
+                            <?= number_format($confirmedOrders) ?>
+                            (<?= $confirmedPercentage ?>%)
+                        </strong>
+                    </div>
+                    <div class="dashboard-progress">
+                        <div class="dashboard-progress-fill"
+                             style="width:<?= $confirmedPercentage ?>%;background:#36a875;"></div>
+                    </div>
+                </div>
+
+                <div class="dashboard-status-row">
+                    <div class="dashboard-status-info">
+                        <span>Pending Reservations</span>
+                        <strong>
+                            <?= number_format($pendingOrders) ?>
+                            (<?= $pendingPercentage ?>%)
+                        </strong>
+                    </div>
+                    <div class="dashboard-progress">
+                        <div class="dashboard-progress-fill"
+                             style="width:<?= $pendingPercentage ?>%;background:#e3aa45;"></div>
+                    </div>
+                </div>
+
+                <div class="dashboard-status-row" style="margin-bottom:0;">
+                    <div class="dashboard-status-info">
+                        <span>Cancelled Reservations</span>
+                        <strong>
+                            <?= number_format($cancelledOrders) ?>
+                            (<?= $cancelledPercentage ?>%)
+                        </strong>
+                    </div>
+                    <div class="dashboard-progress">
+                        <div class="dashboard-progress-fill"
+                             style="width:<?= $cancelledPercentage ?>%;background:#d96a6a;"></div>
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+    <?php endif; ?>
+
+    <!-- QUICK ACCESS -->
+
+    <section class="dashboard-section">
+
+        <div class="dashboard-section-header">
+            <div>
+                <h2>Quick Access</h2>
+                <p>Navigate to your permitted HotelLux modules</p>
+            </div>
+        </div>
+
+        <div class="dashboard-quick-grid">
+
+            <?php if ($canViewBookings): ?>
+                <a href="/hotel-booking/admin/modules/bookings/list.php"
+                   class="dashboard-quick-link">
+                    <span class="dashboard-quick-icon">
+                        <i class="fas fa-calendar-check"></i>
+                    </span>
+                    <span>
+                        <strong>Reservations</strong>
+                        <small>Manage guest reservations</small>
+                    </span>
+                </a>
+            <?php endif; ?>
+
+            <?php if ($canViewAvailability): ?>
+                <a href="/hotel-booking/admin/modules/availability/index.php"
+                   class="dashboard-quick-link">
+                    <span class="dashboard-quick-icon">
+                        <i class="fas fa-door-open"></i>
+                    </span>
+                    <span>
+                        <strong>Room Availability</strong>
+                        <small>Check room availability</small>
+                    </span>
+                </a>
+            <?php endif; ?>
+
+            <?php if ($canViewCalendar): ?>
+                <a href="/hotel-booking/admin/modules/calendar/index.php"
+                   class="dashboard-quick-link">
+                    <span class="dashboard-quick-icon">
+                        <i class="fas fa-calendar-alt"></i>
+                    </span>
+                    <span>
+                        <strong>Reservation Calendar</strong>
+                        <small>View reservation schedule</small>
+                    </span>
+                </a>
+            <?php endif; ?>
+
+            <?php if ($canViewCustomers): ?>
+                <a href="/hotel-booking/admin/modules/customers/list.php"
+                   class="dashboard-quick-link">
+                    <span class="dashboard-quick-icon">
+                        <i class="fas fa-users"></i>
+                    </span>
+                    <span>
+                        <strong>Customers</strong>
+                        <small>View customer records</small>
+                    </span>
+                </a>
+            <?php endif; ?>
+
+            <?php if ($canViewRooms): ?>
+                <a href="/hotel-booking/admin/modules/rooms/list.php"
+                   class="dashboard-quick-link">
+                    <span class="dashboard-quick-icon">
+                        <i class="fas fa-bed"></i>
+                    </span>
+                    <span>
+                        <strong>Room Management</strong>
+                        <small>Manage hotel rooms</small>
+                    </span>
+                </a>
+            <?php endif; ?>
+
+            <?php if ($canViewRevenue): ?>
+                <a href="/hotel-booking/admin/modules/revenue/index.php"
+                   class="dashboard-quick-link">
+                    <span class="dashboard-quick-icon">
+                        <i class="fas fa-chart-line"></i>
+                    </span>
+                    <span>
+                        <strong>Revenue & Payments</strong>
+                        <small>Review payment reports</small>
+                    </span>
+                </a>
+            <?php endif; ?>
+
+            <?php if ($canViewStaff): ?>
+                <a href="/hotel-booking/admin/modules/staff/list.php"
+                   class="dashboard-quick-link">
+                    <span class="dashboard-quick-icon">
+                        <i class="fas fa-user-shield"></i>
+                    </span>
+                    <span>
+                        <strong>Staff Management</strong>
+                        <small>Manage staff accounts</small>
+                    </span>
+                </a>
+            <?php endif; ?>
+
+        </div>
+
+    </section>
+
+    <!-- RECENT RESERVATIONS -->
+
+    <?php if ($canViewBookings): ?>
+
+        <section class="dashboard-section">
+
+            <div class="dashboard-section-header">
+                <div>
+                    <h2>Recent Reservations</h2>
+                    <p>Latest six reservation records</p>
+                </div>
+
+                <a href="/hotel-booking/admin/modules/bookings/list.php"
+                   class="dashboard-view-link">
+                    View All
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+
+            <div class="dashboard-panel" style="padding:0;">
+
+                <?php if (!empty($recentBookings)): ?>
+
+                    <div class="dashboard-table-wrap">
+
+                        <table class="dashboard-table">
+
+                            <thead>
+                                <tr>
+                                    <th>Guest</th>
+                                    <th>Room</th>
+                                    <th>Check-in</th>
+                                    <th>Check-out</th>
+
+                                    <?php if ($canViewRevenue): ?>
+                                        <th>Amount</th>
+                                    <?php endif; ?>
+
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                <?php foreach ($recentBookings as $booking): ?>
+
+                                    <?php
+                                    $status = strtolower(
+                                        trim($booking['booking_status'] ?? '')
+                                    );
+
+                                    $statusClass = in_array(
+                                        $status,
+                                        ['confirmed', 'pending', 'cancelled'],
+                                        true
+                                    ) ? $status : 'other';
+                                    ?>
+
+                                    <tr>
+
+                                        <td>
+                                            <div class="dashboard-guest-name">
+                                                <?= dashEscape($booking['user_name']) ?>
+                                            </div>
+
+                                            <div class="dashboard-guest-email">
+                                                <?= dashEscape($booking['email']) ?>
+                                            </div>
+                                        </td>
+
+                                        <td>
+                                            <?= dashEscape(
+                                                $booking['room_name'] ?? 'Room unavailable'
+                                            ) ?>
+                                        </td>
+
+                                        <td>
+                                            <?= !empty($booking['booking_date'])
+                                                ? date('d M Y', strtotime($booking['booking_date']))
+                                                : '—' ?>
+                                        </td>
+
+                                        <td>
+                                            <?= !empty($booking['check_out'])
+                                                ? date('d M Y', strtotime($booking['check_out']))
+                                                : '—' ?>
+                                        </td>
+
+                                        <?php if ($canViewRevenue): ?>
+                                            <td>
+                                                <strong>
+                                                    <?= money($booking['amount']) ?>
+                                                </strong>
+                                            </td>
+                                        <?php endif; ?>
+
+                                        <td>
+                                            <span class="dashboard-status <?= dashEscape($statusClass) ?>">
+                                                <?= dashEscape($status ?: 'Unknown') ?>
+                                            </span>
+                                        </td>
+
+                                        <td>
+                                            <a class="dashboard-view-link"
+                                               href="/hotel-booking/admin/modules/bookings/view.php?id=<?= (int)$booking['id'] ?>">
+                                                View
+                                            </a>
+                                        </td>
+
+                                    </tr>
+
+                                <?php endforeach; ?>
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                <?php else: ?>
+
+                    <div class="dashboard-empty">
+                        <i class="fas fa-calendar-times"
+                           style="font-size:25px;margin-bottom:10px;display:block;"></i>
+                        No reservations found.
+                    </div>
+
+                <?php endif; ?>
+
+            </div>
+
+        </section>
+
+    <?php endif; ?>
+
 </div>
+
+<!-- REVENUE CHART -->
+
+<?php if ($canViewRevenue): ?>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -1051,8 +1387,8 @@ document.addEventListener('DOMContentLoaded', function () {
         return;
     }
 
-    const labels = <?= json_encode($revenueLabels) ?>;
-    const values = <?= json_encode($revenueChartValues) ?>;
+    const labels = <?= json_encode($chartLabels) ?>;
+    const values = <?= json_encode($chartValues) ?>;
 
     new Chart(canvas, {
         type: 'line',
@@ -1061,16 +1397,19 @@ document.addEventListener('DOMContentLoaded', function () {
             labels: labels,
 
             datasets: [{
-                label: 'Revenue',
+                label: 'Collected Revenue',
                 data: values,
-                borderColor: '#6655a9',
-                backgroundColor: 'rgba(102, 85, 169, 0.08)',
+
+                borderColor: '#7563c7',
+                backgroundColor: 'rgba(117, 99, 199, 0.10)',
+
                 borderWidth: 2.5,
                 fill: true,
                 tension: 0.38,
-                pointRadius: 3,
-                pointHoverRadius: 5,
-                pointBackgroundColor: '#6655a9',
+
+                pointRadius: 4,
+                pointHoverRadius: 6,
+                pointBackgroundColor: '#7563c7',
                 pointBorderColor: '#ffffff',
                 pointBorderWidth: 2
             }]
@@ -1080,24 +1419,19 @@ document.addEventListener('DOMContentLoaded', function () {
             responsive: true,
             maintainAspectRatio: false,
 
-            interaction: {
-                intersect: false,
-                mode: 'index'
-            },
-
             plugins: {
                 legend: {
                     display: false
                 },
 
                 tooltip: {
-                    backgroundColor: '#20243a',
-                    padding: 11,
-                    displayColors: false,
+                    backgroundColor: '#202536',
+                    padding: 12,
+
                     callbacks: {
-                        label: function(context) {
+                        label: function (context) {
                             return 'Revenue: ₹' +
-                                Number(context.raw).toLocaleString('en-IN', {
+                                Number(context.parsed.y).toLocaleString('en-IN', {
                                     minimumFractionDigits: 2,
                                     maximumFractionDigits: 2
                                 });
@@ -1111,11 +1445,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     grid: {
                         display: false
                     },
-                    border: {
-                        display: false
-                    },
                     ticks: {
-                        color: '#9297a7',
+                        color: '#9299a8',
                         font: {
                             size: 10
                         }
@@ -1124,20 +1455,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 y: {
                     beginAtZero: true,
-                    border: {
-                        display: false
-                    },
                     grid: {
-                        color: '#f0f1f5',
-                        drawTicks: false
+                        color: '#f0f1f5'
                     },
                     ticks: {
-                        color: '#9297a7',
-                        padding: 10,
+                        color: '#9299a8',
                         font: {
                             size: 10
                         },
-                        callback: function(value) {
+                        callback: function (value) {
                             return '₹' + Number(value).toLocaleString('en-IN');
                         }
                     }
@@ -1149,4 +1475,4 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
-<?php include("includes/footer.php"); ?>
+<?php endif; ?>

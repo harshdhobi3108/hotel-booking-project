@@ -4,7 +4,25 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$adminName = $_SESSION['admin_name'] ?? 'Administrator';
+/* Use Indian Standard Time */
+date_default_timezone_set('Asia/Kolkata');
+
+$adminName = $_SESSION['admin_name'] ?? 'Staff';
+$adminRole = $_SESSION['admin_role'] ?? 'admin';
+
+$roleLabels = [
+    'admin'        => 'Administrator',
+    'manager'      => 'Hotel Manager',
+    'receptionist' => 'Receptionist',
+    'housekeeping' => 'Housekeeping Staff',
+    'accountant'   => 'Accountant'
+];
+
+$adminRoleLabel = $roleLabels[$adminRole] ?? 'Staff';
+
+if (!empty($_SESSION['admin_role_label'])) {
+    $adminRoleLabel = $_SESSION['admin_role_label'];
+}
 ?>
 
 <!DOCTYPE html>
@@ -226,7 +244,6 @@ body {
         text-overflow: ellipsis;
         white-space: nowrap;
     }
-
 }
 
 </style>
@@ -237,7 +254,7 @@ body {
 
 <!-- SIDEBAR -->
 
-<?php include(__DIR__ . "/sidebar.php"); ?>
+<?php include __DIR__ . "/sidebar.php"; ?>
 
 <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
 
@@ -262,7 +279,9 @@ body {
 
             <div>
                 <div class="topbar-title">Hotel Management</div>
-                <div class="topbar-subtitle">Administrator Workspace</div>
+                <div class="topbar-subtitle">
+                    <?= htmlspecialchars($adminRoleLabel, ENT_QUOTES, 'UTF-8') ?> Workspace
+                </div>
             </div>
 
         </div>
@@ -274,11 +293,15 @@ body {
             </div>
 
             <div class="admin-details">
+
                 <span class="admin-name">
                     <?= htmlspecialchars($adminName, ENT_QUOTES, 'UTF-8') ?>
                 </span>
 
-                <span class="admin-role">Administrator</span>
+                <span class="admin-role">
+                    <?= htmlspecialchars($adminRoleLabel, ENT_QUOTES, 'UTF-8') ?>
+                </span>
+
             </div>
 
         </div>
