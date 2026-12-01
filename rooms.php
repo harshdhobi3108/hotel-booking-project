@@ -1,4 +1,3 @@
-
 <?php
 require_once("includes/config.php");
 
@@ -42,62 +41,72 @@ $query = "
 
 $result = $conn->query($query);
 
-if (!$result) {
+$queryFailed = !$result;
+
+if ($queryFailed) {
     error_log("Rooms query failed: " . $conn->error);
 }
 
 $totalRooms = $result ? $result->num_rows : 0;
 
-include("includes/header.php");
-
-
 // ==========================================
-// IMAGE PATH HELPER
+// HELPERS
 // ==========================================
 
-function getRoomImage($imageName) {
-
-    $imageName = basename(trim((string)$imageName));
-
-    if ($imageName !== '') {
-
-        $uploadPath = __DIR__ . "/uploads/rooms/" . $imageName;
-        $assetPath  = __DIR__ . "/assets/images/" . $imageName;
-
-        if (is_file($uploadPath)) {
-            return "/hotel-booking/uploads/rooms/" . rawurlencode($imageName);
-        }
-
-        if (is_file($assetPath)) {
-            return "/hotel-booking/assets/images/" . rawurlencode($imageName);
-        }
+if (!function_exists('roomEscape')) {
+    function roomEscape($value) {
+        return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
     }
-
-    return "/hotel-booking/assets/images/default.jpg";
 }
 
-function roomEscape($value) {
-    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+if (!function_exists('getRoomImage')) {
+    function getRoomImage($imageName) {
+
+        $imageName = trim((string)$imageName);
+
+        if ($imageName !== '') {
+
+            // Prevent directory traversal and use the stored filename.
+            $imageName = basename($imageName);
+
+            $uploadPath = __DIR__ . "/uploads/rooms/" . $imageName;
+            $assetPath  = __DIR__ . "/assets/images/" . $imageName;
+
+            if (is_file($uploadPath)) {
+                return "/hotel-booking/uploads/rooms/" . rawurlencode($imageName);
+            }
+
+            if (is_file($assetPath)) {
+                return "/hotel-booking/assets/images/" . rawurlencode($imageName);
+            }
+        }
+
+        return "/hotel-booking/assets/images/default.jpg";
+    }
 }
 
+include("includes/header.php");
 ?>
 
 <style>
 /* =========================================
-   HOTEL LUX - ROOMS PAGE
+   HOTEL LUX — PREMIUM ROOMS COLLECTION
 ========================================= */
 
 .rooms-page {
-    --rooms-navy: #17243a;
-    --rooms-purple: #7653a6;
-    --rooms-purple-light: #f4effa;
-    --rooms-text: #263247;
-    --rooms-muted: #8994a4;
-    --rooms-border: #e8ebf0;
+    --navy: #17243a;
+    --navy-light: #243650;
+    --purple: #7653a6;
+    --purple-soft: #f3eef8;
+    --text: #29364a;
+    --muted: #8993a2;
+    --border: #e8eaf0;
+    --surface: #ffffff;
+    --background: #f7f7f9;
 
-    background: #f7f8fa;
     min-height: 80vh;
-    padding: 65px 0 85px;
+    padding: 65px 0 90px;
+    background: var(--background);
     font-family: 'DM Sans', 'Segoe UI', sans-serif;
 }
 
@@ -115,7 +124,7 @@ function roomEscape($value) {
 }
 
 /* =========================================
-   PAGE HEADING
+   PAGE INTRODUCTION
 ========================================= */
 
 .rooms-heading {
@@ -123,42 +132,52 @@ function roomEscape($value) {
     justify-content: space-between;
     align-items: flex-end;
     gap: 25px;
-    flex-wrap: wrap;
-    margin-bottom: 38px;
+    margin-bottom: 35px;
 }
 
 .rooms-heading-content {
-    max-width: 650px;
+    max-width: 680px;
 }
 
 .rooms-eyebrow {
-    display: inline-block;
-    margin-bottom: 13px;
-    color: var(--rooms-purple);
-    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 15px;
+    color: var(--purple);
+    font-size: 10px;
     font-weight: 700;
-    letter-spacing: 2px;
+    letter-spacing: 2.2px;
     text-transform: uppercase;
 }
 
+.rooms-eyebrow::before {
+    content: "";
+    width: 27px;
+    height: 1px;
+    background: var(--purple);
+}
+
 .rooms-heading h1 {
-    margin: 0 0 12px;
-    color: var(--rooms-navy);
+    margin: 0 0 13px;
+    color: var(--navy);
     font-family: 'Playfair Display', Georgia, serif;
-    font-size: clamp(34px, 4vw, 47px);
+    font-size: clamp(36px, 4vw, 49px);
     font-weight: 600;
     line-height: 1.2;
+    letter-spacing: -0.7px;
 }
 
 .rooms-heading p {
+    max-width: 590px;
     margin: 0;
-    color: var(--rooms-muted);
+    color: #7d8796;
     font-size: 14px;
-    line-height: 1.8;
+    line-height: 1.9;
 }
 
 /* =========================================
-   ROOM COUNT + SORT
+   TOOLBAR
 ========================================= */
 
 .rooms-toolbar {
@@ -166,21 +185,22 @@ function roomEscape($value) {
     justify-content: space-between;
     align-items: center;
     gap: 20px;
-    margin-bottom: 27px;
-    padding: 17px 20px;
-    border: 1px solid var(--rooms-border);
-    border-radius: 11px;
-    background: #fff;
+    margin-bottom: 26px;
+    padding: 16px 20px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
 }
 
 .rooms-count {
-    color: var(--rooms-muted);
+    color: var(--muted);
     font-size: 12px;
 }
 
 .rooms-count strong {
-    color: var(--rooms-navy);
-    font-size: 14px;
+    color: var(--navy);
+    font-size: 15px;
+    font-weight: 700;
 }
 
 .rooms-sort {
@@ -190,32 +210,36 @@ function roomEscape($value) {
 }
 
 .rooms-sort label {
-    color: #687487;
+    color: #737e8e;
     font-size: 12px;
     font-weight: 600;
     white-space: nowrap;
 }
 
 .rooms-sort select {
-    min-width: 190px;
+    min-width: 195px;
     height: 42px;
-    padding: 0 35px 0 13px;
-    border: 1px solid var(--rooms-border);
-    border-radius: 8px;
+    padding: 0 36px 0 13px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
     outline: none;
     background: #fff;
-    color: var(--rooms-text);
+    color: var(--text);
     font-family: inherit;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
-    transition: border-color 0.2s, box-shadow 0.2s;
+    transition: border-color .2s, box-shadow .2s;
 }
 
 .rooms-sort select:hover,
 .rooms-sort select:focus {
-    border-color: var(--rooms-purple);
-    box-shadow: 0 0 0 3px rgba(118, 83, 166, 0.08);
+    border-color: var(--purple);
+    box-shadow: 0 0 0 3px rgba(118, 83, 166, .09);
+}
+
+.rooms-sort form {
+    margin: 0;
 }
 
 /* =========================================
@@ -225,7 +249,7 @@ function roomEscape($value) {
 .rooms-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 27px;
+    gap: 25px;
 }
 
 /* =========================================
@@ -235,115 +259,126 @@ function roomEscape($value) {
 .room-card {
     min-width: 0;
     overflow: hidden;
-    border: 1px solid #edf0f4;
-    border-radius: 13px;
+    border: 1px solid #e9ebf0;
+    border-radius: 12px;
     background: #fff;
-    box-shadow: 0 5px 18px rgba(23, 36, 58, 0.045);
-    transition: transform 0.25s ease, box-shadow 0.25s ease;
+    box-shadow: 0 5px 20px rgba(23, 36, 58, .035);
+    transition: transform .28s ease, box-shadow .28s ease;
 }
 
 .room-card:hover {
     transform: translateY(-5px);
-    box-shadow: 0 16px 35px rgba(23, 36, 58, 0.10);
+    box-shadow: 0 17px 38px rgba(23, 36, 58, .095);
 }
 
 /* IMAGE */
 
 .room-image-wrap {
     position: relative;
-    height: 235px;
+    height: 245px;
     overflow: hidden;
     background: #e9ebef;
 }
 
+.room-image-wrap::after {
+    position: absolute;
+    inset: 45% 0 0;
+    z-index: 1;
+    background: linear-gradient(
+        to bottom,
+        transparent,
+        rgba(14, 23, 38, .22)
+    );
+    content: "";
+    pointer-events: none;
+}
+
 .room-image {
+    display: block;
     width: 100%;
     height: 100%;
-    display: block;
     object-fit: cover;
-    transition: transform 0.5s ease;
+    transition: transform .65s cubic-bezier(.2, .7, .3, 1);
 }
 
 .room-card:hover .room-image {
-    transform: scale(1.045);
+    transform: scale(1.055);
 }
 
-/* IMAGE LABELS */
+/* IMAGE LABEL */
 
 .room-image-label {
     position: absolute;
-    top: 15px;
-    left: 15px;
-    padding: 7px 11px;
-    border: 1px solid rgba(255,255,255,0.3);
-    border-radius: 5px;
-    background: rgba(23, 36, 58, 0.83);
+    top: 16px;
+    left: 16px;
+    z-index: 2;
+    padding: 8px 11px;
+    border: 1px solid rgba(255,255,255,.2);
+    border-radius: 4px;
+    background: rgba(23, 36, 58, .84);
     color: #fff;
-    font-size: 10px;
+    font-size: 9px;
     font-weight: 700;
-    letter-spacing: 0.7px;
+    letter-spacing: 1px;
     text-transform: uppercase;
     backdrop-filter: blur(8px);
 }
 
+/* RATING */
+
 .room-rating {
     position: absolute;
-    top: 15px;
-    right: 15px;
-    display: flex;
+    top: 16px;
+    right: 16px;
+    z-index: 2;
+    display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 7px 10px;
+    gap: 6px;
+    padding: 8px 10px;
     border-radius: 5px;
-    background: rgba(255,255,255,0.95);
-    color: var(--rooms-text);
+    background: rgba(255,255,255,.96);
+    color: var(--navy);
     font-size: 11px;
     font-weight: 700;
 }
 
 .room-rating span {
-    color: #e5a63c;
+    color: #dba34b;
     font-size: 13px;
 }
 
-/* BOOKED OVERLAY */
+/* OCCUPANCY */
 
-.room-booked-overlay {
+.room-occupancy {
     position: absolute;
-    inset: 0;
+    bottom: 15px;
+    left: 15px;
     z-index: 2;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(18, 29, 46, 0.66);
+    padding: 7px 10px;
+    border: 1px solid rgba(255,255,255,.2);
+    border-radius: 4px;
+    background: rgba(23,36,58,.87);
     color: #fff;
-    font-size: 17px;
+    font-size: 9px;
     font-weight: 700;
-    letter-spacing: 2px;
-    backdrop-filter: blur(2px);
+    letter-spacing: .8px;
+    text-transform: uppercase;
+    backdrop-filter: blur(6px);
 }
 
 /* =========================================
-   ROOM DETAILS
+   ROOM INFORMATION
 ========================================= */
 
 .room-details {
-    padding: 21px;
-}
-
-.room-title-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 12px;
-    margin-bottom: 10px;
+    padding: 22px;
 }
 
 .room-name {
-    margin: 0;
-    color: var(--rooms-navy);
+    margin: 0 0 10px;
+    color: var(--navy);
     font-family: 'Playfair Display', Georgia, serif;
-    font-size: 21px;
+    font-size: 22px;
     font-weight: 600;
     line-height: 1.35;
 }
@@ -352,8 +387,8 @@ function roomEscape($value) {
     display: flex;
     align-items: center;
     gap: 7px;
-    margin-bottom: 15px;
-    color: var(--rooms-muted);
+    min-height: 20px;
+    color: var(--muted);
     font-size: 11px;
 }
 
@@ -361,144 +396,149 @@ function roomEscape($value) {
     width: 14px;
     height: 14px;
     flex-shrink: 0;
-    color: var(--rooms-purple);
+    color: var(--purple);
+}
+
+.room-description {
+    margin: 14px 0 0;
+    color: #8a93a1;
+    font-size: 11px;
+    line-height: 1.7;
 }
 
 .room-divider {
     height: 1px;
-    margin: 17px 0;
-    background: var(--rooms-border);
-}
-
-/* AMENITIES */
-
-.room-amenities {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
-.room-amenity {
-    padding: 6px 9px;
-    border-radius: 5px;
-    background: #f5f6f9;
-    color: #687487;
-    font-size: 10px;
-    font-weight: 600;
+    margin: 19px 0;
+    background: var(--border);
 }
 
 /* =========================================
-   PRICE + BUTTON
+   PRICE + BOOKING ACTION
 ========================================= */
 
 .room-bottom {
     display: flex;
-    align-items: center;
     justify-content: space-between;
+    align-items: center;
     gap: 12px;
-    margin-top: 19px;
 }
 
 .room-price-label {
     display: block;
-    margin-bottom: 4px;
-    color: var(--rooms-muted);
+    margin-bottom: 5px;
+    color: var(--muted);
     font-size: 10px;
 }
 
 .room-price {
-    color: var(--rooms-navy);
+    color: var(--navy);
     font-size: 21px;
     font-weight: 700;
+    letter-spacing: -.4px;
 }
 
 .room-price small {
-    color: var(--rooms-muted);
+    color: var(--muted);
     font-size: 10px;
     font-weight: 400;
+    letter-spacing: 0;
 }
 
 .room-book-btn {
-    min-height: 41px;
+    min-height: 42px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    padding: 0 16px;
-    border: 1px solid var(--rooms-navy);
-    border-radius: 7px;
-    background: var(--rooms-navy);
+    gap: 9px;
+    padding: 0 15px;
+    border: 1px solid var(--navy);
+    border-radius: 6px;
+    background: var(--navy);
     color: #fff;
     font-size: 11px;
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
-    transition: background 0.2s, border-color 0.2s;
+    transition: background .2s, border-color .2s, transform .2s;
 }
 
 .room-book-btn:hover {
-    border-color: var(--rooms-purple);
-    background: var(--rooms-purple);
+    transform: translateY(-1px);
+    border-color: var(--purple);
+    background: var(--purple);
     color: #fff;
 }
 
 .room-book-btn svg {
     width: 14px;
     height: 14px;
+    transition: transform .2s;
 }
 
-.room-book-btn.booked {
-    border-color: #e3e6eb;
-    background: #f0f1f4;
-    color: #8992a0;
-    cursor: not-allowed;
-}
-
-.room-book-btn.booked:hover {
-    border-color: #e3e6eb;
-    background: #f0f1f4;
-    color: #8992a0;
+.room-book-btn:hover svg {
+    transform: translateX(3px);
 }
 
 /* =========================================
-   EMPTY STATE
+   EMPTY AND ERROR STATES
 ========================================= */
 
 .rooms-empty {
     grid-column: 1 / -1;
     padding: 75px 20px;
-    border: 1px solid var(--rooms-border);
-    border-radius: 13px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
     background: #fff;
     text-align: center;
 }
 
 .rooms-empty-icon {
-    width: 55px;
-    height: 55px;
+    width: 58px;
+    height: 58px;
     display: flex;
     align-items: center;
     justify-content: center;
     margin: 0 auto 18px;
     border-radius: 50%;
-    background: var(--rooms-purple-light);
-    color: var(--rooms-purple);
-    font-size: 23px;
+    background: var(--purple-soft);
+    color: var(--purple);
+    font-size: 25px;
 }
 
 .rooms-empty h3 {
-    margin: 0 0 9px;
-    color: var(--rooms-navy);
+    margin: 0 0 10px;
+    color: var(--navy);
     font-family: 'Playfair Display', Georgia, serif;
-    font-size: 24px;
+    font-size: 25px;
+    font-weight: 600;
 }
 
 .rooms-empty p {
-    margin: 0;
-    color: var(--rooms-muted);
+    max-width: 420px;
+    margin: 0 auto;
+    color: var(--muted);
     font-size: 13px;
-    line-height: 1.7;
+    line-height: 1.8;
+}
+
+.rooms-reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 20px;
+    padding: 11px 18px;
+    border-radius: 6px;
+    background: var(--navy);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background .2s;
+}
+
+.rooms-reset:hover {
+    background: var(--purple);
+    color: #fff;
 }
 
 /* =========================================
@@ -517,7 +557,7 @@ function roomEscape($value) {
 
 @media (max-width: 650px) {
     .rooms-page {
-        padding: 40px 0 55px;
+        padding: 42px 0 60px;
     }
 
     .rooms-container {
@@ -525,12 +565,11 @@ function roomEscape($value) {
     }
 
     .rooms-heading {
-        align-items: flex-start;
         margin-bottom: 27px;
     }
 
     .rooms-heading h1 {
-        font-size: 34px;
+        font-size: 35px;
     }
 
     .rooms-heading p {
@@ -542,7 +581,6 @@ function roomEscape($value) {
         flex-direction: column;
         gap: 13px;
         padding: 15px;
-        margin-bottom: 20px;
     }
 
     .rooms-sort {
@@ -551,8 +589,12 @@ function roomEscape($value) {
     }
 
     .rooms-sort select {
-        flex: 1;
         min-width: 0;
+        width: 100%;
+    }
+
+    .rooms-sort form {
+        flex: 1;
     }
 
     .rooms-grid {
@@ -561,15 +603,15 @@ function roomEscape($value) {
     }
 
     .room-image-wrap {
-        height: 225px;
+        height: 235px;
     }
 
     .room-details {
-        padding: 18px;
+        padding: 19px;
     }
 }
 
-@media (max-width: 360px) {
+@media (max-width: 380px) {
     .room-bottom {
         align-items: flex-start;
         flex-direction: column;
@@ -580,7 +622,7 @@ function roomEscape($value) {
     }
 
     .room-image-wrap {
-        height: 195px;
+        height: 205px;
     }
 }
 
@@ -588,35 +630,37 @@ function roomEscape($value) {
     .rooms-page *,
     .rooms-page *::before,
     .rooms-page *::after {
-        transition-duration: 0.01ms !important;
+        transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
     }
 }
 </style>
 
 
 <!-- =========================================
-     ROOMS PAGE CONTENT
+     ROOMS PAGE
 ========================================= -->
 
 <main class="rooms-page">
 
     <div class="rooms-container">
 
+        <!-- INTRODUCTION -->
 
-        <!-- PAGE HEADING -->
         <section class="rooms-heading">
 
             <div class="rooms-heading-content">
 
                 <span class="rooms-eyebrow">
-                    Discover Your Stay
+                    The HotelLux Collection
                 </span>
 
-                <h1>Our Rooms & Suites</h1>
+                <h1>Rooms & Suites</h1>
 
                 <p>
-                    Thoughtfully designed spaces, exceptional comfort
-                    and refined hospitality for a memorable stay in Ahmedabad.
+                    Discover thoughtfully designed spaces where comfort
+                    meets refined hospitality. Find the right room for
+                    your next stay in Ahmedabad.
                 </p>
 
             </div>
@@ -624,7 +668,8 @@ function roomEscape($value) {
         </section>
 
 
-        <!-- TOOLBAR -->
+        <!-- ROOM TOOLBAR -->
+
         <div class="rooms-toolbar">
 
             <div class="rooms-count">
@@ -634,7 +679,6 @@ function roomEscape($value) {
                 <?php echo $totalRooms === 1 ? 'room' : 'rooms'; ?>
 
             </div>
-
 
             <div class="rooms-sort">
 
@@ -649,19 +693,23 @@ function roomEscape($value) {
                         aria-label="Sort rooms"
                     >
 
-                        <option value="" <?php echo $sort === '' ? 'selected' : ''; ?>>
+                        <option value=""
+                            <?php echo $sort === '' ? 'selected' : ''; ?>>
                             Recommended
                         </option>
 
-                        <option value="price_low" <?php echo $sort === 'price_low' ? 'selected' : ''; ?>>
+                        <option value="price_low"
+                            <?php echo $sort === 'price_low' ? 'selected' : ''; ?>>
                             Price: Low to High
                         </option>
 
-                        <option value="price_high" <?php echo $sort === 'price_high' ? 'selected' : ''; ?>>
+                        <option value="price_high"
+                            <?php echo $sort === 'price_high' ? 'selected' : ''; ?>>
                             Price: High to Low
                         </option>
 
-                        <option value="rating" <?php echo $sort === 'rating' ? 'selected' : ''; ?>>
+                        <option value="rating"
+                            <?php echo $sort === 'rating' ? 'selected' : ''; ?>>
                             Highest Rated
                         </option>
 
@@ -674,10 +722,30 @@ function roomEscape($value) {
         </div>
 
 
-        <!-- ROOM GRID -->
-        <section class="rooms-grid" aria-label="Available hotel rooms">
+        <!-- ROOM COLLECTION -->
 
-            <?php if ($result && $totalRooms > 0): ?>
+        <section class="rooms-grid" aria-label="Hotel rooms">
+
+            <?php if ($queryFailed): ?>
+
+                <div class="rooms-empty">
+
+                    <div class="rooms-empty-icon">!</div>
+
+                    <h3>Unable to Load Rooms</h3>
+
+                    <p>
+                        We are temporarily unable to display our rooms.
+                        Please try again in a moment.
+                    </p>
+
+                    <a href="rooms.php" class="rooms-reset">
+                        Try Again
+                    </a>
+
+                </div>
+
+            <?php elseif ($totalRooms > 0): ?>
 
                 <?php while ($room = $result->fetch_assoc()): ?>
 
@@ -685,23 +753,33 @@ function roomEscape($value) {
 
                     $roomId = (int)$room['id'];
 
-                    $roomName = roomEscape($room['name']);
+                    $roomName = roomEscape($room['name'] ?? 'Hotel Room');
 
                     $roomImage = getRoomImage($room['image'] ?? '');
 
-                    $roomPrice = number_format((float)$room['price'], 2);
+                    $roomPrice = number_format(
+                        (float)($room['price'] ?? 0),
+                        2
+                    );
 
-                    $roomRating = is_numeric($room['rating'])
-                        ? number_format((float)$room['rating'], 1)
+                    $ratingValue = $room['rating'] ?? null;
+
+                    $roomRating = is_numeric($ratingValue)
+                        ? number_format((float)$ratingValue, 1)
                         : 'N/A';
 
-                    $isBooked = (bool)$room['is_booked'];
+                    $isBooked = !empty($room['is_booked']);
+
+                    $roomLocation = !empty($room['location'])
+                        ? roomEscape($room['location'])
+                        : 'Ahmedabad, India';
 
                     ?>
 
                     <article class="room-card">
 
-                        <!-- IMAGE -->
+                        <!-- ROOM IMAGE -->
+
                         <div class="room-image-wrap">
 
                             <img
@@ -712,22 +790,19 @@ function roomEscape($value) {
                                 onerror="this.onerror=null;this.src='/hotel-booking/assets/images/default.jpg';"
                             >
 
-
                             <div class="room-image-label">
                                 HotelLux Collection
                             </div>
 
-
                             <div class="room-rating">
-                                <span>★</span>
+                                <span aria-hidden="true">★</span>
                                 <?php echo roomEscape($roomRating); ?>
                             </div>
 
-
                             <?php if ($isBooked): ?>
 
-                                <div class="room-booked-overlay">
-                                    CURRENTLY OCCUPIED
+                                <div class="room-occupancy">
+                                    Occupied Today
                                 </div>
 
                             <?php endif; ?>
@@ -736,49 +811,42 @@ function roomEscape($value) {
 
 
                         <!-- ROOM DETAILS -->
+
                         <div class="room-details">
 
-                            <div class="room-title-row">
-
-                                <h2 class="room-name">
-                                    <?php echo $roomName; ?>
-                                </h2>
-
-                            </div>
-
+                            <h2 class="room-name">
+                                <?php echo $roomName; ?>
+                            </h2>
 
                             <div class="room-location">
 
-                                <svg viewBox="0 0 24 24" fill="none"
-                                     stroke="currentColor" stroke-width="1.8"
-                                     stroke-linecap="round" stroke-linejoin="round"
-                                     aria-hidden="true">
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.8"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true"
+                                >
                                     <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/>
                                     <circle cx="12" cy="10" r="2.5"/>
                                 </svg>
 
-                                <?php
-                                echo !empty($room['location'])
-                                    ? roomEscape($room['location'])
-                                    : 'Ahmedabad, India';
-                                ?>
+                                <?php echo $roomLocation; ?>
 
                             </div>
 
-
-                            <div class="room-amenities">
-
-                                <span class="room-amenity">WiFi</span>
-                                <span class="room-amenity">Air Conditioning</span>
-                                <span class="room-amenity">Comfort Stay</span>
-
-                            </div>
-
+                            <p class="room-description">
+                                A thoughtfully presented space designed
+                                for a comfortable and relaxing stay.
+                            </p>
 
                             <div class="room-divider"></div>
 
 
                             <!-- PRICE AND BOOKING -->
+
                             <div class="room-bottom">
 
                                 <div class="room-price-wrapper">
@@ -795,25 +863,24 @@ function roomEscape($value) {
                                 </div>
 
 
-                                <?php if ($isBooked): ?>
-
-                                    <span class="room-book-btn booked">
-                                        Currently Occupied
-                                    </span>
-
-                                <?php elseif (isset($_SESSION['user_email'])): ?>
+                                <?php if (isset($_SESSION['user_email'])): ?>
 
                                     <a
                                         href="/hotel-booking/booking.php?room_id=<?php echo $roomId; ?>"
                                         class="room-book-btn"
                                     >
 
-                                        Book This Room
+                                        <?php echo $isBooked ? 'Check Dates' : 'Book This Room'; ?>
 
-                                        <svg viewBox="0 0 24 24" fill="none"
-                                             stroke="currentColor" stroke-width="2"
-                                             stroke-linecap="round" stroke-linejoin="round"
-                                             aria-hidden="true">
+                                        <svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                            aria-hidden="true"
+                                        >
                                             <path d="M5 12h14"/>
                                             <path d="m12 5 7 7-7 7"/>
                                         </svg>
@@ -829,10 +896,15 @@ function roomEscape($value) {
 
                                         Login to Book
 
-                                        <svg viewBox="0 0 24 24" fill="none"
-                                             stroke="currentColor" stroke-width="2"
-                                             stroke-linecap="round" stroke-linejoin="round"
-                                             aria-hidden="true">
+                                        <svg
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="2"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                            aria-hidden="true"
+                                        >
                                             <path d="M5 12h14"/>
                                             <path d="m12 5 7 7-7 7"/>
                                         </svg>
@@ -855,12 +927,20 @@ function roomEscape($value) {
 
                     <div class="rooms-empty-icon">⌂</div>
 
-                    <h3>No Rooms Found</h3>
+                    <h3>No Rooms Available</h3>
 
                     <p>
-                        There are currently no rooms to display.
-                        Please check again later.
+                        There are currently no rooms listed in our
+                        collection. Please check back later.
                     </p>
+
+                    <?php if ($sort !== ''): ?>
+
+                        <a href="rooms.php" class="rooms-reset">
+                            View All Rooms
+                        </a>
+
+                    <?php endif; ?>
 
                 </div>
 
@@ -873,4 +953,12 @@ function roomEscape($value) {
 </main>
 
 
-<?php include("includes/footer.php"); ?>
+<?php
+if ($result) {
+    $result->free();
+}
+
+include("includes/footer.php");
+?>
+
+

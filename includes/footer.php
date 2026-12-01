@@ -42,7 +42,7 @@
                 <ul>
                     <li><a href="/hotel-booking/index.php">Home</a></li>
                     <li><a href="/hotel-booking/rooms.php">Our Rooms</a></li>
-                    <li><a href="/hotel-booking/booking.php">Reservations</a></li>
+                    <li><a href="/hotel-booking/about.php">About Us</a></li>
                     <li><a href="/hotel-booking/contact.php">Contact Us</a></li>
                 </ul>
 

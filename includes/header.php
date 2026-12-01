@@ -27,7 +27,7 @@ $currentPage = basename($_SERVER['PHP_SELF'] ?? '');
 $navItems = [
     ['label' => 'Home', 'url' => '/hotel-booking/', 'page' => 'index.php'],
     ['label' => 'Rooms', 'url' => '/hotel-booking/rooms.php', 'page' => 'rooms.php'],
-    ['label' => 'Booking', 'url' => '/hotel-booking/booking.php', 'page' => 'booking.php'],
+    ['label' => 'About Us', 'url' => '/hotel-booking/about.php', 'page' => 'about.php'],
     ['label' => 'Contact', 'url' => '/hotel-booking/contact.php', 'page' => 'contact.php'],
 ];
 ?>
