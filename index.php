@@ -1,4 +1,3 @@
-
 <?php
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -11,8 +10,6 @@ require_once __DIR__ . "/includes/header.php";
 |--------------------------------------------------------------------------
 | FEATURED ROOMS
 |--------------------------------------------------------------------------
-| A room is occupied today when a confirmed reservation covers today's
-| date. Checkout date is exclusive.
 */
 
 $result = $conn->query("
@@ -46,13 +43,6 @@ if (!function_exists('homeEscape')) {
     }
 }
 
-/*
-|--------------------------------------------------------------------------
-| ROOM IMAGE PATH
-|--------------------------------------------------------------------------
-| Supports external URLs, root-relative paths and project-relative paths.
-*/
-
 if (!function_exists('homeRoomImage')) {
     function homeRoomImage($image) {
 
@@ -78,11 +68,46 @@ if (!function_exists('homeRoomImage')) {
     }
 }
 
+/*
+|--------------------------------------------------------------------------
+| HOTEL EXPERIENCE SLIDESHOW
+|--------------------------------------------------------------------------
+| Replace these image paths with your own hotel photographs.
+*/
+
+$experienceImages = [
+    [
+        'src' => '/hotel-booking/assets/images/hotel.jpg',
+        'alt' => 'HotelLux hotel interior'
+    ],
+    [
+        'src' => '/hotel-booking/assets/images/experience-2.jpg',
+        'alt' => 'Elegant hotel accommodation'
+    ],
+    [
+        'src' => '/hotel-booking/assets/images/experience-3.jpg',
+        'alt' => 'Comfortable hotel room'
+    ],
+    [
+        'src' => '/hotel-booking/assets/images/experience-4.jpg',
+        'alt' => 'Hotel hospitality experience'
+    ],
+    [
+        'src' => '/hotel-booking/assets/images/experience-5.jpg',
+        'alt' => 'HotelLux guest experience'
+    ],
+    [
+        'src' => '/hotel-booking/assets/images/experience-6.jpg',
+        'alt' => 'Hotel interior and ambience'
+    ]
+];
+
 ?>
 
 <style>
 /* =========================================================
-   HOTEL LUX — PREMIUM HOMEPAGE
+   HOTEL LUX HOMEPAGE
+   All styles are scoped to prevent header/navbar conflicts.
 ========================================================= */
 
 .home-page {
@@ -96,7 +121,6 @@ if (!function_exists('homeRoomImage')) {
     --hl-muted: #9299a5;
     --hl-border: #e9e7e4;
     --hl-cream: #f8f7f4;
-    --hl-white: #ffffff;
 
     color: var(--hl-ink);
     background: #fff;
@@ -118,12 +142,12 @@ if (!function_exists('homeRoomImage')) {
     max-width: 100%;
 }
 
-.home-container {
+.home-page .home-container {
     width: min(1200px, calc(100% - 64px));
     margin: 0 auto;
 }
 
-.home-eyebrow {
+.home-page .home-eyebrow {
     display: inline-flex;
     align-items: center;
     gap: 11px;
@@ -134,14 +158,14 @@ if (!function_exists('homeRoomImage')) {
     text-transform: uppercase;
 }
 
-.home-eyebrow::before {
+.home-page .home-eyebrow::before {
     content: "";
     width: 27px;
     height: 1px;
     background: currentColor;
 }
 
-.home-section-title {
+.home-page .home-section-title {
     margin: 17px 0 13px;
     color: var(--hl-ink);
     font-family: 'Playfair Display', Georgia, serif;
@@ -151,7 +175,7 @@ if (!function_exists('homeRoomImage')) {
     letter-spacing: -1.1px;
 }
 
-.home-section-description {
+.home-page .home-section-description {
     color: var(--hl-text);
     font-size: 13px;
     line-height: 1.95;
@@ -161,7 +185,7 @@ if (!function_exists('homeRoomImage')) {
    HERO
 ========================================================= */
 
-.hl-hero {
+.home-page .hl-hero {
     position: relative;
     min-height: 690px;
     height: 82vh;
@@ -172,17 +196,16 @@ if (!function_exists('homeRoomImage')) {
     background: #17243a;
 }
 
-.hl-hero-image {
+.home-page .hl-hero-image {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
     object-position: center 53%;
-    animation: hlHeroReveal 1.2s ease both;
 }
 
-.hl-hero::after {
+.home-page .hl-hero::after {
     position: absolute;
     inset: 0;
     content: "";
@@ -201,7 +224,7 @@ if (!function_exists('homeRoomImage')) {
         );
 }
 
-.hl-hero-content {
+.home-page .hl-hero-content {
     position: relative;
     z-index: 2;
     width: min(1200px, calc(100% - 64px));
@@ -209,16 +232,16 @@ if (!function_exists('homeRoomImage')) {
     padding: 100px 0;
 }
 
-.hl-hero-copy {
+.home-page .hl-hero-copy {
     max-width: 690px;
-    animation: hlContentReveal .9s .1s ease both;
+    animation: hlContentReveal .9s ease both;
 }
 
-.hl-hero .home-eyebrow {
+.home-page .hl-hero .home-eyebrow {
     color: #d8c8ed;
 }
 
-.hl-hero h1 {
+.home-page .hl-hero h1 {
     max-width: 720px;
     margin: 27px 0 22px;
     color: #fff;
@@ -229,14 +252,13 @@ if (!function_exists('homeRoomImage')) {
     letter-spacing: -2px;
 }
 
-.hl-hero h1 span {
+.home-page .hl-hero h1 span {
     display: block;
     color: #d8c8ed;
     font-style: italic;
-    font-weight: 500;
 }
 
-.hl-hero-description {
+.home-page .hl-hero-description {
     max-width: 510px;
     margin: 0;
     color: rgba(255,255,255,.78);
@@ -244,7 +266,7 @@ if (!function_exists('homeRoomImage')) {
     line-height: 2;
 }
 
-.hl-hero-actions {
+.home-page .hl-hero-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -252,7 +274,7 @@ if (!function_exists('homeRoomImage')) {
     margin-top: 35px;
 }
 
-.hl-btn {
+.home-page .hl-btn {
     min-height: 50px;
     display: inline-flex;
     align-items: center;
@@ -269,32 +291,32 @@ if (!function_exists('homeRoomImage')) {
                 border-color .25s ease, transform .25s ease;
 }
 
-.hl-btn-primary {
+.home-page .hl-btn-primary {
     background: var(--hl-purple);
     border-color: var(--hl-purple);
     color: #fff;
 }
 
-.hl-btn-primary:hover {
+.home-page .hl-btn-primary:hover {
     background: var(--hl-purple-dark);
     border-color: var(--hl-purple-dark);
     color: #fff;
     transform: translateY(-2px);
 }
 
-.hl-btn-outline {
+.home-page .hl-btn-outline {
     background: rgba(255,255,255,.04);
     border-color: rgba(255,255,255,.55);
     color: #fff;
 }
 
-.hl-btn-outline:hover {
+.home-page .hl-btn-outline:hover {
     background: #fff;
     border-color: #fff;
     color: var(--hl-ink);
 }
 
-.hl-hero-bottom {
+.home-page .hl-hero-bottom {
     position: absolute;
     right: 5%;
     bottom: 37px;
@@ -309,16 +331,11 @@ if (!function_exists('homeRoomImage')) {
     text-transform: uppercase;
 }
 
-.hl-hero-bottom::before {
+.home-page .hl-hero-bottom::before {
     content: "";
     width: 36px;
     height: 1px;
     background: var(--hl-gold);
-}
-
-@keyframes hlHeroReveal {
-    from { transform: scale(1.035); opacity: .7; }
-    to { transform: scale(1); opacity: 1; }
 }
 
 @keyframes hlContentReveal {
@@ -330,19 +347,19 @@ if (!function_exists('homeRoomImage')) {
    BRAND HIGHLIGHTS
 ========================================================= */
 
-.hl-highlights {
+.home-page .hl-highlights {
     background: #fff;
     border-bottom: 1px solid var(--hl-border);
 }
 
-.hl-highlights-inner {
+.home-page .hl-highlights-inner {
     width: min(1160px, calc(100% - 64px));
     margin: 0 auto;
     display: grid;
     grid-template-columns: repeat(3, 1fr);
 }
 
-.hl-highlight {
+.home-page .hl-highlight {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -350,11 +367,11 @@ if (!function_exists('homeRoomImage')) {
     padding: 29px 18px;
 }
 
-.hl-highlight + .hl-highlight {
+.home-page .hl-highlight + .hl-highlight {
     border-left: 1px solid var(--hl-border);
 }
 
-.hl-highlight-icon {
+.home-page .hl-highlight-icon {
     width: 43px;
     height: 43px;
     display: grid;
@@ -366,7 +383,7 @@ if (!function_exists('homeRoomImage')) {
     font-size: 15px;
 }
 
-.hl-highlight strong {
+.home-page .hl-highlight strong {
     display: block;
     margin-bottom: 5px;
     color: var(--hl-ink);
@@ -374,7 +391,7 @@ if (!function_exists('homeRoomImage')) {
     font-weight: 700;
 }
 
-.hl-highlight span {
+.home-page .hl-highlight span {
     display: block;
     color: var(--hl-muted);
     font-size: 10px;
@@ -384,12 +401,12 @@ if (!function_exists('homeRoomImage')) {
    FEATURED ROOMS
 ========================================================= */
 
-.hl-rooms-section {
+.home-page .hl-rooms-section {
     padding: 105px 0 110px;
     background: var(--hl-cream);
 }
 
-.hl-section-header {
+.home-page .hl-section-header {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
@@ -397,16 +414,16 @@ if (!function_exists('homeRoomImage')) {
     margin-bottom: 39px;
 }
 
-.hl-section-header-content {
+.home-page .hl-section-header-content {
     max-width: 620px;
 }
 
-.hl-section-header .home-section-description {
+.home-page .hl-section-header .home-section-description {
     max-width: 510px;
     margin: 0;
 }
 
-.hl-view-all {
+.home-page .hl-view-all {
     display: inline-flex;
     align-items: center;
     gap: 10px;
@@ -418,18 +435,18 @@ if (!function_exists('homeRoomImage')) {
     transition: gap .2s ease, color .2s ease;
 }
 
-.hl-view-all:hover {
+.home-page .hl-view-all:hover {
     gap: 15px;
     color: var(--hl-purple-dark);
 }
 
-.hl-room-grid {
+.home-page .hl-room-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 25px;
 }
 
-.hl-room-card {
+.home-page .hl-room-card {
     min-width: 0;
     overflow: hidden;
     background: #fff;
@@ -437,19 +454,19 @@ if (!function_exists('homeRoomImage')) {
     transition: transform .3s ease, box-shadow .3s ease;
 }
 
-.hl-room-card:hover {
+.home-page .hl-room-card:hover {
     transform: translateY(-5px);
     box-shadow: 0 16px 40px rgba(25,38,58,.09);
 }
 
-.hl-room-image-wrap {
+.home-page .hl-room-image-wrap {
     position: relative;
     height: 245px;
     overflow: hidden;
     background: #e8e5e0;
 }
 
-.hl-room-image {
+.home-page .hl-room-image {
     width: 100%;
     height: 100%;
     display: block;
@@ -457,11 +474,11 @@ if (!function_exists('homeRoomImage')) {
     transition: transform .65s ease;
 }
 
-.hl-room-card:hover .hl-room-image {
+.home-page .hl-room-card:hover .hl-room-image {
     transform: scale(1.055);
 }
 
-.hl-room-tag {
+.home-page .hl-room-tag {
     position: absolute;
     top: 16px;
     left: 16px;
@@ -474,7 +491,7 @@ if (!function_exists('homeRoomImage')) {
     text-transform: uppercase;
 }
 
-.hl-room-rating {
+.home-page .hl-room-rating {
     position: absolute;
     right: 15px;
     top: 15px;
@@ -488,11 +505,11 @@ if (!function_exists('homeRoomImage')) {
     font-weight: 700;
 }
 
-.hl-room-rating i {
+.home-page .hl-room-rating i {
     font-size: 9px;
 }
 
-.hl-room-occupied {
+.home-page .hl-room-occupied {
     position: absolute;
     inset: 0;
     display: flex;
@@ -506,11 +523,11 @@ if (!function_exists('homeRoomImage')) {
     text-transform: uppercase;
 }
 
-.hl-room-body {
+.home-page .hl-room-body {
     padding: 23px 22px 20px;
 }
 
-.hl-room-name {
+.home-page .hl-room-name {
     margin: 0 0 9px;
     color: var(--hl-ink);
     font-family: 'Playfair Display', Georgia, serif;
@@ -519,7 +536,7 @@ if (!function_exists('homeRoomImage')) {
     line-height: 1.35;
 }
 
-.hl-room-location {
+.home-page .hl-room-location {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -528,16 +545,16 @@ if (!function_exists('homeRoomImage')) {
     font-size: 10px;
 }
 
-.hl-room-location i {
+.home-page .hl-room-location i {
     color: var(--hl-purple);
 }
 
-.hl-room-divider {
+.home-page .hl-room-divider {
     height: 1px;
     background: var(--hl-border);
 }
 
-.hl-room-bottom {
+.home-page .hl-room-bottom {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
@@ -545,7 +562,7 @@ if (!function_exists('homeRoomImage')) {
     padding-top: 19px;
 }
 
-.hl-room-price-label {
+.home-page .hl-room-price-label {
     display: block;
     margin-bottom: 5px;
     color: var(--hl-muted);
@@ -554,21 +571,21 @@ if (!function_exists('homeRoomImage')) {
     text-transform: uppercase;
 }
 
-.hl-room-price {
+.home-page .hl-room-price {
     color: var(--hl-ink);
     font-size: 22px;
     font-weight: 700;
     letter-spacing: -.7px;
 }
 
-.hl-room-price small {
+.home-page .hl-room-price small {
     color: var(--hl-muted);
     font-size: 10px;
     font-weight: 400;
     letter-spacing: 0;
 }
 
-.hl-room-book {
+.home-page .hl-room-book {
     min-height: 40px;
     display: inline-flex;
     align-items: center;
@@ -583,12 +600,12 @@ if (!function_exists('homeRoomImage')) {
     white-space: nowrap;
 }
 
-.hl-room-book:hover {
+.home-page .hl-room-book:hover {
     background: var(--hl-purple);
     color: #fff;
 }
 
-.hl-room-book.disabled {
+.home-page .hl-room-book.disabled {
     background: #ececf0;
     color: #858b96;
     pointer-events: none;
@@ -598,7 +615,7 @@ if (!function_exists('homeRoomImage')) {
    EMPTY STATE
 ========================================================= */
 
-.hl-empty {
+.home-page .hl-empty {
     grid-column: 1 / -1;
     padding: 70px 25px;
     background: #fff;
@@ -606,7 +623,7 @@ if (!function_exists('homeRoomImage')) {
     text-align: center;
 }
 
-.hl-empty-icon {
+.home-page .hl-empty-icon {
     width: 58px;
     height: 58px;
     display: grid;
@@ -618,14 +635,14 @@ if (!function_exists('homeRoomImage')) {
     font-size: 20px;
 }
 
-.hl-empty h3 {
+.home-page .hl-empty h3 {
     margin: 0 0 9px;
     font-family: 'Playfair Display', Georgia, serif;
     font-size: 24px;
     font-weight: 600;
 }
 
-.hl-empty p {
+.home-page .hl-empty p {
     margin: 0;
     color: var(--hl-muted);
     font-size: 12px;
@@ -633,69 +650,187 @@ if (!function_exists('homeRoomImage')) {
 }
 
 /* =========================================================
-   HOTEL EXPERIENCE
+   HOTEL EXPERIENCE — PREMIUM SLIDESHOW
 ========================================================= */
 
-.hl-experience {
-    padding: 110px 0;
+.home-page .hl-experience {
+    padding: 105px 0;
     background: #fff;
 }
 
-.hl-experience-grid {
+.home-page .hl-experience-grid {
     display: grid;
     grid-template-columns: 1.05fr .95fr;
     align-items: center;
-    gap: 85px;
+    gap: 75px;
 }
 
-.hl-experience-visual {
+/* Slideshow frame */
+
+.home-page .hl-experience-slider {
     position: relative;
-    min-height: 470px;
-    background: #e9e5df;
+    width: 100%;
+    height: 510px;
     overflow: hidden;
+    background: #e9e5df;
+    isolation: isolate;
 }
 
-.hl-experience-visual img {
+.home-page .hl-experience-slides {
     position: absolute;
     inset: 0;
+}
+
+.home-page .hl-experience-slide {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateX(35px) scale(1.025);
+    transition:
+        opacity 1s ease,
+        transform 1.1s cubic-bezier(.22,.61,.36,1),
+        visibility 1s ease;
+}
+
+.home-page .hl-experience-slide.active {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(0) scale(1);
+    z-index: 1;
+}
+
+.home-page .hl-experience-slide img {
     width: 100%;
     height: 100%;
+    display: block;
     object-fit: cover;
-    transition: transform .6s ease;
+    object-position: center;
 }
 
-.hl-experience-visual:hover img {
-    transform: scale(1.035);
+/* Image overlay */
+
+.home-page .hl-experience-slider::after {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    content: "";
+    pointer-events: none;
+    background: linear-gradient(
+        0deg,
+        rgba(15, 24, 38, .55) 0%,
+        rgba(15, 24, 38, .10) 35%,
+        transparent 65%
+    );
 }
 
-.hl-experience-copy {
+/* Slide caption */
+
+.home-page .hl-slider-caption {
+    position: absolute;
+    left: 29px;
+    right: 29px;
+    bottom: 30px;
+    z-index: 3;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 15px;
+    pointer-events: none;
+}
+
+.home-page .hl-slider-caption-text {
+    color: #fff;
+}
+
+.home-page .hl-slider-caption-text span {
+    display: block;
+    margin-bottom: 8px;
+    color: #e3d5f1;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+}
+
+.home-page .hl-slider-caption-text strong {
+    display: block;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 25px;
+    font-weight: 500;
+    line-height: 1.2;
+}
+
+/* Slide counter */
+
+.home-page .hl-slider-counter {
+    flex-shrink: 0;
+    color: rgba(255,255,255,.9);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 2px;
+}
+
+.home-page .hl-slider-counter span {
+    color: rgba(255,255,255,.55);
+}
+
+/* Progress indicators */
+
+.home-page .hl-slider-indicators {
+    position: absolute;
+    left: 29px;
+    bottom: 17px;
+    z-index: 4;
+    display: flex;
+    gap: 7px;
+}
+
+.home-page .hl-slider-indicator {
+    width: 23px;
+    height: 3px;
+    padding: 0;
+    border: 0;
+    background: rgba(255,255,255,.45);
+    cursor: pointer;
+    transition: width .3s ease, background .3s ease;
+}
+
+.home-page .hl-slider-indicator.active {
+    width: 38px;
+    background: #fff;
+}
+
+/* Text content */
+
+.home-page .hl-experience-copy {
     max-width: 510px;
 }
 
-.hl-experience-copy .home-section-title {
+.home-page .hl-experience-copy .home-section-title {
     margin-bottom: 17px;
 }
 
-.hl-experience-copy > p {
+.home-page .hl-experience-copy > p {
     margin: 0 0 29px;
     color: var(--hl-text);
     font-size: 13px;
     line-height: 2;
 }
 
-.hl-experience-list {
+.home-page .hl-experience-list {
     display: grid;
     gap: 20px;
     margin-bottom: 30px;
 }
 
-.hl-experience-item {
+.home-page .hl-experience-item {
     display: flex;
     align-items: flex-start;
     gap: 14px;
 }
 
-.hl-experience-item-icon {
+.home-page .hl-experience-item-icon {
     width: 34px;
     height: 34px;
     display: grid;
@@ -707,7 +842,7 @@ if (!function_exists('homeRoomImage')) {
     font-size: 12px;
 }
 
-.hl-experience-item strong {
+.home-page .hl-experience-item strong {
     display: block;
     margin: 1px 0 6px;
     color: var(--hl-ink);
@@ -715,14 +850,14 @@ if (!function_exists('homeRoomImage')) {
     font-weight: 700;
 }
 
-.hl-experience-item span {
+.home-page .hl-experience-item span {
     display: block;
     color: var(--hl-muted);
     font-size: 11px;
     line-height: 1.8;
 }
 
-.hl-dark-link {
+.home-page .hl-dark-link {
     min-height: 46px;
     display: inline-flex;
     align-items: center;
@@ -736,7 +871,7 @@ if (!function_exists('homeRoomImage')) {
     transition: background .2s ease;
 }
 
-.hl-dark-link:hover {
+.home-page .hl-dark-link:hover {
     background: var(--hl-purple);
     color: #fff;
 }
@@ -745,18 +880,18 @@ if (!function_exists('homeRoomImage')) {
    ABOUT STRIP
 ========================================================= */
 
-.hl-story {
+.home-page .hl-story {
     padding: 95px 0;
     background: var(--hl-cream);
     text-align: center;
 }
 
-.hl-story-content {
+.home-page .hl-story-content {
     max-width: 760px;
     margin: 0 auto;
 }
 
-.hl-story h2 {
+.home-page .hl-story h2 {
     margin: 20px 0;
     color: var(--hl-ink);
     font-family: 'Playfair Display', Georgia, serif;
@@ -765,12 +900,12 @@ if (!function_exists('homeRoomImage')) {
     line-height: 1.25;
 }
 
-.hl-story h2 span {
+.home-page .hl-story h2 span {
     color: var(--hl-purple);
     font-style: italic;
 }
 
-.hl-story p {
+.home-page .hl-story p {
     max-width: 640px;
     margin: 0 auto;
     color: var(--hl-text);
@@ -778,7 +913,7 @@ if (!function_exists('homeRoomImage')) {
     line-height: 2;
 }
 
-.hl-story-link {
+.home-page .hl-story-link {
     display: inline-flex;
     align-items: center;
     gap: 10px;
@@ -788,7 +923,7 @@ if (!function_exists('homeRoomImage')) {
     font-weight: 700;
 }
 
-.hl-story-link:hover {
+.home-page .hl-story-link:hover {
     color: var(--hl-purple-dark);
 }
 
@@ -796,7 +931,7 @@ if (!function_exists('homeRoomImage')) {
    FINAL CTA
 ========================================================= */
 
-.hl-cta {
+.home-page .hl-cta {
     position: relative;
     padding: 90px 24px;
     overflow: hidden;
@@ -804,8 +939,8 @@ if (!function_exists('homeRoomImage')) {
     text-align: center;
 }
 
-.hl-cta::before,
-.hl-cta::after {
+.home-page .hl-cta::before,
+.home-page .hl-cta::after {
     position: absolute;
     width: 340px;
     height: 340px;
@@ -814,28 +949,28 @@ if (!function_exists('homeRoomImage')) {
     content: "";
 }
 
-.hl-cta::before {
+.home-page .hl-cta::before {
     top: -230px;
     left: -130px;
 }
 
-.hl-cta::after {
+.home-page .hl-cta::after {
     right: -150px;
     bottom: -250px;
 }
 
-.hl-cta-inner {
+.home-page .hl-cta-inner {
     position: relative;
     z-index: 1;
     max-width: 700px;
     margin: auto;
 }
 
-.hl-cta .home-eyebrow {
+.home-page .hl-cta .home-eyebrow {
     color: #d5c4eb;
 }
 
-.hl-cta h2 {
+.home-page .hl-cta h2 {
     margin: 21px 0 14px;
     color: #fff;
     font-family: 'Playfair Display', Georgia, serif;
@@ -844,7 +979,7 @@ if (!function_exists('homeRoomImage')) {
     line-height: 1.2;
 }
 
-.hl-cta p {
+.home-page .hl-cta p {
     max-width: 540px;
     margin: 0 auto 27px;
     color: rgba(255,255,255,.69);
@@ -857,38 +992,43 @@ if (!function_exists('homeRoomImage')) {
 ========================================================= */
 
 @media (max-width: 1000px) {
-    .hl-room-grid {
+
+    .home-page .hl-room-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .hl-experience-grid {
-        gap: 45px;
+    .home-page .hl-experience-grid {
+        gap: 40px;
     }
 
-    .hl-hero {
+    .home-page .hl-experience-slider {
+        height: 460px;
+    }
+
+    .home-page .hl-hero {
         min-height: 640px;
     }
 }
 
 @media (max-width: 700px) {
 
-    .home-container,
-    .hl-hero-content,
-    .hl-highlights-inner {
+    .home-page .home-container,
+    .home-page .hl-hero-content,
+    .home-page .hl-highlights-inner {
         width: calc(100% - 38px);
     }
 
-    .hl-hero {
+    .home-page .hl-hero {
         min-height: 600px;
         height: auto;
         max-height: none;
     }
 
-    .hl-hero-image {
+    .home-page .hl-hero-image {
         object-position: 60% center;
     }
 
-    .hl-hero::after {
+    .home-page .hl-hero::after {
         background:
             linear-gradient(
                 90deg,
@@ -902,114 +1042,135 @@ if (!function_exists('homeRoomImage')) {
             );
     }
 
-    .hl-hero-content {
+    .home-page .hl-hero-content {
         padding: 85px 0;
     }
 
-    .hl-hero h1 {
+    .home-page .hl-hero h1 {
         font-size: clamp(45px, 11vw, 60px);
         letter-spacing: -1.5px;
     }
 
-    .hl-hero-description {
+    .home-page .hl-hero-description {
         font-size: 13px;
     }
 
-    .hl-hero-bottom {
+    .home-page .hl-hero-bottom {
         display: none;
     }
 
-    .hl-highlights-inner {
+    .home-page .hl-highlights-inner {
         grid-template-columns: 1fr;
         padding: 12px 0;
     }
 
-    .hl-highlight {
+    .home-page .hl-highlight {
         justify-content: flex-start;
         padding: 16px 5px;
     }
 
-    .hl-highlight + .hl-highlight {
+    .home-page .hl-highlight + .hl-highlight {
         border-left: 0;
         border-top: 1px solid var(--hl-border);
     }
 
-    .hl-rooms-section,
-    .hl-experience {
+    .home-page .hl-rooms-section,
+    .home-page .hl-experience {
         padding: 72px 0;
     }
 
-    .hl-section-header {
+    .home-page .hl-section-header {
         align-items: flex-start;
         flex-direction: column;
         gap: 17px;
         margin-bottom: 28px;
     }
 
-    .home-section-title {
+    .home-page .home-section-title {
         font-size: 36px;
     }
 
-    .hl-room-grid {
+    .home-page .hl-room-grid {
         grid-template-columns: 1fr;
         gap: 20px;
     }
 
-    .hl-room-image-wrap {
+    .home-page .hl-room-image-wrap {
         height: 245px;
     }
 
-    .hl-room-body {
+    .home-page .hl-room-body {
         padding: 20px;
     }
 
-    .hl-experience-grid {
+    .home-page .hl-experience-grid {
         grid-template-columns: 1fr;
-        gap: 36px;
+        gap: 35px;
     }
 
-    .hl-experience-visual {
-        min-height: 310px;
+    .home-page .hl-experience-slider {
+        height: 360px;
     }
 
-    .hl-story {
+    .home-page .hl-slider-caption {
+        left: 20px;
+        right: 20px;
+        bottom: 29px;
+    }
+
+    .home-page .hl-slider-caption-text strong {
+        font-size: 21px;
+    }
+
+    .home-page .hl-slider-indicators {
+        left: 20px;
+        bottom: 15px;
+    }
+
+    .home-page .hl-story {
         padding: 75px 20px;
     }
 
-    .hl-cta {
+    .home-page .hl-cta {
         padding: 75px 20px;
     }
 }
 
 @media (max-width: 390px) {
-    .hl-hero-actions {
+
+    .home-page .hl-hero-actions {
         align-items: stretch;
         flex-direction: column;
     }
 
-    .hl-btn {
+    .home-page .hl-btn {
         width: 100%;
     }
 
-    .hl-room-body {
+    .home-page .hl-room-body {
         padding: 17px;
     }
 
-    .hl-room-name {
+    .home-page .hl-room-name {
         font-size: 21px;
     }
 
-    .hl-room-price {
+    .home-page .hl-room-price {
         font-size: 19px;
     }
 
-    .hl-room-book {
+    .home-page .hl-room-book {
         padding: 0 10px;
         font-size: 9px;
+    }
+
+    .home-page .hl-experience-slider {
+        height: 300px;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
+
     .home-page *,
     .home-page *::before,
     .home-page *::after {
@@ -1023,9 +1184,7 @@ if (!function_exists('homeRoomImage')) {
 
 <main class="home-page">
 
-    <!-- =====================================================
-         HERO
-    ====================================================== -->
+    <!-- HERO -->
 
     <section class="hl-hero">
 
@@ -1087,53 +1246,40 @@ if (!function_exists('homeRoomImage')) {
     </section>
 
 
-    <!-- =====================================================
-         BRAND HIGHLIGHTS
-    ====================================================== -->
+    <!-- BRAND HIGHLIGHTS -->
 
     <section class="hl-highlights">
 
         <div class="hl-highlights-inner">
 
             <div class="hl-highlight">
-
                 <div class="hl-highlight-icon">
                     <i class="fa-solid fa-bed"></i>
                 </div>
-
                 <div>
                     <strong>Thoughtful Comfort</strong>
                     <span>Rooms designed for your stay</span>
                 </div>
-
             </div>
 
-
             <div class="hl-highlight">
-
                 <div class="hl-highlight-icon">
                     <i class="fa-solid fa-shield-halved"></i>
                 </div>
-
                 <div>
                     <strong>Secure Reservations</strong>
                     <span>Convenient online booking</span>
                 </div>
-
             </div>
 
-
             <div class="hl-highlight">
-
                 <div class="hl-highlight-icon">
                     <i class="fa-solid fa-location-dot"></i>
                 </div>
-
                 <div>
                     <strong>Ahmedabad, Gujarat</strong>
                     <span>A convenient city destination</span>
                 </div>
-
             </div>
 
         </div>
@@ -1141,9 +1287,7 @@ if (!function_exists('homeRoomImage')) {
     </section>
 
 
-    <!-- =====================================================
-         FEATURED ROOMS
-    ====================================================== -->
+    <!-- FEATURED ROOMS -->
 
     <section class="hl-rooms-section" id="featured-rooms">
 
@@ -1222,24 +1366,19 @@ if (!function_exists('homeRoomImage')) {
                                 </span>
 
                                 <?php if ($rating !== 'N/A'): ?>
-
                                     <span class="hl-room-rating">
                                         <i class="fa-solid fa-star"></i>
                                         <?= homeEscape($rating) ?>
                                     </span>
-
                                 <?php endif; ?>
 
                                 <?php if ($isBooked): ?>
-
                                     <div class="hl-room-occupied">
                                         Occupied Today
                                     </div>
-
                                 <?php endif; ?>
 
                             </div>
-
 
                             <div class="hl-room-body">
 
@@ -1248,11 +1387,8 @@ if (!function_exists('homeRoomImage')) {
                                 </h3>
 
                                 <div class="hl-room-location">
-
                                     <i class="fa-solid fa-location-dot"></i>
-
                                     <?= homeEscape($roomLocation) ?>
-
                                 </div>
 
                                 <div class="hl-room-divider"></div>
@@ -1260,21 +1396,15 @@ if (!function_exists('homeRoomImage')) {
                                 <div class="hl-room-bottom">
 
                                     <div>
-
                                         <span class="hl-room-price-label">
                                             Starting from
                                         </span>
 
                                         <div class="hl-room-price">
-
                                             ₹<?= number_format($roomPrice, 2) ?>
-
                                             <small>/ night</small>
-
                                         </div>
-
                                     </div>
-
 
                                     <?php if ($isBooked): ?>
 
@@ -1339,9 +1469,7 @@ if (!function_exists('homeRoomImage')) {
     </section>
 
 
-    <!-- =====================================================
-         HOTEL EXPERIENCE
-    ====================================================== -->
+    <!-- HOTEL EXPERIENCE WITH SLIDESHOW -->
 
     <section class="hl-experience">
 
@@ -1349,17 +1477,63 @@ if (!function_exists('homeRoomImage')) {
 
             <div class="hl-experience-grid">
 
-                <div class="hl-experience-visual">
+                <!-- IMAGE SLIDESHOW -->
 
-                    <img
-                        src="/hotel-booking/assets/images/hotel.jpg"
-                        alt="HotelLux hotel interior"
-                        loading="lazy"
-                        onerror="this.style.display='none';"
-                    >
+                <div class="hl-experience-slider" id="hlExperienceSlider">
+
+                    <div class="hl-experience-slides">
+
+                        <?php foreach ($experienceImages as $index => $image): ?>
+
+                            <div class="hl-experience-slide <?= $index === 0 ? 'active' : '' ?>">
+
+                                <img
+                                    src="<?= homeEscape($image['src']) ?>"
+                                    alt="<?= homeEscape($image['alt']) ?>"
+                                    loading="<?= $index === 0 ? 'eager' : 'lazy' ?>"
+                                    onerror="this.style.display='none';"
+                                >
+
+                            </div>
+
+                        <?php endforeach; ?>
+
+                    </div>
+
+                    <div class="hl-slider-caption">
+
+                        <div class="hl-slider-caption-text">
+                            <span>Experience HotelLux</span>
+                            <strong>Comfort in Every Detail</strong>
+                        </div>
+
+                        <div class="hl-slider-counter">
+                            <span id="hlSlideCurrent">01</span>
+                            <span>/</span>
+                            <span><?= str_pad(count($experienceImages), 2, '0', STR_PAD_LEFT) ?></span>
+                        </div>
+
+                    </div>
+
+                    <div class="hl-slider-indicators">
+
+                        <?php foreach ($experienceImages as $index => $image): ?>
+
+                            <button
+                                type="button"
+                                class="hl-slider-indicator <?= $index === 0 ? 'active' : '' ?>"
+                                data-slide="<?= $index ?>"
+                                aria-label="Show slide <?= $index + 1 ?>"
+                            ></button>
+
+                        <?php endforeach; ?>
+
+                    </div>
 
                 </div>
 
+
+                <!-- EXPERIENCE CONTENT -->
 
                 <div class="hl-experience-copy">
 
@@ -1382,7 +1556,6 @@ if (!function_exists('homeRoomImage')) {
                         from the very beginning.
                     </p>
 
-
                     <div class="hl-experience-list">
 
                         <div class="hl-experience-item">
@@ -1393,7 +1566,6 @@ if (!function_exists('homeRoomImage')) {
 
                             <div>
                                 <strong>Thoughtful Comfort</strong>
-
                                 <span>
                                     Discover room options designed
                                     with your comfort in mind.
@@ -1401,7 +1573,6 @@ if (!function_exists('homeRoomImage')) {
                             </div>
 
                         </div>
-
 
                         <div class="hl-experience-item">
 
@@ -1411,7 +1582,6 @@ if (!function_exists('homeRoomImage')) {
 
                             <div>
                                 <strong>Convenient Reservations</strong>
-
                                 <span>
                                     Explore rooms and complete your
                                     reservation through our online platform.
@@ -1419,7 +1589,6 @@ if (!function_exists('homeRoomImage')) {
                             </div>
 
                         </div>
-
 
                         <div class="hl-experience-item">
 
@@ -1429,7 +1598,6 @@ if (!function_exists('homeRoomImage')) {
 
                             <div>
                                 <strong>Guest-Focused Experience</strong>
-
                                 <span>
                                     Access your booking information
                                     and reservation details conveniently.
@@ -1439,7 +1607,6 @@ if (!function_exists('homeRoomImage')) {
                         </div>
 
                     </div>
-
 
                     <a href="/hotel-booking/about.php" class="hl-dark-link">
                         Discover Our Story
@@ -1455,43 +1622,43 @@ if (!function_exists('homeRoomImage')) {
     </section>
 
 
-    <!-- =====================================================
-         BRAND STORY
-    ====================================================== -->
+    <!-- BRAND STORY -->
 
     <section class="hl-story">
 
-        <div class="hl-story-content">
+        <div class="home-container">
 
-            <span class="home-eyebrow">
-                The HotelLux Philosophy
-            </span>
+            <div class="hl-story-content">
 
-            <h2>
-                Hospitality Is About
-                <span>How You Feel.</span>
-            </h2>
+                <span class="home-eyebrow">
+                    The HotelLux Philosophy
+                </span>
 
-            <p>
-                A welcoming atmosphere, thoughtful details and a
-                comfortable place to unwind — these are the elements
-                that make a stay memorable. Discover the philosophy
-                behind HotelLux and what makes our experience special.
-            </p>
+                <h2>
+                    Hospitality Is About
+                    <span>How You Feel.</span>
+                </h2>
 
-            <a href="/hotel-booking/about.php" class="hl-story-link">
-                Learn More About Us
-                <i class="fa-solid fa-arrow-right"></i>
-            </a>
+                <p>
+                    A welcoming atmosphere, thoughtful details and a
+                    comfortable place to unwind — these are the elements
+                    that make a stay memorable. Discover the philosophy
+                    behind HotelLux and what makes our experience special.
+                </p>
+
+                <a href="/hotel-booking/about.php" class="hl-story-link">
+                    Learn More About Us
+                    <i class="fa-solid fa-arrow-right"></i>
+                </a>
+
+            </div>
 
         </div>
 
     </section>
 
 
-    <!-- =====================================================
-         FINAL CALL TO ACTION
-    ====================================================== -->
+    <!-- FINAL CALL TO ACTION -->
 
     <section class="hl-cta">
 
@@ -1524,6 +1691,111 @@ if (!function_exists('homeRoomImage')) {
     </section>
 
 </main>
+
+
+<script>
+/* =========================================================
+   HOTEL LUX EXPERIENCE SLIDESHOW
+   Automatic transition every 5 seconds.
+========================================================= */
+
+(function () {
+
+    const slider = document.getElementById('hlExperienceSlider');
+
+    if (!slider) {
+        return;
+    }
+
+    const slides = Array.from(
+        slider.querySelectorAll('.hl-experience-slide')
+    );
+
+    const indicators = Array.from(
+        slider.querySelectorAll('.hl-slider-indicator')
+    );
+
+    const counter = document.getElementById('hlSlideCurrent');
+
+    if (slides.length <= 1) {
+        return;
+    }
+
+    let currentIndex = 0;
+    let slideTimer = null;
+
+    function showSlide(index) {
+
+        currentIndex = index;
+
+        slides.forEach((slide, i) => {
+            slide.classList.toggle('active', i === index);
+        });
+
+        indicators.forEach((indicator, i) => {
+            indicator.classList.toggle('active', i === index);
+        });
+
+        if (counter) {
+            counter.textContent = String(index + 1).padStart(2, '0');
+        }
+    }
+
+    function nextSlide() {
+
+        const nextIndex = (currentIndex + 1) % slides.length;
+
+        showSlide(nextIndex);
+    }
+
+    function startSlideshow() {
+
+        stopSlideshow();
+
+        slideTimer = setInterval(nextSlide, 5000);
+    }
+
+    function stopSlideshow() {
+
+        if (slideTimer !== null) {
+            clearInterval(slideTimer);
+            slideTimer = null;
+        }
+    }
+
+    indicators.forEach((indicator) => {
+
+        indicator.addEventListener('click', function () {
+
+            const index = Number(this.dataset.slide);
+
+            if (Number.isInteger(index) && index >= 0 && index < slides.length) {
+                showSlide(index);
+                startSlideshow();
+            }
+
+        });
+
+    });
+
+    slider.addEventListener('mouseenter', stopSlideshow);
+    slider.addEventListener('mouseleave', startSlideshow);
+
+    document.addEventListener('visibilitychange', function () {
+
+        if (document.hidden) {
+            stopSlideshow();
+        } else {
+            startSlideshow();
+        }
+
+    });
+
+    showSlide(0);
+    startSlideshow();
+
+})();
+</script>
 
 
 <script src="/hotel-booking/assets/js/script.js"></script>
