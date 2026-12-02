@@ -1,6 +1,8 @@
 
 <?php
 
+date_default_timezone_set('Asia/Kolkata');
+
 require_once __DIR__ . '/../../includes/auth_check.php';
 
 /* =========================================================
@@ -56,6 +58,11 @@ $endDate   = $lastDay->modify('+1 day')->format('Y-m-d');
 
 /* =========================================================
    FETCH MONTHLY RESERVATIONS
+
+   Confirmed and cancelled reservations remain visible.
+
+   Pending reservations are displayed only when created
+   within the last 15 minutes.
 ========================================================= */
 
 $sql = "
@@ -67,11 +74,19 @@ $sql = "
         o.booking_date,
         o.check_out,
         o.booking_status,
+        o.created_at,
         r.name AS room_name
     FROM orders o
     LEFT JOIN rooms r ON o.room_id = r.id
     WHERE o.booking_date < ?
       AND o.check_out > ?
+      AND (
+          LOWER(TRIM(COALESCE(o.booking_status, ''))) IN ('confirmed', 'cancelled')
+          OR (
+              LOWER(TRIM(COALESCE(o.booking_status, ''))) = 'pending'
+              AND o.created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+          )
+      )
     ORDER BY o.booking_date ASC, o.id ASC
 ";
 
@@ -115,7 +130,7 @@ $cancelledCount = 0;
 
 foreach ($bookings as $booking) {
 
-    $status = strtolower($booking['booking_status'] ?? 'pending');
+    $status = strtolower(trim($booking['booking_status'] ?? 'pending'));
 
     if ($status === 'confirmed') {
         $confirmedCount++;
@@ -128,6 +143,7 @@ foreach ($bookings as $booking) {
     /*
      * Checkout date is excluded.
      * Cancelled reservations remain visible in history.
+     * Expired pending holds are excluded by the SQL query.
      */
 
     $bookingStart = new DateTimeImmutable($booking['booking_date']);
@@ -1008,7 +1024,7 @@ while (count($calendarCells) % 7 !== 0) {
         <div class="calendar-stat">
 
             <div class="stat-content">
-                <span class="stat-label">Pending Reservations</span>
+                <span class="stat-label">Active Pending Holds</span>
                 <strong><?php echo $pendingCount; ?></strong>
             </div>
 
@@ -1063,7 +1079,7 @@ while (count($calendarCells) % 7 !== 0) {
 
                 <div class="legend-item">
                     <span class="legend-dot dot-pending"></span>
-                    Pending
+                    Active Holds
                 </div>
 
                 <div class="legend-item">
@@ -1151,7 +1167,7 @@ while (count($calendarCells) % 7 !== 0) {
                                     <?php
 
                                     $bookingStatus = strtolower(
-                                        $booking['booking_status'] ?? 'pending'
+                                        trim($booking['booking_status'] ?? 'pending')
                                     );
 
                                     $bookingStatusClass = in_array(
@@ -1259,7 +1275,7 @@ while (count($calendarCells) % 7 !== 0) {
                     <?php
 
                     $status = strtolower(
-                        $booking['booking_status'] ?? 'pending'
+                        trim($booking['booking_status'] ?? 'pending')
                     );
 
                     $statusClass = in_array(

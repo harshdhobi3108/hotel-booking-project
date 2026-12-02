@@ -1,72 +1,132 @@
-<?php
-require_once("includes/config.php");
 
-header("Content-Type: application/json");
+<?php
+require_once __DIR__ . "/includes/config.php";
+
+header("Content-Type: application/json; charset=UTF-8");
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+
 error_reporting(E_ALL);
-ini_set('display_errors', 0);
+ini_set("display_errors", "0");
+
+function sendResponse($available, $message = "")
+{
+    echo json_encode([
+        "available" => $available,
+        "message" => $message
+    ]);
+    exit;
+}
 
 try {
 
+    // Read JSON request
     $raw = file_get_contents("php://input");
     $data = json_decode($raw, true);
 
-    if (!$data) {
-        echo json_encode([
-            "available" => false,
-            "message" => "Invalid JSON request"
-        ]);
-        exit;
+    if (json_last_error() !== JSON_ERROR_NONE || !is_array($data)) {
+        sendResponse(false, "Invalid request format.");
     }
 
-    $room_id   = isset($data['room_id']) ? (int)$data['room_id'] : 0;
-    $check_in  = $data['check_in'] ?? '';
-    $check_out = $data['check_out'] ?? '';
+    // Get request values
+    $room_id = isset($data["room_id"])
+        ? (int) $data["room_id"]
+        : 0;
 
-    if (!$room_id || !$check_in || !$check_out) {
-        echo json_encode([
-            "available" => false,
-            "message" => "Missing fields"
-        ]);
-        exit;
+    $check_in = trim($data["check_in"] ?? "");
+    $check_out = trim($data["check_out"] ?? "");
+
+    // Required field validation
+    if ($room_id <= 0 || $check_in === "" || $check_out === "") {
+        sendResponse(false, "Please provide all required booking details.");
     }
 
+    // Strict date validation
+    $checkInDate = DateTime::createFromFormat("!Y-m-d", $check_in);
+    $checkOutDate = DateTime::createFromFormat("!Y-m-d", $check_out);
+
+    if (
+        !$checkInDate ||
+        !$checkOutDate ||
+        $checkInDate->format("Y-m-d") !== $check_in ||
+        $checkOutDate->format("Y-m-d") !== $check_out
+    ) {
+        sendResponse(false, "Invalid booking dates.");
+    }
+
+    // Check-out must be after check-in
+    if ($checkOutDate <= $checkInDate) {
+        sendResponse(false, "Check-out date must be after check-in date.");
+    }
+
+    // Verify room exists
+    $roomStmt = $conn->prepare("
+        SELECT id
+        FROM rooms
+        WHERE id = ?
+        LIMIT 1
+    ");
+
+    if (!$roomStmt) {
+        throw new Exception("Room query preparation failed.");
+    }
+
+    $roomStmt->bind_param("i", $room_id);
+    $roomStmt->execute();
+
+    $roomResult = $roomStmt->get_result();
+
+    if ($roomResult->num_rows === 0) {
+        $roomStmt->close();
+        sendResponse(false, "Selected room does not exist.");
+    }
+
+    $roomStmt->close();
+
+    // Check overlapping confirmed bookings
     $sql = "
-        SELECT id FROM orders
+        SELECT id
+        FROM orders
         WHERE room_id = ?
-        AND booking_status = 'confirmed'
-        AND (
-            booking_date < ?
-            AND check_out > ?
-        )
+          AND LOWER(TRIM(booking_status)) = 'confirmed'
+          AND booking_date < ?
+          AND check_out > ?
         LIMIT 1
     ";
 
     $stmt = $conn->prepare($sql);
 
     if (!$stmt) {
-        echo json_encode([
-            "available" => false,
-            "message" => "Prepare failed"
-        ]);
-        exit;
+        throw new Exception("Availability query preparation failed.");
     }
 
-    $stmt->bind_param("iss", $room_id, $check_out, $check_in);
+    $stmt->bind_param(
+        "iss",
+        $room_id,
+        $check_out,
+        $check_in
+    );
+
     $stmt->execute();
 
     $result = $stmt->get_result();
 
-    echo json_encode([
-        "available" => ($result->num_rows === 0)
-    ]);
-    exit;
+    $isAvailable = ($result->num_rows === 0);
+
+    $stmt->close();
+
+    sendResponse(
+        $isAvailable,
+        $isAvailable
+            ? "Room is available for the selected dates."
+            : "This room is already booked for the selected dates."
+    );
 
 } catch (Throwable $e) {
 
-    echo json_encode([
-        "available" => false,
-        "message" => $e->getMessage()
-    ]);
-    exit;
+    error_log("HotelLux availability error: " . $e->getMessage());
+
+    sendResponse(
+        false,
+        "Unable to check room availability right now. Please try again."
+    );
 }
-?>

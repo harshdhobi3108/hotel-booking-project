@@ -1,12 +1,14 @@
+
 document.addEventListener("DOMContentLoaded", () => {
 
   /* ================= SWEET ALERT HELPERS ================= */
+
   const toast = (icon, title) => {
     Swal.fire({
       toast: true,
       position: "top-end",
-      icon: icon,
-      title: title,
+      icon,
+      title,
       showConfirmButton: false,
       timer: 2500,
       timerProgressBar: true
@@ -14,26 +16,20 @@ document.addEventListener("DOMContentLoaded", () => {
   };
 
   const popup = (icon, title, text = "") => {
-    Swal.fire({
-      icon: icon,
-      title: title,
-      text: text,
-      confirmButtonColor: "#7b2cbf"
+    return Swal.fire({
+      icon,
+      title,
+      text,
+      confirmButtonColor: "#7653a3"
     });
   };
 
-  /* =====================================================
-     IMPORTANT FIX:
-     MOBILE NAVBAR CODE REMOVED
-     Navbar already handled in header.php
-     Duplicate listeners were breaking menu on other pages
-  ===================================================== */
-
-
   /* ================= TYPEWRITER ================= */
+
   const typewriterElement = document.getElementById("typewriter");
 
   if (typewriterElement) {
+
     const texts = [
       "Luxury Stays Redefined",
       "Find Your Dream Hotel",
@@ -45,6 +41,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let isDeleting = false;
 
     function typeEffect() {
+
       const currentText = texts[textIndex];
 
       typewriterElement.textContent =
@@ -75,8 +72,8 @@ document.addEventListener("DOMContentLoaded", () => {
     typeEffect();
   }
 
-
   /* ================= DATE PICKER ================= */
+
   const checkIn = document.getElementById("check_in");
   const checkOut = document.getElementById("check_out");
 
@@ -96,232 +93,295 @@ document.addEventListener("DOMContentLoaded", () => {
     flatpickr(checkIn, {
       dateFormat: "Y-m-d",
       minDate: today,
+
       onChange: function (selectedDates, dateStr) {
+
         fpCheckOut.set("minDate", dateStr);
+
+        if (checkOut.value && checkOut.value <= dateStr) {
+          fpCheckOut.clear();
+        }
       }
     });
   }
 
-
   /* ================= BOOKING FLOW ================= */
-  const bookingForm =
-    document.getElementById("bookingForm");
+
+  const bookingForm = document.getElementById("bookingForm");
 
   if (bookingForm) {
 
-    bookingForm.addEventListener(
-      "submit",
-      async function (e) {
+    bookingForm.addEventListener("submit", async function (e) {
 
-        e.preventDefault();
+      e.preventDefault();
 
-        const room_id =
-          document.querySelector('[name="room_id"]').value;
+      if (bookingForm.dataset.submitting === "true") {
+        return;
+      }
 
-        const check_in =
-          document.querySelector('[name="check_in"]').value;
+      const roomInput = document.querySelector('[name="room_id"]');
+      const checkInInput = document.querySelector('[name="check_in"]');
+      const checkOutInput = document.querySelector('[name="check_out"]');
+      const timeInput = document.querySelector('[name="time"]');
 
-        const check_out =
-          document.querySelector('[name="check_out"]').value;
+      if (!roomInput || !checkInInput || !checkOutInput || !timeInput) {
+        popup("error", "Booking Error", "Booking form fields are missing.");
+        return;
+      }
 
-        const time =
-          document.querySelector('[name="time"]').value;
+      const room_id = roomInput.value;
+      const check_in = checkInInput.value;
+      const check_out = checkOutInput.value;
+      const time = timeInput.value;
 
-        if (!check_in || !check_out || !time) {
-          toast("warning", "Please fill all fields");
-          return;
-        }
+      if (!room_id || !check_in || !check_out || !time) {
+        toast("warning", "Please fill all booking fields");
+        return;
+      }
 
-        if (check_out <= check_in) {
-          toast(
-            "warning",
-            "Check-out must be after check-in"
-          );
-          return;
-        }
+      if (check_out <= check_in) {
+        toast("warning", "Check-out must be after check-in");
+        return;
+      }
 
-        try {
+      bookingForm.dataset.submitting = "true";
 
-          Swal.fire({
-            title: "Checking availability...",
-            allowOutsideClick: false,
-            didOpen: () => {
-              Swal.showLoading();
-            }
-          });
+      try {
 
-          const checkRes = await fetch(
-            "/hotel-booking/check_availability.php",
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json"
-              },
-              body: JSON.stringify({
-                room_id,
-                check_in,
-                check_out
-              })
-            }
-          );
+        /* ================= PRELIMINARY AVAILABILITY ================= */
 
-          const checkData =
-            await checkRes.json();
+        Swal.fire({
+          title: "Checking availability...",
+          allowOutsideClick: false,
+          didOpen: () => Swal.showLoading()
+        });
 
-          if (!checkData.available) {
-
-            Swal.close();
-
-            popup(
-              "error",
-              "Room Unavailable",
-              "Already booked for selected dates."
-            );
-
-            return;
+        const checkRes = await fetch(
+          "/hotel-booking/check_availability.php",
+          {
+            method: "POST",
+            credentials: "include",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              room_id,
+              check_in,
+              check_out
+            })
           }
+        );
 
-          const response = await fetch(
-            "/hotel-booking/create_order.php",
-            {
-              method: "POST",
-              credentials: "include",
-              headers: {
-                "Content-Type": "application/json"
-              },
-              body: JSON.stringify({
-                room_id,
-                check_in,
-                check_out,
-                time
-              })
-            }
-          );
+        const checkData = await checkRes.json();
 
-          const data = await response.json();
+        if (!checkRes.ok || !checkData.available) {
 
           Swal.close();
 
-          if (!response.ok || data.error) {
-            throw new Error(
-              data.error ||
-              "Order creation failed"
-            );
+          await popup(
+            "error",
+            "Room Unavailable",
+            checkData.message || "This room is already booked for the selected dates."
+          );
+
+          bookingForm.dataset.submitting = "false";
+          return;
+        }
+
+        /* ================= CREATE RAZORPAY ORDER ================= */
+
+        const response = await fetch(
+          "/hotel-booking/create_order.php",
+          {
+            method: "POST",
+            credentials: "include",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              room_id,
+              check_in,
+              check_out,
+              time
+            })
           }
+        );
 
-          const options = {
+        const data = await response.json();
 
-            key: "rzp_test_SahxQ39qIdVeKw",
-            amount: data.amount,
-            currency: "INR",
-            name: "HotelLux",
-            description: "Room Booking",
-            order_id: data.order_id,
+        Swal.close();
 
-            handler: async function (response) {
+        if (!response.ok || !data.success || data.error) {
+          throw new Error(data.error || "Unable to create payment order.");
+        }
 
-              try {
+        if (!data.order_id || !data.amount || !data.key) {
+          throw new Error("Payment gateway returned incomplete order details.");
+        }
 
-                Swal.fire({
-                  title: "Verifying payment...",
-                  allowOutsideClick: false,
-                  didOpen: () => {
-                    Swal.showLoading();
-                  }
-                });
+        if (typeof Razorpay === "undefined") {
+          throw new Error("Razorpay checkout could not be loaded. Please refresh the page.");
+        }
 
-                const verifyRes = await fetch(
-                  "/hotel-booking/verify_payment.php",
-                  {
-                    method: "POST",
-                    credentials: "include",
-                    headers: {
-                      "Content-Type":
-                        "application/json"
-                    },
-                    body: JSON.stringify({
-                      razorpay_order_id:
-                        response.razorpay_order_id,
+        /* ================= RAZORPAY CHECKOUT ================= */
 
-                      razorpay_payment_id:
-                        response.razorpay_payment_id,
+        const options = {
 
-                      razorpay_signature:
-                        response.razorpay_signature
-                    })
-                  }
-                );
+          key: data.key,
+          amount: data.amount,
+          currency: "INR",
 
-                const verifyData =
-                  await verifyRes.json();
+          name: "HotelLux",
+          description: "Hotel Room Booking",
 
-                Swal.close();
+          order_id: data.order_id,
 
-                if (
-                  !verifyRes.ok ||
-                  verifyData.status !== "success"
-                ) {
-                  throw new Error(
-                    verifyData.message ||
-                    "Verification failed"
-                  );
+          handler: async function (paymentResponse) {
+
+            try {
+
+              Swal.fire({
+                title: "Verifying payment...",
+                text: "Please do not close this page.",
+                allowOutsideClick: false,
+                allowEscapeKey: false,
+                didOpen: () => Swal.showLoading()
+              });
+
+              /* ================= VERIFY PAYMENT ================= */
+
+              const verifyRes = await fetch(
+                "/hotel-booking/verify_payment.php",
+                {
+                  method: "POST",
+                  credentials: "include",
+                  headers: {
+                    "Content-Type": "application/json"
+                  },
+                  body: JSON.stringify({
+
+                    razorpay_order_id:
+                      paymentResponse.razorpay_order_id,
+
+                    razorpay_payment_id:
+                      paymentResponse.razorpay_payment_id,
+
+                    razorpay_signature:
+                      paymentResponse.razorpay_signature
+
+                  })
                 }
+              );
+
+              const verifyData = await verifyRes.json();
+
+              Swal.close();
+
+              /* ================= REFUND REQUIRED ================= */
+
+              if (verifyData.status === "refund_required") {
+
+                bookingForm.dataset.submitting = "false";
 
                 await Swal.fire({
-                  icon: "success",
-                  title: "Booking Confirmed!",
-                  text:
-                    "Your room has been booked successfully.",
-                  confirmButtonColor:
-                    "#7b2cbf"
+                  icon: "warning",
+                  title: "Payment Received",
+                  text: "Unfortunately, the room became unavailable before confirmation. Your payment has been recorded. Please contact HotelLux for refund assistance.",
+                  confirmButtonColor: "#7653a3"
                 });
 
                 window.location.href =
                   "/hotel-booking/my-bookings.php";
 
-              } catch (err) {
+                return;
+              }
 
-                Swal.close();
+              /* ================= PAYMENT ERROR ================= */
 
-                popup(
-                  "error",
-                  "Payment Failed",
-                  err.message
+              if (
+                !verifyRes.ok ||
+                verifyData.status !== "success"
+              ) {
+
+                throw new Error(
+                  verifyData.message ||
+                  "Payment verification failed."
                 );
               }
-            },
 
-            modal: {
-              ondismiss: function () {
-                toast(
-                  "info",
-                  "Payment window closed"
-                );
-              }
-            },
+              /* ================= BOOKING SUCCESS ================= */
 
-            theme: {
-              color: "#7b2cbf"
+              await Swal.fire({
+                icon: "success",
+                title: "Booking Confirmed!",
+                text: "Your room has been booked successfully.",
+                confirmButtonColor: "#7653a3"
+              });
+
+              window.location.href =
+                "/hotel-booking/my-bookings.php";
+
+            } catch (error) {
+
+              Swal.close();
+
+              bookingForm.dataset.submitting = "false";
+
+              await popup(
+                "error",
+                "Payment Verification Issue",
+                error.message + " If your money was deducted, please contact HotelLux before attempting another payment."
+              );
             }
-          };
+          },
 
-          const rzp =
-            new Razorpay(options);
+          modal: {
 
-          rzp.open();
+            ondismiss: function () {
 
-        } catch (error) {
+              bookingForm.dataset.submitting = "false";
 
-          Swal.close();
+              toast(
+                "info",
+                "Payment window closed. Your temporary room hold will expire after 15 minutes."
+              );
+            }
+          },
+
+          theme: {
+            color: "#7653a3"
+          }
+        };
+
+        const razorpay = new Razorpay(options);
+
+        razorpay.on("payment.failed", function (response) {
+
+          bookingForm.dataset.submitting = "false";
 
           popup(
             "error",
-            "Something went wrong",
-            error.message || "Try again."
+            "Payment Failed",
+            response.error.description ||
+            "Your payment could not be completed. Please try again."
           );
-        }
+        });
+
+        razorpay.open();
+
+      } catch (error) {
+
+        Swal.close();
+
+        bookingForm.dataset.submitting = "false";
+
+        popup(
+          "error",
+          "Something Went Wrong",
+          error.message || "Please try again."
+        );
       }
-    );
+    });
   }
 
 });

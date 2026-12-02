@@ -5,17 +5,43 @@ session_start();
 require_once '../../includes/auth_check.php';
 require_once '../../includes/db.php';
 
-// Selected availability date
+/* =========================================
+   HELPERS
+========================================= */
+
+function h($value)
+{
+    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+}
+
+/* =========================================
+   SELECTED DATE
+========================================= */
+
 $selectedDate = $_GET['date'] ?? date('Y-m-d');
 
-$dateObject = DateTime::createFromFormat('Y-m-d', $selectedDate);
+$dateObject = DateTime::createFromFormat('!Y-m-d', $selectedDate);
+$dateErrors = DateTime::getLastErrors();
 
-if (!$dateObject || $dateObject->format('Y-m-d') !== $selectedDate) {
+if (
+    !$dateObject ||
+    $dateObject->format('Y-m-d') !== $selectedDate ||
+    ($dateErrors !== false &&
+        ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0))
+) {
     $selectedDate = date('Y-m-d');
 }
 
-// Fetch rooms and confirmed reservations covering the selected date.
-// Check-in is inclusive; check-out is exclusive.
+/* =========================================
+   FETCH ROOMS AND DATE-BASED BOOKINGS
+
+   Check-in: inclusive
+   Check-out: exclusive
+
+   Confirmed bookings block the selected date.
+   Pending bookings block it for 15 minutes.
+========================================= */
+
 $sql = "
     SELECT
         r.id,
@@ -23,46 +49,109 @@ $sql = "
         r.price,
         r.image,
         r.status AS room_status,
+
         o.id AS booking_id,
         o.user_name,
         o.email,
         o.booking_date,
-        o.check_out
+        o.check_out,
+        o.booking_status
+
     FROM rooms r
+
     LEFT JOIN orders o
-        ON o.room_id = r.id
-        AND o.booking_status = 'confirmed'
-        AND o.booking_date <= ?
-        AND o.check_out > ?
+        ON o.id = (
+            SELECT o2.id
+            FROM orders o2
+            WHERE o2.room_id = r.id
+
+              AND o2.booking_date <= ?
+              AND o2.check_out > ?
+
+              AND (
+                  LOWER(TRIM(o2.booking_status)) = 'confirmed'
+
+                  OR (
+                      LOWER(TRIM(o2.booking_status)) = 'pending'
+                      AND o2.created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+                  )
+              )
+
+            ORDER BY
+                CASE
+                    WHEN LOWER(TRIM(o2.booking_status)) = 'confirmed'
+                    THEN 0
+                    ELSE 1
+                END,
+                o2.created_at DESC,
+                o2.id DESC
+
+            LIMIT 1
+        )
+
     ORDER BY r.id DESC
 ";
 
 $stmt = $conn->prepare($sql);
-$stmt->bind_param("ss", $selectedDate, $selectedDate);
+
+if (!$stmt) {
+    die('Unable to prepare room availability query.');
+}
+
+$stmt->bind_param('ss', $selectedDate, $selectedDate);
 $stmt->execute();
 
 $result = $stmt->get_result();
 
+/* =========================================
+   AVAILABILITY COUNTS
+========================================= */
+
 $rooms = [];
+
 $totalRooms = 0;
-$occupiedRooms = 0;
 $availableRooms = 0;
-$bookedFlagRooms = 0;
+$occupiedRooms = 0;
+$pendingRooms = 0;
+$unavailableRooms = 0;
 
 while ($room = $result->fetch_assoc()) {
+
     $totalRooms++;
 
+    $bookingStatus = strtolower(trim($room['booking_status'] ?? ''));
+    $roomStatus = strtolower(trim($room['room_status'] ?? ''));
+
     if (!empty($room['booking_id'])) {
-        $room['availability'] = 'occupied';
-        $occupiedRooms++;
-    } elseif (strtolower($room['room_status']) === 'booked') {
-        // The database says booked, but no confirmed reservation
-        // was found for the selected date. Do not count it as available.
-        $room['availability'] = 'booked_flag';
-        $bookedFlagRooms++;
-    } else {
+
+        if ($bookingStatus === 'confirmed') {
+            $room['availability'] = 'occupied';
+            $occupiedRooms++;
+
+        } elseif ($bookingStatus === 'pending') {
+            $room['availability'] = 'pending';
+            $pendingRooms++;
+        }
+
+    } elseif (in_array($roomStatus, ['available', 'booked'], true)) {
+
+        /*
+         * "booked" is treated as a legacy booking flag.
+         * Actual date availability is determined from orders.
+         */
+
         $room['availability'] = 'available';
         $availableRooms++;
+
+    } else {
+
+        /*
+         * Preserve administrative restrictions such as
+         * maintenance, inactive or disabled.
+         */
+
+        $room['availability'] = 'unavailable';
+        $unavailableRooms++;
     }
 
     $rooms[] = $room;
@@ -142,7 +231,7 @@ include '../../includes/header.php';
 
 .availability-stats {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 16px;
     margin-bottom: 28px;
 }
@@ -167,21 +256,11 @@ include '../../includes/header.php';
     line-height: 1.2;
 }
 
-.stat-total .stat-value {
-    color: #6254a5;
-}
-
-.stat-available .stat-value {
-    color: #16865b;
-}
-
-.stat-occupied .stat-value {
-    color: #d97706;
-}
-
-.stat-review .stat-value {
-    color: #b54747;
-}
+.stat-total .stat-value { color: #6254a5; }
+.stat-available .stat-value { color: #16865b; }
+.stat-occupied .stat-value { color: #d97706; }
+.stat-pending .stat-value { color: #6254a5; }
+.stat-unavailable .stat-value { color: #b54747; }
 
 .rooms-section {
     background: #fff;
@@ -286,7 +365,12 @@ include '../../includes/header.php';
     background: #fff1dc;
 }
 
-.status-review {
+.status-pending {
+    color: #51448f;
+    background: #eeeafb;
+}
+
+.status-unavailable {
     color: #a33d3d;
     background: #fdeaea;
 }
@@ -336,12 +420,14 @@ include '../../includes/header.php';
     border-radius: 50%;
 }
 
+@media (max-width: 1200px) {
+    .availability-stats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 1100px) {
     .rooms-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .availability-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
@@ -369,6 +455,7 @@ include '../../includes/header.php';
     }
 
     .availability-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 10px;
     }
 
@@ -394,23 +481,31 @@ include '../../includes/header.php';
 <div class="availability-page">
 
     <div class="availability-header">
+
         <div>
             <h1>Room Availability</h1>
             <p>Monitor room occupancy and availability across HotelLux.</p>
         </div>
 
         <form method="GET" class="date-filter">
+
             <label for="date">Check date</label>
+
             <input
                 type="date"
                 id="date"
                 name="date"
-                value="<?= htmlspecialchars($selectedDate) ?>"
+                value="<?= h($selectedDate) ?>"
                 required
             >
+
             <button type="submit">Check Availability</button>
+
         </form>
+
     </div>
+
+    <!-- AVAILABILITY STATISTICS -->
 
     <div class="availability-stats">
 
@@ -429,18 +524,25 @@ include '../../includes/header.php';
             <div class="stat-value"><?= $occupiedRooms ?></div>
         </div>
 
-        <div class="availability-stat stat-review">
-            <div class="stat-label">Booked Status Review</div>
-            <div class="stat-value"><?= $bookedFlagRooms ?></div>
+        <div class="availability-stat stat-pending">
+            <div class="stat-label">Temporary Holds</div>
+            <div class="stat-value"><?= $pendingRooms ?></div>
+        </div>
+
+        <div class="availability-stat stat-unavailable">
+            <div class="stat-label">Admin Unavailable</div>
+            <div class="stat-value"><?= $unavailableRooms ?></div>
         </div>
 
     </div>
+
+    <!-- ROOM OVERVIEW -->
 
     <div class="rooms-section">
 
         <div class="rooms-section-header">
             <h2>Room Overview</h2>
-            <span>Availability for <?= htmlspecialchars($displayDate) ?></span>
+            <span>Availability for <?= h($displayDate) ?></span>
         </div>
 
         <?php if (count($rooms) > 0): ?>
@@ -452,53 +554,80 @@ include '../../includes/header.php';
                     <div class="room-card">
 
                         <div class="room-card-image">
+
                             <?php if (!empty($room['image'])): ?>
+
                                 <img
-                                    src="/hotel-booking/<?= htmlspecialchars(ltrim($room['image'], '/')) ?>"
-                                    alt="<?= htmlspecialchars($room['name']) ?>"
+                                    src="/hotel-booking/<?= h(ltrim($room['image'], '/')) ?>"
+                                    alt="<?= h($room['name']) ?>"
                                     onerror="this.style.display='none';"
                                 >
+
                             <?php endif; ?>
+
                         </div>
 
                         <div class="room-card-content">
 
                             <div class="room-card-top">
+
                                 <div>
-                                    <h3><?= htmlspecialchars($room['name']) ?></h3>
+                                    <h3><?= h($room['name']) ?></h3>
+
                                     <div class="room-id">
                                         Room ID: #<?= (int)$room['id'] ?>
                                     </div>
                                 </div>
 
                                 <?php if ($room['availability'] === 'occupied'): ?>
+
                                     <span class="status-badge status-occupied">
                                         Occupied
                                     </span>
+
+                                <?php elseif ($room['availability'] === 'pending'): ?>
+
+                                    <span class="status-badge status-pending">
+                                        Temporary Hold
+                                    </span>
+
                                 <?php elseif ($room['availability'] === 'available'): ?>
+
                                     <span class="status-badge status-available">
                                         Available
                                     </span>
+
                                 <?php else: ?>
-                                    <span class="status-badge status-review">
-                                        Booked Flag
+
+                                    <span class="status-badge status-unavailable">
+                                        <?= h(ucwords($room['room_status'])) ?>
                                     </span>
+
                                 <?php endif; ?>
+
                             </div>
 
                             <div class="room-price">
                                 ₹<?= number_format((float)$room['price'], 2) ?> / night
                             </div>
 
-                            <?php if ($room['availability'] === 'occupied'): ?>
+                            <?php if (
+                                $room['availability'] === 'occupied' ||
+                                $room['availability'] === 'pending'
+                            ): ?>
 
                                 <div class="booking-info">
+
                                     <strong>Guest:</strong>
-                                    <?= htmlspecialchars($room['user_name'] ?? 'N/A') ?>
+                                    <?= h($room['user_name'] ?? 'N/A') ?>
                                     <br>
 
                                     <strong>Booking ID:</strong>
                                     #<?= (int)$room['booking_id'] ?>
+                                    <br>
+
+                                    <strong>Booking Status:</strong>
+                                    <?= h(ucwords($room['booking_status'])) ?>
                                     <br>
 
                                     <strong>Check-in:</strong>
@@ -510,23 +639,24 @@ include '../../includes/header.php';
                                     <br>
 
                                     <strong>Email:</strong>
-                                    <?= htmlspecialchars($room['email'] ?? 'N/A') ?>
+                                    <?= h($room['email'] ?? 'N/A') ?>
+
                                 </div>
 
-                            <?php elseif ($room['availability'] === 'booked_flag'): ?>
+                            <?php elseif ($room['availability'] === 'unavailable'): ?>
 
                                 <div class="booking-info">
-                                    This room is marked as booked in the rooms
-                                    table, but no confirmed reservation was found
-                                    for this date. Please review its status.
+                                    This room is currently marked as
+                                    <?= h($room['room_status']) ?>
+                                    in the room management records.
                                 </div>
 
                             <?php else: ?>
 
                                 <div class="booking-info">
-                                    No confirmed reservation covers this date.
-                                    This room is available according to the
-                                    current reservation records.
+                                    No confirmed reservation or active
+                                    temporary hold covers this date.
+                                    This room is available.
                                 </div>
 
                             <?php endif; ?>
@@ -539,7 +669,10 @@ include '../../includes/header.php';
 
             </div>
 
+            <!-- LEGEND -->
+
             <div class="availability-legend">
+
                 <div class="legend-item">
                     <span class="legend-dot" style="background:#16865b;"></span>
                     Available
@@ -551,9 +684,15 @@ include '../../includes/header.php';
                 </div>
 
                 <div class="legend-item">
-                    <span class="legend-dot" style="background:#b54747;"></span>
-                    Booked status needs review
+                    <span class="legend-dot" style="background:#6254a5;"></span>
+                    Temporary hold
                 </div>
+
+                <div class="legend-item">
+                    <span class="legend-dot" style="background:#b54747;"></span>
+                    Admin unavailable
+                </div>
+
             </div>
 
         <?php else: ?>

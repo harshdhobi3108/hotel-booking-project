@@ -1,7 +1,7 @@
 
 <?php
 /* =========================================================
-   TIMEZONE
+   TIMEZONE & AUTHENTICATION
 ========================================================= */
 
 date_default_timezone_set('Asia/Kolkata');
@@ -57,6 +57,7 @@ if (!function_exists('dashValue')) {
         $result = $conn->query($sql);
 
         if (!$result) {
+            error_log('HotelLux dashboard SQL error: ' . $conn->error);
             return 0;
         }
 
@@ -88,7 +89,10 @@ if (!function_exists('dashEscape')) {
    INDIAN DATE & GREETING
 ========================================================= */
 
-$now = new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata'));
+$now = new DateTimeImmutable(
+    'now',
+    new DateTimeZone('Asia/Kolkata')
+);
 
 $hour = (int)$now->format('G');
 
@@ -118,6 +122,7 @@ $totalOrders = 0;
 $confirmedOrders = 0;
 $pendingOrders = 0;
 $cancelledOrders = 0;
+$expiredOrders = 0;
 
 $totalRevenue = 0;
 $todayRevenue = 0;
@@ -133,6 +138,7 @@ $chartValues = [];
 ========================================================= */
 
 if ($canViewCustomers) {
+
     $totalCustomers = (int)dashValue(
         $conn,
         "SELECT COUNT(*) AS total FROM users"
@@ -150,11 +156,65 @@ if ($canViewRooms || $canViewAvailability) {
         "SELECT COUNT(*) AS total FROM rooms"
     );
 
+    /*
+       DATE-BASED ROOM AVAILABILITY
+
+       Confirmed booking:
+       Blocks the room during its reservation dates.
+
+       Pending booking:
+       Blocks the room for 15 minutes only.
+
+       Cancelled / expired / other statuses:
+       Do not block the room.
+
+       Legacy rooms.status = 'booked':
+       Does not permanently block the room.
+
+       Administrative statuses:
+       Maintenance, inactive, disabled, etc.
+       remain unavailable.
+    */
+
     $availableRooms = (int)dashValue(
         $conn,
-        "SELECT COUNT(*) AS total
-         FROM rooms
-         WHERE status = 'available'"
+        "
+        SELECT COUNT(*) AS total
+
+        FROM rooms r
+
+        WHERE LOWER(TRIM(COALESCE(r.status, ''))) IN (
+            'available',
+            'booked'
+        )
+
+        AND NOT EXISTS (
+
+            SELECT 1
+
+            FROM orders o
+
+            WHERE o.room_id = r.id
+
+              AND o.booking_date <= '$today'
+              AND o.check_out > '$today'
+
+              AND (
+                  LOWER(TRIM(COALESCE(o.booking_status, ''))) = 'confirmed'
+
+                  OR (
+
+                      LOWER(TRIM(COALESCE(o.booking_status, ''))) = 'pending'
+
+                      AND o.created_at >= DATE_SUB(
+                          NOW(),
+                          INTERVAL 15 MINUTE
+                      )
+
+                  )
+              )
+        )
+        "
     );
 }
 
@@ -164,30 +224,74 @@ if ($canViewRooms || $canViewAvailability) {
 
 if ($canViewBookings) {
 
+    /* All reservation records */
+
     $totalOrders = (int)dashValue(
         $conn,
         "SELECT COUNT(*) AS total FROM orders"
     );
 
+    /* Confirmed reservations */
+
     $confirmedOrders = (int)dashValue(
         $conn,
-        "SELECT COUNT(*) AS total
-         FROM orders
-         WHERE booking_status = 'confirmed'"
+        "
+        SELECT COUNT(*) AS total
+        FROM orders
+        WHERE LOWER(TRIM(COALESCE(booking_status, ''))) = 'confirmed'
+        "
     );
+
+    /*
+       Active pending reservations only.
+
+       Pending reservations created within the last
+       15 minutes are considered active payment holds.
+    */
 
     $pendingOrders = (int)dashValue(
         $conn,
-        "SELECT COUNT(*) AS total
-         FROM orders
-         WHERE booking_status = 'pending'"
+        "
+        SELECT COUNT(*) AS total
+        FROM orders
+        WHERE LOWER(TRIM(COALESCE(booking_status, ''))) = 'pending'
+          AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+        "
     );
+
+    /* Cancelled reservations */
 
     $cancelledOrders = (int)dashValue(
         $conn,
-        "SELECT COUNT(*) AS total
-         FROM orders
-         WHERE booking_status = 'cancelled'"
+        "
+        SELECT COUNT(*) AS total
+        FROM orders
+        WHERE LOWER(TRIM(COALESCE(booking_status, ''))) = 'cancelled'
+        "
+    );
+
+    /*
+       Expired reservations:
+
+       1. Explicitly expired records.
+       2. Pending records older than 15 minutes.
+
+       Original database records are not modified.
+    */
+
+    $expiredOrders = (int)dashValue(
+        $conn,
+        "
+        SELECT COUNT(*) AS total
+        FROM orders
+        WHERE
+            LOWER(TRIM(COALESCE(booking_status, ''))) = 'expired'
+
+            OR (
+                LOWER(TRIM(COALESCE(booking_status, ''))) = 'pending'
+                AND created_at < DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+            )
+        "
     );
 }
 
@@ -199,32 +303,40 @@ if ($canViewRevenue) {
 
     $totalRevenue = (float)dashValue(
         $conn,
-        "SELECT COALESCE(SUM(amount), 0) AS total
-         FROM payments
-         WHERE payment_status = 'paid'"
+        "
+        SELECT COALESCE(SUM(amount), 0) AS total
+        FROM payments
+        WHERE LOWER(TRIM(payment_status)) = 'paid'
+        "
     );
 
     $todayRevenue = (float)dashValue(
         $conn,
-        "SELECT COALESCE(SUM(amount), 0) AS total
-         FROM payments
-         WHERE payment_status = 'paid'
-         AND DATE(created_at) = '$today'"
+        "
+        SELECT COALESCE(SUM(amount), 0) AS total
+        FROM payments
+        WHERE LOWER(TRIM(payment_status)) = 'paid'
+          AND DATE(created_at) = '$today'
+        "
     );
 
     $monthRevenue = (float)dashValue(
         $conn,
-        "SELECT COALESCE(SUM(amount), 0) AS total
-         FROM payments
-         WHERE payment_status = 'paid'
-         AND DATE(created_at) >= '$monthStart'"
+        "
+        SELECT COALESCE(SUM(amount), 0) AS total
+        FROM payments
+        WHERE LOWER(TRIM(payment_status)) = 'paid'
+          AND DATE(created_at) >= '$monthStart'
+        "
     );
 
     $totalPayments = (int)dashValue(
         $conn,
-        "SELECT COUNT(*) AS total
-         FROM payments
-         WHERE payment_status = 'paid'"
+        "
+        SELECT COUNT(*) AS total
+        FROM payments
+        WHERE LOWER(TRIM(payment_status)) = 'paid'
+        "
     );
 
     /* Revenue chart */
@@ -233,11 +345,15 @@ if ($canViewRevenue) {
         SELECT
             DATE(created_at) AS payment_date,
             COALESCE(SUM(amount), 0) AS daily_total
+
         FROM payments
-        WHERE payment_status = 'paid'
-        AND DATE(created_at) >= '$chartStart'
-        AND DATE(created_at) <= '$today'
+
+        WHERE LOWER(TRIM(payment_status)) = 'paid'
+          AND DATE(created_at) >= '$chartStart'
+          AND DATE(created_at) <= '$today'
+
         GROUP BY DATE(created_at)
+
         ORDER BY payment_date ASC
     ";
 
@@ -245,10 +361,16 @@ if ($canViewRevenue) {
     $revenueByDate = [];
 
     if ($chartResult) {
+
         while ($row = $chartResult->fetch_assoc()) {
+
             $revenueByDate[$row['payment_date']] =
                 (float)$row['daily_total'];
         }
+
+    } else {
+
+        error_log('HotelLux revenue chart error: ' . $conn->error);
     }
 
     for ($i = 6; $i >= 0; $i--) {
@@ -278,18 +400,29 @@ if ($canViewBookings) {
             o.amount,
             o.booking_status,
             r.name AS room_name
+
         FROM orders o
-        LEFT JOIN rooms r ON o.room_id = r.id
+
+        LEFT JOIN rooms r
+            ON o.room_id = r.id
+
         ORDER BY o.created_at DESC
+
         LIMIT 6
     ";
 
     $recentResult = $conn->query($recentSql);
 
     if ($recentResult) {
+
         while ($row = $recentResult->fetch_assoc()) {
+
             $recentBookings[] = $row;
         }
+
+    } else {
+
+        error_log('HotelLux recent bookings error: ' . $conn->error);
     }
 }
 
@@ -309,9 +442,17 @@ $cancelledPercentage = $totalOrders > 0
     ? round(($cancelledOrders / $totalOrders) * 100)
     : 0;
 
+$expiredPercentage = $totalOrders > 0
+    ? round(($expiredOrders / $totalOrders) * 100)
+    : 0;
+
 $availabilityPercentage = $totalRooms > 0
     ? round(($availableRooms / $totalRooms) * 100)
     : 0;
+
+/* =========================================================
+   HEADER
+========================================================= */
 
 require_once __DIR__ . '/includes/header.php';
 ?>
@@ -639,6 +780,11 @@ require_once __DIR__ . '/includes/header.php';
     color: #c34d4d;
 }
 
+.dashboard-status.expired {
+    background: #eef0f5;
+    color: #697386;
+}
+
 .dashboard-status.other {
     background: #eef0f5;
     color: #697386;
@@ -759,102 +905,171 @@ require_once __DIR__ . '/includes/header.php';
             <div class="dashboard-kpi-grid">
 
                 <?php if ($canViewCustomers): ?>
+
                     <div class="dashboard-kpi">
+
                         <div class="dashboard-kpi-top">
                             <span class="dashboard-kpi-label">Total Customers</span>
                             <span class="dashboard-kpi-icon">
                                 <i class="fas fa-users"></i>
                             </span>
                         </div>
+
                         <div class="dashboard-kpi-value">
                             <?= number_format($totalCustomers) ?>
                         </div>
+
                         <div class="dashboard-kpi-note">
                             Registered customer accounts
                         </div>
+
                     </div>
+
                 <?php endif; ?>
 
                 <?php if ($canViewRooms || $canViewAvailability): ?>
+
                     <div class="dashboard-kpi">
+
                         <div class="dashboard-kpi-top">
                             <span class="dashboard-kpi-label">Room Inventory</span>
                             <span class="dashboard-kpi-icon">
                                 <i class="fas fa-bed"></i>
                             </span>
                         </div>
+
                         <div class="dashboard-kpi-value">
                             <?= number_format($totalRooms) ?>
                         </div>
+
                         <div class="dashboard-kpi-note">
                             Total rooms registered
                         </div>
+
                     </div>
 
                     <div class="dashboard-kpi">
+
                         <div class="dashboard-kpi-top">
-                            <span class="dashboard-kpi-label">Available Rooms</span>
+                            <span class="dashboard-kpi-label">Available Rooms Today</span>
                             <span class="dashboard-kpi-icon">
                                 <i class="fas fa-door-open"></i>
                             </span>
                         </div>
+
                         <div class="dashboard-kpi-value">
                             <?= number_format($availableRooms) ?>
                         </div>
+
                         <div class="dashboard-kpi-note">
                             <?= $availabilityPercentage ?>% of room inventory
                         </div>
+
                     </div>
+
                 <?php endif; ?>
 
                 <?php if ($canViewBookings): ?>
+
                     <div class="dashboard-kpi">
+
                         <div class="dashboard-kpi-top">
                             <span class="dashboard-kpi-label">Total Reservations</span>
                             <span class="dashboard-kpi-icon">
                                 <i class="fas fa-calendar-check"></i>
                             </span>
                         </div>
+
                         <div class="dashboard-kpi-value">
                             <?= number_format($totalOrders) ?>
                         </div>
+
                         <div class="dashboard-kpi-note">
                             All recorded reservations
                         </div>
+
                     </div>
 
                     <div class="dashboard-kpi">
+
                         <div class="dashboard-kpi-top">
                             <span class="dashboard-kpi-label">Confirmed Reservations</span>
                             <span class="dashboard-kpi-icon">
                                 <i class="fas fa-check-circle"></i>
                             </span>
                         </div>
+
                         <div class="dashboard-kpi-value">
                             <?= number_format($confirmedOrders) ?>
                         </div>
+
                         <div class="dashboard-kpi-note">
                             <?= $confirmedPercentage ?>% of total reservations
                         </div>
+
                     </div>
 
                     <div class="dashboard-kpi">
+
                         <div class="dashboard-kpi-top">
-                            <span class="dashboard-kpi-label">Pending Reservations</span>
+                            <span class="dashboard-kpi-label">Active Pending Holds</span>
                             <span class="dashboard-kpi-icon">
                                 <i class="fas fa-clock"></i>
                             </span>
                         </div>
+
                         <div class="dashboard-kpi-value">
                             <?= number_format($pendingOrders) ?>
                         </div>
+
                         <div class="dashboard-kpi-note">
-                            <?= $pendingPercentage ?>% of total reservations
+                            Pending reservations within 15 minutes
                         </div>
+
                     </div>
+
+                    <div class="dashboard-kpi">
+
+                        <div class="dashboard-kpi-top">
+                            <span class="dashboard-kpi-label">Cancelled Reservations</span>
+                            <span class="dashboard-kpi-icon">
+                                <i class="fas fa-ban"></i>
+                            </span>
+                        </div>
+
+                        <div class="dashboard-kpi-value">
+                            <?= number_format($cancelledOrders) ?>
+                        </div>
+
+                        <div class="dashboard-kpi-note">
+                            Reservations cancelled by customers or staff
+                        </div>
+
+                    </div>
+
+                    <div class="dashboard-kpi">
+
+                        <div class="dashboard-kpi-top">
+                            <span class="dashboard-kpi-label">Expired Reservations</span>
+                            <span class="dashboard-kpi-icon">
+                                <i class="fas fa-hourglass-end"></i>
+                            </span>
+                        </div>
+
+                        <div class="dashboard-kpi-value">
+                            <?= number_format($expiredOrders) ?>
+                        </div>
+
+                        <div class="dashboard-kpi-note">
+                            Expired bookings and abandoned payment holds
+                        </div>
+
+                    </div>
+
                 <?php endif; ?>
 
             </div>
+
         </section>
 
     <?php endif; ?>
@@ -875,33 +1090,41 @@ require_once __DIR__ . '/includes/header.php';
             <div class="dashboard-kpi-grid">
 
                 <div class="dashboard-kpi">
+
                     <div class="dashboard-kpi-top">
                         <span class="dashboard-kpi-label">Total Rooms</span>
                         <span class="dashboard-kpi-icon">
                             <i class="fas fa-bed"></i>
                         </span>
                     </div>
+
                     <div class="dashboard-kpi-value">
                         <?= number_format($totalRooms) ?>
                     </div>
+
                     <div class="dashboard-kpi-note">
                         Registered room inventory
                     </div>
+
                 </div>
 
                 <div class="dashboard-kpi">
+
                     <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">Available Rooms</span>
+                        <span class="dashboard-kpi-label">Available Rooms Today</span>
                         <span class="dashboard-kpi-icon">
                             <i class="fas fa-door-open"></i>
                         </span>
                     </div>
+
                     <div class="dashboard-kpi-value">
                         <?= number_format($availableRooms) ?>
                     </div>
+
                     <div class="dashboard-kpi-note">
-                        Rooms currently marked available
+                        Based on today's reservation dates
                     </div>
+
                 </div>
 
             </div>
@@ -926,66 +1149,83 @@ require_once __DIR__ . '/includes/header.php';
             <div class="dashboard-kpi-grid">
 
                 <div class="dashboard-kpi">
+
                     <div class="dashboard-kpi-top">
                         <span class="dashboard-kpi-label">Total Collected Revenue</span>
                         <span class="dashboard-kpi-icon">
                             <i class="fas fa-wallet"></i>
                         </span>
                     </div>
+
                     <div class="dashboard-kpi-value">
                         <?= money($totalRevenue) ?>
                     </div>
+
                     <div class="dashboard-kpi-note">
                         Successful paid transactions
                     </div>
+
                 </div>
 
                 <div class="dashboard-kpi">
+
                     <div class="dashboard-kpi-top">
                         <span class="dashboard-kpi-label">Today's Revenue</span>
                         <span class="dashboard-kpi-icon">
                             <i class="fas fa-calendar-day"></i>
                         </span>
                     </div>
+
                     <div class="dashboard-kpi-value">
                         <?= money($todayRevenue) ?>
                     </div>
+
                     <div class="dashboard-kpi-note">
                         Payments received today
                     </div>
+
                 </div>
 
                 <div class="dashboard-kpi">
+
                     <div class="dashboard-kpi-top">
                         <span class="dashboard-kpi-label">Monthly Revenue</span>
                         <span class="dashboard-kpi-icon">
                             <i class="fas fa-chart-line"></i>
                         </span>
                     </div>
+
                     <div class="dashboard-kpi-value">
                         <?= money($monthRevenue) ?>
                     </div>
+
                     <div class="dashboard-kpi-note">
                         Payments received this month
                     </div>
+
                 </div>
 
                 <div class="dashboard-kpi">
+
                     <div class="dashboard-kpi-top">
                         <span class="dashboard-kpi-label">Successful Payments</span>
                         <span class="dashboard-kpi-icon">
                             <i class="fas fa-receipt"></i>
                         </span>
                     </div>
+
                     <div class="dashboard-kpi-value">
                         <?= number_format($totalPayments) ?>
                     </div>
+
                     <div class="dashboard-kpi-note">
                         Transactions marked as paid
                     </div>
+
                 </div>
 
             </div>
+
         </section>
 
     <?php endif; ?>
@@ -1006,7 +1246,9 @@ require_once __DIR__ . '/includes/header.php';
             <div class="dashboard-content-grid">
 
                 <div class="dashboard-panel">
+
                     <h3>Revenue Performance</h3>
+
                     <p class="dashboard-panel-subtitle">
                         Daily collected revenue for the last seven days
                     </p>
@@ -1014,10 +1256,13 @@ require_once __DIR__ . '/includes/header.php';
                     <div class="dashboard-chart-wrap">
                         <canvas id="revenueChart"></canvas>
                     </div>
+
                 </div>
 
                 <div class="dashboard-panel">
+
                     <h3>Revenue Summary</h3>
+
                     <p class="dashboard-panel-subtitle">
                         Payment collection overview
                     </p>
@@ -1052,9 +1297,12 @@ require_once __DIR__ . '/includes/header.php';
 
                     <a href="/hotel-booking/admin/modules/revenue/index.php"
                        class="dashboard-view-link">
+
                         View Revenue Reports
                         <i class="fas fa-arrow-right"></i>
+
                     </a>
+
                 </div>
 
             </div>
@@ -1078,46 +1326,88 @@ require_once __DIR__ . '/includes/header.php';
 
             <div class="dashboard-panel">
 
+                <!-- CONFIRMED -->
+
                 <div class="dashboard-status-row">
+
                     <div class="dashboard-status-info">
                         <span>Confirmed Reservations</span>
+
                         <strong>
                             <?= number_format($confirmedOrders) ?>
                             (<?= $confirmedPercentage ?>%)
                         </strong>
                     </div>
+
                     <div class="dashboard-progress">
                         <div class="dashboard-progress-fill"
-                             style="width:<?= $confirmedPercentage ?>%;background:#36a875;"></div>
+                             style="width:<?= $confirmedPercentage ?>%;background:#36a875;">
+                        </div>
                     </div>
+
                 </div>
 
+                <!-- ACTIVE PENDING -->
+
                 <div class="dashboard-status-row">
+
                     <div class="dashboard-status-info">
-                        <span>Pending Reservations</span>
+                        <span>Active Pending Holds</span>
+
                         <strong>
                             <?= number_format($pendingOrders) ?>
                             (<?= $pendingPercentage ?>%)
                         </strong>
                     </div>
+
                     <div class="dashboard-progress">
                         <div class="dashboard-progress-fill"
-                             style="width:<?= $pendingPercentage ?>%;background:#e3aa45;"></div>
+                             style="width:<?= $pendingPercentage ?>%;background:#e3aa45;">
+                        </div>
                     </div>
+
                 </div>
 
-                <div class="dashboard-status-row" style="margin-bottom:0;">
+                <!-- CANCELLED -->
+
+                <div class="dashboard-status-row">
+
                     <div class="dashboard-status-info">
                         <span>Cancelled Reservations</span>
+
                         <strong>
                             <?= number_format($cancelledOrders) ?>
                             (<?= $cancelledPercentage ?>%)
                         </strong>
                     </div>
+
                     <div class="dashboard-progress">
                         <div class="dashboard-progress-fill"
-                             style="width:<?= $cancelledPercentage ?>%;background:#d96a6a;"></div>
+                             style="width:<?= $cancelledPercentage ?>%;background:#d96a6a;">
+                        </div>
                     </div>
+
+                </div>
+
+                <!-- EXPIRED -->
+
+                <div class="dashboard-status-row" style="margin-bottom:0;">
+
+                    <div class="dashboard-status-info">
+                        <span>Expired Reservations</span>
+
+                        <strong>
+                            <?= number_format($expiredOrders) ?>
+                            (<?= $expiredPercentage ?>%)
+                        </strong>
+                    </div>
+
+                    <div class="dashboard-progress">
+                        <div class="dashboard-progress-fill"
+                             style="width:<?= $expiredPercentage ?>%;background:#8992a3;">
+                        </div>
+                    </div>
+
                 </div>
 
             </div>
@@ -1140,94 +1430,129 @@ require_once __DIR__ . '/includes/header.php';
         <div class="dashboard-quick-grid">
 
             <?php if ($canViewBookings): ?>
+
                 <a href="/hotel-booking/admin/modules/bookings/list.php"
                    class="dashboard-quick-link">
+
                     <span class="dashboard-quick-icon">
                         <i class="fas fa-calendar-check"></i>
                     </span>
+
                     <span>
                         <strong>Reservations</strong>
                         <small>Manage guest reservations</small>
                     </span>
+
                 </a>
+
             <?php endif; ?>
 
             <?php if ($canViewAvailability): ?>
+
                 <a href="/hotel-booking/admin/modules/availability/index.php"
                    class="dashboard-quick-link">
+
                     <span class="dashboard-quick-icon">
                         <i class="fas fa-door-open"></i>
                     </span>
+
                     <span>
                         <strong>Room Availability</strong>
                         <small>Check room availability</small>
                     </span>
+
                 </a>
+
             <?php endif; ?>
 
             <?php if ($canViewCalendar): ?>
+
                 <a href="/hotel-booking/admin/modules/calendar/index.php"
                    class="dashboard-quick-link">
+
                     <span class="dashboard-quick-icon">
                         <i class="fas fa-calendar-alt"></i>
                     </span>
+
                     <span>
                         <strong>Reservation Calendar</strong>
                         <small>View reservation schedule</small>
                     </span>
+
                 </a>
+
             <?php endif; ?>
 
             <?php if ($canViewCustomers): ?>
+
                 <a href="/hotel-booking/admin/modules/customers/list.php"
                    class="dashboard-quick-link">
+
                     <span class="dashboard-quick-icon">
                         <i class="fas fa-users"></i>
                     </span>
+
                     <span>
                         <strong>Customers</strong>
                         <small>View customer records</small>
                     </span>
+
                 </a>
+
             <?php endif; ?>
 
             <?php if ($canViewRooms): ?>
+
                 <a href="/hotel-booking/admin/modules/rooms/list.php"
                    class="dashboard-quick-link">
+
                     <span class="dashboard-quick-icon">
                         <i class="fas fa-bed"></i>
                     </span>
+
                     <span>
                         <strong>Room Management</strong>
                         <small>Manage hotel rooms</small>
                     </span>
+
                 </a>
+
             <?php endif; ?>
 
             <?php if ($canViewRevenue): ?>
+
                 <a href="/hotel-booking/admin/modules/revenue/index.php"
                    class="dashboard-quick-link">
+
                     <span class="dashboard-quick-icon">
                         <i class="fas fa-chart-line"></i>
                     </span>
+
                     <span>
                         <strong>Revenue & Payments</strong>
                         <small>Review payment reports</small>
                     </span>
+
                 </a>
+
             <?php endif; ?>
 
             <?php if ($canViewStaff): ?>
+
                 <a href="/hotel-booking/admin/modules/staff/list.php"
                    class="dashboard-quick-link">
+
                     <span class="dashboard-quick-icon">
                         <i class="fas fa-user-shield"></i>
                     </span>
+
                     <span>
                         <strong>Staff Management</strong>
                         <small>Manage staff accounts</small>
                     </span>
+
                 </a>
+
             <?php endif; ?>
 
         </div>
@@ -1241,6 +1566,7 @@ require_once __DIR__ . '/includes/header.php';
         <section class="dashboard-section">
 
             <div class="dashboard-section-header">
+
                 <div>
                     <h2>Recent Reservations</h2>
                     <p>Latest six reservation records</p>
@@ -1248,9 +1574,12 @@ require_once __DIR__ . '/includes/header.php';
 
                 <a href="/hotel-booking/admin/modules/bookings/list.php"
                    class="dashboard-view-link">
+
                     View All
                     <i class="fas fa-arrow-right"></i>
+
                 </a>
+
             </div>
 
             <div class="dashboard-panel" style="padding:0;">
@@ -1282,20 +1611,23 @@ require_once __DIR__ . '/includes/header.php';
                                 <?php foreach ($recentBookings as $booking): ?>
 
                                     <?php
+
                                     $status = strtolower(
                                         trim($booking['booking_status'] ?? '')
                                     );
 
                                     $statusClass = in_array(
                                         $status,
-                                        ['confirmed', 'pending', 'cancelled'],
+                                        ['confirmed', 'pending', 'cancelled', 'expired'],
                                         true
                                     ) ? $status : 'other';
+
                                     ?>
 
                                     <tr>
 
                                         <td>
+
                                             <div class="dashboard-guest-name">
                                                 <?= dashEscape($booking['user_name']) ?>
                                             </div>
@@ -1303,6 +1635,7 @@ require_once __DIR__ . '/includes/header.php';
                                             <div class="dashboard-guest-email">
                                                 <?= dashEscape($booking['email']) ?>
                                             </div>
+
                                         </td>
 
                                         <td>
@@ -1324,24 +1657,32 @@ require_once __DIR__ . '/includes/header.php';
                                         </td>
 
                                         <?php if ($canViewRevenue): ?>
+
                                             <td>
                                                 <strong>
                                                     <?= money($booking['amount']) ?>
                                                 </strong>
                                             </td>
+
                                         <?php endif; ?>
 
                                         <td>
+
                                             <span class="dashboard-status <?= dashEscape($statusClass) ?>">
                                                 <?= dashEscape($status ?: 'Unknown') ?>
                                             </span>
+
                                         </td>
 
                                         <td>
+
                                             <a class="dashboard-view-link"
                                                href="/hotel-booking/admin/modules/bookings/view.php?id=<?= (int)$booking['id'] ?>">
+
                                                 View
+
                                             </a>
+
                                         </td>
 
                                     </tr>
@@ -1357,9 +1698,13 @@ require_once __DIR__ . '/includes/header.php';
                 <?php else: ?>
 
                     <div class="dashboard-empty">
+
                         <i class="fas fa-calendar-times"
-                           style="font-size:25px;margin-bottom:10px;display:block;"></i>
+                           style="font-size:25px;margin-bottom:10px;display:block;">
+                        </i>
+
                         No reservations found.
+
                     </div>
 
                 <?php endif; ?>
@@ -1391,13 +1736,17 @@ document.addEventListener('DOMContentLoaded', function () {
     const values = <?= json_encode($chartValues) ?>;
 
     new Chart(canvas, {
+
         type: 'line',
 
         data: {
+
             labels: labels,
 
             datasets: [{
+
                 label: 'Collected Revenue',
+
                 data: values,
 
                 borderColor: '#7563c7',
@@ -1412,64 +1761,98 @@ document.addEventListener('DOMContentLoaded', function () {
                 pointBackgroundColor: '#7563c7',
                 pointBorderColor: '#ffffff',
                 pointBorderWidth: 2
+
             }]
+
         },
 
         options: {
+
             responsive: true,
             maintainAspectRatio: false,
 
             plugins: {
+
                 legend: {
                     display: false
                 },
 
                 tooltip: {
+
                     backgroundColor: '#202536',
                     padding: 12,
 
                     callbacks: {
+
                         label: function (context) {
+
                             return 'Revenue: ₹' +
                                 Number(context.parsed.y).toLocaleString('en-IN', {
+
                                     minimumFractionDigits: 2,
                                     maximumFractionDigits: 2
+
                                 });
+
                         }
+
                     }
+
                 }
+
             },
 
             scales: {
+
                 x: {
+
                     grid: {
                         display: false
                     },
+
                     ticks: {
+
                         color: '#9299a8',
+
                         font: {
                             size: 10
                         }
+
                     }
+
                 },
 
                 y: {
+
                     beginAtZero: true,
+
                     grid: {
                         color: '#f0f1f5'
                     },
+
                     ticks: {
+
                         color: '#9299a8',
+
                         font: {
                             size: 10
                         },
+
                         callback: function (value) {
-                            return '₹' + Number(value).toLocaleString('en-IN');
+
+                            return '₹' +
+                                Number(value).toLocaleString('en-IN');
+
                         }
+
                     }
+
                 }
+
             }
+
         }
+
     });
 
 });

@@ -1,5 +1,7 @@
 
 <?php
+date_default_timezone_set('Asia/Kolkata');
+
 require_once __DIR__ . '/../../includes/auth_check.php';
 require_once __DIR__ . '/../../includes/db.php';
 
@@ -32,20 +34,50 @@ if (!in_array($filter, $allowedFilters, true)) {
 
 /* =========================================
    BOOKING STATISTICS
+   Pending KPI = holds created within 15 minutes.
+   Pending filter count = all pending records.
 ========================================= */
 $stats = [
-    'total'     => 0,
-    'active'    => 0,
-    'pending'   => 0,
-    'cancelled' => 0
+    'total'          => 0,
+    'active'         => 0,
+    'pending'        => 0,
+    'pending_total'  => 0,
+    'cancelled'      => 0
 ];
 
 $statsQuery = "
     SELECT
         COUNT(*) AS total,
-        SUM(CASE WHEN booking_status = 'confirmed' THEN 1 ELSE 0 END) AS active,
-        SUM(CASE WHEN booking_status = 'pending' THEN 1 ELSE 0 END) AS pending,
-        SUM(CASE WHEN booking_status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled
+
+        COALESCE(SUM(
+            CASE
+                WHEN LOWER(TRIM(COALESCE(booking_status, ''))) = 'confirmed'
+                THEN 1 ELSE 0
+            END
+        ), 0) AS active,
+
+        COALESCE(SUM(
+            CASE
+                WHEN LOWER(TRIM(COALESCE(booking_status, ''))) = 'pending'
+                 AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+                THEN 1 ELSE 0
+            END
+        ), 0) AS pending,
+
+        COALESCE(SUM(
+            CASE
+                WHEN LOWER(TRIM(COALESCE(booking_status, ''))) = 'pending'
+                THEN 1 ELSE 0
+            END
+        ), 0) AS pending_total,
+
+        COALESCE(SUM(
+            CASE
+                WHEN LOWER(TRIM(COALESCE(booking_status, ''))) = 'cancelled'
+                THEN 1 ELSE 0
+            END
+        ), 0) AS cancelled
+
     FROM orders
 ";
 
@@ -57,6 +89,8 @@ if ($statsResult) {
     foreach ($stats as $key => $value) {
         $stats[$key] = (int)($statsRow[$key] ?? 0);
     }
+} else {
+    error_log('Booking statistics query failed: ' . $conn->error);
 }
 
 /* =========================================
@@ -78,31 +112,52 @@ $sql = "
         o.cancelled_at,
         o.created_at,
         r.name AS room_name
+
     FROM orders o
-    LEFT JOIN rooms r ON o.room_id = r.id
+
+    LEFT JOIN rooms r
+        ON o.room_id = r.id
+
     WHERE 1 = 1
 ";
 
 $params = [];
 $types = '';
 
+/* STATUS FILTER */
 if ($filter === 'active') {
-    $sql .= " AND o.booking_status = ?";
+
+    $sql .= "
+        AND LOWER(TRIM(COALESCE(o.booking_status, ''))) = ?
+    ";
+
     $params[] = 'confirmed';
     $types .= 's';
 
 } elseif ($filter === 'pending') {
-    $sql .= " AND o.booking_status = ?";
+
+    // Show ALL pending records, including expired holds,
+    // so staff can review abandoned reservations.
+    $sql .= "
+        AND LOWER(TRIM(COALESCE(o.booking_status, ''))) = ?
+    ";
+
     $params[] = 'pending';
     $types .= 's';
 
 } elseif ($filter === 'cancelled') {
-    $sql .= " AND o.booking_status = ?";
+
+    $sql .= "
+        AND LOWER(TRIM(COALESCE(o.booking_status, ''))) = ?
+    ";
+
     $params[] = 'cancelled';
     $types .= 's';
 }
 
+/* SEARCH */
 if ($search !== '') {
+
     $sql .= "
         AND (
             CAST(o.id AS CHAR) LIKE ?
@@ -122,8 +177,12 @@ if ($search !== '') {
     $types .= 'ssss';
 }
 
-$sql .= " ORDER BY o.created_at DESC, o.id DESC";
+/* SORTING */
+$sql .= "
+    ORDER BY o.created_at DESC, o.id DESC
+";
 
+/* PREPARE QUERY */
 $stmt = $conn->prepare($sql);
 
 if (!$stmt) {
@@ -131,11 +190,18 @@ if (!$stmt) {
     die('Unable to load reservations. Please try again later.');
 }
 
+/* BIND PARAMETERS */
 if (!empty($params)) {
     $stmt->bind_param($types, ...$params);
 }
 
-$stmt->execute();
+/* EXECUTE QUERY */
+if (!$stmt->execute()) {
+    error_log('Booking query execution failed: ' . $stmt->error);
+    $stmt->close();
+    die('Unable to load reservations. Please try again later.');
+}
+
 $result = $stmt->get_result();
 
 $bookings = [];
@@ -150,7 +216,11 @@ $stmt->close();
    HELPER FUNCTIONS
 ========================================= */
 function e($value) {
-    return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+    return htmlspecialchars(
+        (string)($value ?? ''),
+        ENT_QUOTES,
+        'UTF-8'
+    );
 }
 
 function formatBookingDate($date) {
@@ -160,7 +230,9 @@ function formatBookingDate($date) {
 
     $timestamp = strtotime($date);
 
-    return $timestamp ? date('d M Y', $timestamp) : '—';
+    return $timestamp
+        ? date('d M Y', $timestamp)
+        : '—';
 }
 
 function formatBookingMoney($amount) {
@@ -168,7 +240,7 @@ function formatBookingMoney($amount) {
 }
 
 function bookingStatusClass($status) {
-    $status = strtolower((string)($status ?? ''));
+    $status = strtolower(trim((string)($status ?? '')));
 
     if ($status === 'confirmed') {
         return 'confirmed';
@@ -185,6 +257,9 @@ function bookingStatusClass($status) {
     return 'unknown';
 }
 
+/* =========================================
+   FILTER LABELS
+========================================= */
 $filterLabels = [
     'all'       => 'All Reservations',
     'active'    => 'Confirmed',
@@ -997,7 +1072,7 @@ $filterLabels = [
 
         <div class="stat-card">
             <div class="stat-top">
-                <span class="stat-label">Pending Reservations</span>
+                <span class="stat-label">Active Pending Holds</span>
                 <div class="stat-icon orange">
                     <i class="fa-solid fa-clock"></i>
                 </div>
@@ -1008,7 +1083,7 @@ $filterLabels = [
             </div>
 
             <div class="stat-description">
-                Awaiting confirmation
+                Pending reservations created within 15 minutes
             </div>
         </div>
 
@@ -1056,7 +1131,7 @@ $filterLabels = [
                 $filterCounts = [
                     'all'       => $stats['total'],
                     'active'    => $stats['active'],
-                    'pending'   => $stats['pending'],
+                    'pending'   => $stats['pending_total'],
                     'cancelled' => $stats['cancelled']
                 ];
                 ?>
@@ -1130,7 +1205,9 @@ $filterLabels = [
                         <?php foreach ($bookings as $row): ?>
 
                             <?php
-                            $status = strtolower($row['booking_status'] ?? 'pending');
+                            $status = strtolower(
+                                trim($row['booking_status'] ?? 'pending')
+                            );
                             ?>
 
                             <tr>
