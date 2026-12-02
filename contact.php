@@ -1,350 +1,1264 @@
 
-<?php include 'includes/header.php'; ?>
+<?php
+$pageTitle = "Contact Us | HotelLux";
 
-<main id="hl-contact-page">
+require_once __DIR__ . "/includes/config.php";
 
-    <!-- CONTACT HERO -->
+/* =========================================
+   CONTACT FORM SECURITY
+========================================= */
+
+if (empty($_SESSION['contact_csrf'])) {
+    $_SESSION['contact_csrf'] = bin2hex(random_bytes(32));
+}
+
+$contactCsrfToken = $_SESSION['contact_csrf'];
+
+require_once __DIR__ . "/includes/header.php";
+?>
+
+<style>
+
+/* =========================================
+   HOTEL LUX - CONTACT PAGE
+========================================= */
+
+:root {
+    --contact-navy: #17243a;
+    --contact-purple: #7653a6;
+    --contact-text: #536075;
+    --contact-muted: #8993a3;
+    --contact-border: #e9edf2;
+    --contact-bg: #faf9f7;
+}
+
+.contact-page {
+    color: var(--contact-navy);
+    font-family: 'DM Sans', sans-serif;
+    overflow: hidden;
+}
+
+.contact-page * {
+    box-sizing: border-box;
+}
+
+.contact-container {
+    width: min(1180px, calc(100% - 48px));
+    margin: auto;
+}
+
+.contact-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--contact-purple);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+}
+
+.contact-eyebrow::before {
+    content: "";
+    width: 27px;
+    height: 1px;
+    background: var(--contact-purple);
+}
+
+.contact-heading {
+    margin: 18px 0;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: clamp(34px, 4.5vw, 53px);
+    font-weight: 600;
+    line-height: 1.18;
+    letter-spacing: -1.3px;
+}
+
+.contact-heading span {
+    color: var(--contact-purple);
+}
+
+.contact-description {
+    max-width: 590px;
+    color: var(--contact-text);
+    font-size: 14px;
+    line-height: 1.95;
+}
+
+
+/* =========================================
+   PREMIUM CONTACT HERO
+   SAME IMAGE STYLE AS ABOUT PAGE
+========================================= */
+
+.contact-hero {
+    position: relative;
+    min-height: 650px;
+    display: flex;
+    align-items: center;
+    isolation: isolate;
+    overflow: hidden;
+
+    background-image:
+        linear-gradient(
+            90deg,
+            rgba(12, 23, 40, .94) 0%,
+            rgba(12, 23, 40, .84) 32%,
+            rgba(12, 23, 40, .55) 62%,
+            rgba(12, 23, 40, .20) 100%
+        ),
+        linear-gradient(
+            0deg,
+            rgba(12, 23, 40, .38),
+            transparent 45%
+        ),
+        url('/hotel-booking/assets/images/hotel.jpg');
+
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+}
+
+.contact-hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+
+    background:
+        radial-gradient(
+            ellipse at 78% 35%,
+            rgba(192, 165, 224, .14),
+            transparent 45%
+        );
+}
+
+.contact-hero::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 1px;
+    background: rgba(255,255,255,.18);
+}
+
+.contact-hero-content {
+    position: relative;
+    z-index: 2;
+    width: min(1180px, calc(100% - 48px));
+    margin: auto;
+    padding: 105px 0 115px;
+}
+
+.contact-hero-copy {
+    max-width: 740px;
+}
+
+.contact-hero-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 13px;
+    margin-bottom: 27px;
+    color: #dfcbed;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 3.2px;
+    text-transform: uppercase;
+}
+
+.contact-hero-kicker::before {
+    content: "";
+    width: 38px;
+    height: 1px;
+    background: #c5a9e1;
+}
+
+.contact-hero-kicker::after {
+    content: "";
+    width: 5px;
+    height: 5px;
+    margin-left: -5px;
+    border-radius: 50%;
+    background: #c5a9e1;
+}
+
+.contact-hero h1 {
+    max-width: 760px;
+    margin: 0;
+    color: #fff;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: clamp(48px, 6.5vw, 82px);
+    font-weight: 500;
+    line-height: 1.12;
+    letter-spacing: -2px;
+}
+
+.contact-hero h1 span {
+    display: block;
+    margin-top: 5px;
+    color: #d9c4ef;
+    font-style: italic;
+    font-weight: 400;
+}
+
+.contact-hero-divider {
+    width: 66px;
+    height: 2px;
+    margin: 30px 0 23px;
+    background: #b99bd7;
+}
+
+.contact-hero-description {
+    max-width: 515px;
+    margin: 0;
+    color: rgba(255,255,255,.79);
+    font-size: 14px;
+    line-height: 2;
+    letter-spacing: .15px;
+}
+
+.contact-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    margin-top: 35px;
+}
+
+.contact-btn {
+    min-height: 51px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 13px;
+    padding: 0 26px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .8px;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background .25s ease, color .25s ease,
+                border-color .25s ease, transform .25s ease;
+}
+
+.contact-btn-primary {
+    background: var(--contact-purple);
+    border-color: var(--contact-purple);
+    color: #fff;
+}
+
+.contact-btn-primary:hover {
+    background: #624184;
+    border-color: #624184;
+    color: #fff;
+    transform: translateY(-2px);
+}
+
+.contact-btn-outline {
+    border-color: rgba(255,255,255,.45);
+    background: rgba(255,255,255,.035);
+    color: #fff;
+    backdrop-filter: blur(5px);
+}
+
+.contact-btn-outline:hover {
+    border-color: #fff;
+    background: #fff;
+    color: var(--contact-navy);
+}
+
+.contact-hero-bottom {
+    position: absolute;
+    right: 0;
+    bottom: 30px;
+    left: 0;
+    z-index: 2;
+    width: min(1180px, calc(100% - 48px));
+    margin: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.contact-hero-bottom-label {
+    color: rgba(255,255,255,.64);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 2.2px;
+    text-transform: uppercase;
+}
+
+.contact-hero-bottom-line {
+    width: 80px;
+    height: 1px;
+    background: rgba(255,255,255,.38);
+}
+
+
+/* =========================================
+   CONTACT INTRODUCTION
+========================================= */
+
+.contact-intro {
+    padding: 95px 0 55px;
+    background: #fff;
+}
+
+.contact-intro-content {
+    max-width: 700px;
+}
+
+.contact-intro-content .contact-description {
+    margin: 18px 0 0;
+}
+
+
+/* =========================================
+   CONTACT MAIN SECTION
+========================================= */
+
+.contact-main {
+    padding: 35px 0 105px;
+    background: #fff;
+}
+
+.contact-grid {
+    display: grid;
+    grid-template-columns: 1.35fr .85fr;
+    gap: 35px;
+    align-items: stretch;
+}
+
+/* Contact form */
+
+.contact-form-card {
+    padding: 43px;
+    border: 1px solid var(--contact-border);
+    background: #fff;
+    box-shadow: 0 15px 45px rgba(23,36,58,.045);
+}
+
+.contact-form-header {
+    margin-bottom: 31px;
+}
+
+.contact-form-header h3 {
+    margin: 13px 0 9px;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 30px;
+    font-weight: 600;
+}
+
+.contact-form-header p {
+    margin: 0;
+    color: var(--contact-muted);
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+.contact-form {
+    display: grid;
+    gap: 21px;
+}
+
+.contact-form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+}
+
+.contact-field {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.contact-field label {
+    color: var(--contact-navy);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .4px;
+}
+
+.contact-field input,
+.contact-field textarea,
+.contact-field select {
+    width: 100%;
+    min-height: 51px;
+    padding: 13px 15px;
+    outline: none;
+    border: 1px solid #e3e7ed;
+    border-radius: 2px;
+    background: #fff;
+    color: var(--contact-navy);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.contact-field textarea {
+    min-height: 145px;
+    resize: vertical;
+    line-height: 1.7;
+}
+
+.contact-field input::placeholder,
+.contact-field textarea::placeholder {
+    color: #a5adba;
+}
+
+.contact-field input:focus,
+.contact-field textarea:focus,
+.contact-field select:focus {
+    border-color: var(--contact-purple);
+    box-shadow: 0 0 0 3px rgba(118,83,166,.09);
+}
+
+.contact-form-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    margin-top: 4px;
+}
+
+.contact-privacy-note {
+    max-width: 230px;
+    color: var(--contact-muted);
+    font-size: 10px;
+    line-height: 1.7;
+}
+
+.contact-submit {
+    min-width: 170px;
+}
+
+.contact-submit:disabled {
+    opacity: .65;
+    cursor: not-allowed;
+}
+
+/* Honeypot field */
+
+.contact-honeypot {
+    position: absolute !important;
+    left: -9999px !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+}
+
+
+/* =========================================
+   CONTACT INFORMATION PANEL
+========================================= */
+
+.contact-info-card {
+    position: relative;
+    padding: 43px 36px;
+    overflow: hidden;
+    background: var(--contact-navy);
+    color: #fff;
+}
+
+.contact-info-card::before {
+    content: "";
+    position: absolute;
+    top: -100px;
+    right: -100px;
+    width: 260px;
+    height: 260px;
+    border: 1px solid rgba(255,255,255,.09);
+    border-radius: 50%;
+}
+
+.contact-info-card::after {
+    content: "";
+    position: absolute;
+    bottom: -150px;
+    left: -110px;
+    width: 280px;
+    height: 280px;
+    border: 1px solid rgba(255,255,255,.07);
+    border-radius: 50%;
+}
+
+.contact-info-content {
+    position: relative;
+    z-index: 1;
+}
+
+.contact-info-kicker {
+    color: #d6c2ef;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+}
+
+.contact-info-card h3 {
+    margin: 15px 0 12px;
+    color: #fff;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 31px;
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+.contact-info-description {
+    margin: 0;
+    color: #c1c9d5;
+    font-size: 12px;
+    line-height: 1.9;
+}
+
+.contact-info-divider {
+    height: 1px;
+    margin: 30px 0;
+    background: rgba(255,255,255,.15);
+}
+
+.contact-info-list {
+    display: grid;
+    gap: 27px;
+}
+
+.contact-info-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 15px;
+}
+
+.contact-info-icon {
+    width: 39px;
+    height: 39px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(214,194,239,.35);
+    border-radius: 50%;
+    color: #d6c2ef;
+    font-size: 15px;
+}
+
+.contact-info-item h4 {
+    margin: 1px 0 7px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.contact-info-item p,
+.contact-info-item a {
+    margin: 0;
+    color: #c1c9d5;
+    font-size: 12px;
+    line-height: 1.8;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.contact-info-item a:hover {
+    color: #fff;
+}
+
+.contact-info-bottom {
+    margin-top: 35px;
+    padding-top: 24px;
+    border-top: 1px solid rgba(255,255,255,.15);
+}
+
+.contact-info-bottom span {
+    display: block;
+    margin-bottom: 14px;
+    color: #c1c9d5;
+    font-size: 10px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+}
+
+.contact-social-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+
+/* =========================================
+   MAP SECTION
+========================================= */
+
+.contact-map-section {
+    padding: 0 0 100px;
+    background: #fff;
+}
+
+.contact-map-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 25px;
+    margin-bottom: 27px;
+}
+
+.contact-map-header h2 {
+    margin: 14px 0 0;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 35px;
+    font-weight: 600;
+}
+
+.contact-map-header p {
+    max-width: 330px;
+    margin: 0;
+    color: var(--contact-muted);
+    font-size: 12px;
+    line-height: 1.8;
+}
+
+.contact-map {
+    width: 100%;
+    height: 390px;
+    overflow: hidden;
+    border: 1px solid var(--contact-border);
+    background: #f1f2f4;
+}
+
+.contact-map iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+}
+
+
+/* =========================================
+   RESPONSIVE
+========================================= */
+
+@media (max-width: 900px) {
+
+    .contact-hero {
+        min-height: 590px;
+    }
+
+    .contact-hero h1 {
+        font-size: clamp(48px, 7vw, 68px);
+    }
+
+    .contact-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .contact-info-card {
+        min-height: 470px;
+    }
+
+    .contact-map-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+@media (max-width: 650px) {
+
+    .contact-container {
+        width: calc(100% - 36px);
+    }
+
+    .contact-hero {
+        min-height: 570px;
+        background-position: 58% center;
+    }
+
+    .contact-hero-content {
+        width: calc(100% - 40px);
+        padding: 80px 0 95px;
+    }
+
+    .contact-hero-kicker {
+        margin-bottom: 23px;
+        font-size: 9px;
+        letter-spacing: 2.5px;
+    }
+
+    .contact-hero h1 {
+        font-size: clamp(43px, 11vw, 55px);
+        line-height: 1.15;
+        letter-spacing: -1.2px;
+    }
+
+    .contact-hero-divider {
+        margin: 24px 0 19px;
+    }
+
+    .contact-hero-description {
+        max-width: 440px;
+        font-size: 13px;
+        line-height: 1.85;
+    }
+
+    .contact-hero-actions {
+        gap: 11px;
+        margin-top: 27px;
+    }
+
+    .contact-btn {
+        min-height: 47px;
+        padding: 0 18px;
+        font-size: 10px;
+    }
+
+    .contact-hero-bottom {
+        width: calc(100% - 40px);
+        bottom: 20px;
+    }
+
+    .contact-hero-bottom-label {
+        font-size: 8px;
+        letter-spacing: 1.5px;
+    }
+
+    .contact-hero-bottom-line {
+        width: 45px;
+    }
+
+    .contact-intro {
+        padding: 70px 0 35px;
+    }
+
+    .contact-main {
+        padding: 25px 0 70px;
+    }
+
+    .contact-form-card {
+        padding: 29px 22px;
+    }
+
+    .contact-form-header h3 {
+        font-size: 27px;
+    }
+
+    .contact-form-row {
+        grid-template-columns: 1fr;
+        gap: 21px;
+    }
+
+    .contact-form-footer {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .contact-privacy-note {
+        max-width: none;
+    }
+
+    .contact-submit {
+        width: 100%;
+    }
+
+    .contact-info-card {
+        padding: 33px 26px;
+    }
+
+    .contact-map-section {
+        padding-bottom: 70px;
+    }
+
+    .contact-map-header h2 {
+        font-size: 29px;
+    }
+
+    .contact-map {
+        height: 300px;
+    }
+}
+
+@media (max-width: 380px) {
+
+    .contact-hero h1 {
+        font-size: 41px;
+    }
+
+    .contact-hero-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .contact-hero-actions .contact-btn {
+        width: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .contact-page *,
+    .contact-page *::before,
+    .contact-page *::after {
+        transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
+    }
+}
+
+</style>
+
+
+<main class="contact-page">
+
+    <!-- =====================================
+         PREMIUM CONTACT HERO
+    ====================================== -->
+
     <section class="contact-hero">
-
-        <div class="hero-overlay"></div>
 
         <div class="contact-hero-content">
 
-            <span class="hero-eyebrow">WE'RE HERE FOR YOU</span>
+            <div class="contact-hero-copy">
 
-            <h1>Let's Start a Conversation.</h1>
+                <span class="contact-hero-kicker">
+                    Get In Touch With HotelLux
+                </span>
 
-            <p>
-                Whether you're planning your next stay or need assistance,
-                our team is always happy to help.
-            </p>
+                <h1>
+                    We're Here
+                    <span>For You.</span>
+                </h1>
 
-            <div class="hero-breadcrumb">
-                <a href="/hotel-booking/">Home</a>
-                <span>/</span>
-                <span>Contact Us</span>
-            </div>
+                <div class="contact-hero-divider"></div>
 
-        </div>
+                <p class="contact-hero-description">
+                    Whether you're planning your next stay or need
+                    assistance with an existing reservation, our team
+                    is here to help make your HotelLux experience
+                    smooth and comfortable.
+                </p>
 
-    </section>
+                <div class="contact-hero-actions">
 
+                    <a href="#contactForm"
+                       class="contact-btn contact-btn-primary">
 
-    <!-- CONTACT INTRO -->
-    <section class="contact-intro">
-
-        <div class="intro-heading">
-
-            <span class="section-eyebrow">GET IN TOUCH</span>
-
-            <h2>We're Just a Message Away</h2>
-
-            <p>
-                Your experience matters to us. Reach out with your questions,
-                requests or feedback, and we'll be glad to assist.
-            </p>
-
-        </div>
-
-    </section>
-
-
-    <!-- CONTACT CONTENT -->
-    <section class="contact-section">
-
-        <div class="contact-grid">
-
-            <!-- CONTACT FORM -->
-            <div class="contact-form-card">
-
-                <div class="form-heading">
-
-                    <div>
-                        <span class="section-eyebrow">SEND AN ENQUIRY</span>
-                        <h2>Send Us a Message</h2>
-                        <p>Fill in the details below and let us know how we can help.</p>
-                    </div>
-
-                    <div class="form-heading-icon">
-                        <svg viewBox="0 0 24 24" fill="none"
-                             stroke="currentColor" stroke-width="1.6"
-                             stroke-linecap="round" stroke-linejoin="round"
-                             aria-hidden="true">
-                            <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5
-                            8.4 8.4 0 0 1-4-.99L3 21l1.99-5.5
-                            A8.4 8.4 0 0 1 4 11.5
-                            8.5 8.5 0 0 1 12.5 3h.5
-                            a8.5 8.5 0 0 1 8 8.5Z"/>
-                        </svg>
-                    </div>
-
-                </div>
-
-
-                <form id="contactForm">
-
-                    <div class="form-row">
-
-                        <div class="input-group">
-
-                            <label for="contactName">Full Name</label>
-
-                            <input
-                                type="text"
-                                id="contactName"
-                                name="name"
-                                placeholder="Enter your full name"
-                                autocomplete="name"
-                                required
-                            >
-
-                        </div>
-
-
-                        <div class="input-group">
-
-                            <label for="contactEmail">Email Address</label>
-
-                            <input
-                                type="email"
-                                id="contactEmail"
-                                name="email"
-                                placeholder="Enter your email address"
-                                autocomplete="email"
-                                required
-                            >
-
-                        </div>
-
-                    </div>
-
-
-                    <div class="input-group">
-
-                        <label for="contactSubject">Subject</label>
-
-                        <input
-                            type="text"
-                            id="contactSubject"
-                            name="subject"
-                            placeholder="What would you like to discuss?"
-                            required
-                        >
-
-                    </div>
-
-
-                    <div class="input-group">
-
-                        <label for="contactMessage">Your Message</label>
-
-                        <textarea
-                            id="contactMessage"
-                            name="message"
-                            rows="6"
-                            placeholder="Write your message here..."
-                            required
-                        ></textarea>
-
-                    </div>
-
-
-                    <button type="submit" class="send-btn" id="submitBtn">
-
-                        <span>Send Message</span>
-
-                        <svg viewBox="0 0 24 24" fill="none"
-                             stroke="currentColor" stroke-width="1.8"
-                             stroke-linecap="round" stroke-linejoin="round"
-                             aria-hidden="true">
-                            <path d="M5 12h14"/>
-                            <path d="m12 5 7 7-7 7"/>
-                        </svg>
-
-                    </button>
-
-
-                    <p class="form-disclaimer">
-                        By submitting this form, you agree to be contacted
-                        regarding your enquiry.
-                    </p>
-
-                </form>
-
-            </div>
-
-
-            <!-- CONTACT INFORMATION -->
-            <aside class="contact-sidebar">
-
-                <div class="contact-info-card">
-
-                    <span class="section-eyebrow">CONTACT INFORMATION</span>
-
-                    <h2>We'd Love to Hear From You</h2>
-
-                    <p class="info-intro">
-                        Connect with our team for reservations, assistance
-                        or general enquiries.
-                    </p>
-
-
-                    <!-- ADDRESS -->
-                    <div class="info-item">
-
-                        <div class="info-icon">
-
-                            <svg viewBox="0 0 24 24" fill="none"
-                                 stroke="currentColor" stroke-width="1.7"
-                                 stroke-linecap="round" stroke-linejoin="round"
-                                 aria-hidden="true">
-                                <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/>
-                                <circle cx="12" cy="10" r="2.5"/>
-                            </svg>
-
-                        </div>
-
-                        <div class="info-text">
-                            <h3>Our Location</h3>
-                            <p>Ahmedabad, Gujarat, India</p>
-                        </div>
-
-                    </div>
-
-
-                    <!-- PHONE -->
-                    <div class="info-item">
-
-                        <div class="info-icon">
-
-                            <svg viewBox="0 0 24 24" fill="none"
-                                 stroke="currentColor" stroke-width="1.7"
-                                 stroke-linecap="round" stroke-linejoin="round"
-                                 aria-hidden="true">
-                                <path d="M22 16.92v3a2 2 0 0 1-2.18 2
-                                19.79 19.79 0 0 1-8.63-3.07
-                                19.5 19.5 0 0 1-6-6
-                                19.79 19.79 0 0 1-3.07-8.67
-                                A2 2 0 0 1 4.11 2h3
-                                a2 2 0 0 1 2 1.72
-                                c.12.96.35 1.9.69 2.8
-                                a2 2 0 0 1-.45 2.11L8.08 9.91
-                                a16 16 0 0 0 6 6l1.27-1.27
-                                a2 2 0 0 1 2.11-.45
-                                c.9.34 1.84.57 2.8.69
-                                A2 2 0 0 1 22 16.92Z"/>
-                            </svg>
-
-                        </div>
-
-                        <div class="info-text">
-                            <h3>Call Us</h3>
-                            <a href="tel:+919876543210">+91 98765 43210</a>
-                        </div>
-
-                    </div>
-
-
-                    <!-- EMAIL -->
-                    <div class="info-item">
-
-                        <div class="info-icon">
-
-                            <svg viewBox="0 0 24 24" fill="none"
-                                 stroke="currentColor" stroke-width="1.7"
-                                 stroke-linecap="round" stroke-linejoin="round"
-                                 aria-hidden="true">
-                                <rect x="3" y="5" width="18" height="14" rx="2"/>
-                                <path d="m3 7 9 6 9-6"/>
-                            </svg>
-
-                        </div>
-
-                        <div class="info-text">
-                            <h3>Email Us</h3>
-                            <a href="mailto:support@hotellux.com">
-                                support@hotellux.com
-                            </a>
-                        </div>
-
-                    </div>
-
-
-                    <div class="info-divider"></div>
-
-
-                    <div class="support-note">
-
-                        <div class="support-dot"></div>
-
-                        <div>
-                            <strong>We're happy to help</strong>
-                            <p>Send us your enquiry and our team will get back to you.</p>
-                        </div>
-
-                    </div>
-
-                </div>
-
-
-                <!-- SMALL CTA -->
-                <div class="contact-cta">
-
-                    <span>PLANNING YOUR NEXT STAY?</span>
-
-                    <h3>Find Your Perfect Room</h3>
-
-                    <p>
-                        Explore our accommodation options and discover
-                        a comfortable stay at HotelLux.
-                    </p>
-
-                    <a href="/hotel-booking/rooms.php">
-                        Explore Our Rooms
+                        Send Us A Message
                         <span>→</span>
+
+                    </a>
+
+                    <a href="#contactInformation"
+                       class="contact-btn contact-btn-outline">
+
+                        Contact Information
+
                     </a>
 
                 </div>
 
-            </aside>
+            </div>
+
+        </div>
+
+        <div class="contact-hero-bottom">
+
+            <span class="contact-hero-bottom-label">
+                We're Just A Message Away
+            </span>
+
+            <span class="contact-hero-bottom-line"></span>
 
         </div>
 
     </section>
 
 
-    <!-- LOCATION MAP -->
-    <section class="contact-map-section">
+    <!-- =====================================
+         CONTACT INTRODUCTION
+    ====================================== -->
 
-        <div class="map-heading">
+    <section class="contact-intro">
 
-            <div>
-                <span class="section-eyebrow">FIND US</span>
-                <h2>Our Location</h2>
-                <p>Visit HotelLux in Ahmedabad, Gujarat.</p>
+        <div class="contact-container">
+
+            <div class="contact-intro-content">
+
+                <span class="contact-eyebrow">
+                    We'd Love To Hear From You
+                </span>
+
+                <h2 class="contact-heading">
+                    Let's Start A
+                    <span>Conversation.</span>
+                </h2>
+
+                <p class="contact-description">
+                    Have a question, need help with a booking, or
+                    simply want to know more about HotelLux?
+                    Send us a message and our team will be happy
+                    to assist you.
+                </p>
+
             </div>
-
-            <a
-                href="https://www.google.com/maps/search/?api=1&query=Ahmedabad%2C+Gujarat%2C+India"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="map-link"
-            >
-                Open in Google Maps
-                <span>↗</span>
-            </a>
 
         </div>
 
-        <div class="map-wrapper">
+    </section>
 
-            <iframe
-                src="https://www.google.com/maps?q=Ahmedabad%2C%20Gujarat%2C%20India&output=embed"
-                title="Map showing Ahmedabad, Gujarat"
-                loading="lazy"
-                referrerpolicy="no-referrer-when-downgrade"
-                allowfullscreen
-            ></iframe>
+
+    <!-- =====================================
+         CONTACT FORM + INFORMATION
+    ====================================== -->
+
+    <section class="contact-main">
+
+        <div class="contact-container">
+
+            <div class="contact-grid">
+
+                <!-- CONTACT FORM -->
+
+                <div class="contact-form-card">
+
+                    <div class="contact-form-header">
+
+                        <span class="contact-eyebrow">
+                            Send A Message
+                        </span>
+
+                        <h3>How Can We Help?</h3>
+
+                        <p>
+                            Complete the form below and share
+                            your enquiry with our team.
+                        </p>
+
+                    </div>
+
+
+                    <form
+                        action="send_contact.php"
+                        method="POST"
+                        class="contact-form"
+                        id="contactForm"
+                    >
+
+                        <input
+                            type="hidden"
+                            name="csrf_token"
+                            value="<?= htmlspecialchars(
+                                $contactCsrfToken,
+                                ENT_QUOTES,
+                                'UTF-8'
+                            ) ?>"
+                        >
+
+                        <!-- Honeypot spam protection -->
+
+                        <div class="contact-honeypot" aria-hidden="true">
+                            <label for="contactWebsite">
+                                Leave this field empty
+                            </label>
+
+                            <input
+                                type="text"
+                                name="website"
+                                id="contactWebsite"
+                                tabindex="-1"
+                                autocomplete="off"
+                            >
+                        </div>
+
+
+                        <div class="contact-form-row">
+
+                            <div class="contact-field">
+
+                                <label for="contactName">
+                                    Your Name *
+                                </label>
+
+                                <input
+                                    type="text"
+                                    id="contactName"
+                                    name="name"
+                                    placeholder="Enter your full name"
+                                    maxlength="100"
+                                    autocomplete="name"
+                                    required
+                                >
+
+                            </div>
+
+
+                            <div class="contact-field">
+
+                                <label for="contactEmail">
+                                    Email Address *
+                                </label>
+
+                                <input
+                                    type="email"
+                                    id="contactEmail"
+                                    name="email"
+                                    placeholder="Enter your email address"
+                                    maxlength="150"
+                                    autocomplete="email"
+                                    required
+                                >
+
+                            </div>
+
+                        </div>
+
+
+                        <div class="contact-field">
+
+                            <label for="contactSubject">
+                                Subject *
+                            </label>
+
+                            <input
+                                type="text"
+                                id="contactSubject"
+                                name="subject"
+                                placeholder="What would you like to discuss?"
+                                maxlength="150"
+                                required
+                            >
+
+                        </div>
+
+
+                        <div class="contact-field">
+
+                            <label for="contactMessage">
+                                Your Message *
+                            </label>
+
+                            <textarea
+                                id="contactMessage"
+                                name="message"
+                                placeholder="Write your message here..."
+                                minlength="10"
+                                maxlength="2000"
+                                required
+                            ></textarea>
+
+                        </div>
+
+
+                        <div class="contact-form-footer">
+
+                            <p class="contact-privacy-note">
+                                Your information will only be used
+                                to respond to your enquiry.
+                            </p>
+
+                            <button
+                                type="submit"
+                                class="contact-btn contact-btn-primary contact-submit"
+                                id="submitBtn"
+                            >
+
+                                Send Message
+                                <span>→</span>
+
+                            </button>
+
+                        </div>
+
+                    </form>
+
+                </div>
+
+
+                <!-- CONTACT INFORMATION -->
+
+                <aside class="contact-info-card"
+                       id="contactInformation">
+
+                    <div class="contact-info-content">
+
+                        <span class="contact-info-kicker">
+                            Contact Information
+                        </span>
+
+                        <h3>
+                            We're Just A
+                            Message Away.
+                        </h3>
+
+                        <p class="contact-info-description">
+                            Reach out to HotelLux through any of
+                            the contact details below. We look
+                            forward to hearing from you.
+                        </p>
+
+
+                        <div class="contact-info-divider"></div>
+
+
+                        <div class="contact-info-list">
+
+                            <!-- LOCATION -->
+
+                            <div class="contact-info-item">
+
+                                <div class="contact-info-icon">
+                                    <span>⌖</span>
+                                </div>
+
+                                <div>
+
+                                    <h4>Our Location</h4>
+
+                                    <p>
+                                        Ahmedabad, Gujarat, India
+                                    </p>
+
+                                </div>
+
+                            </div>
+
+
+                            <!-- PHONE -->
+
+                            <div class="contact-info-item">
+
+                                <div class="contact-info-icon">
+                                    <span>☎</span>
+                                </div>
+
+                                <div>
+
+                                    <h4>Call Us</h4>
+
+                                    <a href="tel:+919876543210">
+                                        +91 98765 43210
+                                    </a>
+
+                                </div>
+
+                            </div>
+
+
+                            <!-- EMAIL -->
+
+                            <div class="contact-info-item">
+
+                                <div class="contact-info-icon">
+                                    <span>✉</span>
+                                </div>
+
+                                <div>
+
+                                    <h4>Email Us</h4>
+
+                                    <a href="mailto:support@hotellux.com">
+                                        support@hotellux.com
+                                    </a>
+
+                                </div>
+
+                            </div>
+
+
+                            <!-- RESPONSE TIME -->
+
+                            <div class="contact-info-item">
+
+                                <div class="contact-info-icon">
+                                    <span>◷</span>
+                                </div>
+
+                                <div>
+
+                                    <h4>Response Time</h4>
+
+                                    <p>
+                                        We aim to respond to enquiries
+                                        within 24 hours.
+                                    </p>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+
+                        <div class="contact-info-bottom">
+
+                            <span>
+                                Need Help With Your Stay?
+                            </span>
+
+                            <a href="/hotel-booking/rooms.php"
+                               class="contact-social-link">
+
+                                Explore Our Rooms
+                                <span>→</span>
+
+                            </a>
+
+                        </div>
+
+                    </div>
+
+                </aside>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================
+         LOCATION MAP
+    ====================================== -->
+
+    <section class="contact-map-section">
+
+        <div class="contact-container">
+
+            <div class="contact-map-header">
+
+                <div>
+
+                    <span class="contact-eyebrow">
+                        Find HotelLux
+                    </span>
+
+                    <h2>Our Location</h2>
+
+                </div>
+
+                <p>
+                    Visit us in Ahmedabad, Gujarat.
+                    We look forward to welcoming you.
+                </p>
+
+            </div>
+
+
+            <div class="contact-map">
+
+                <iframe
+                    src="https://www.google.com/maps?q=Ahmedabad,Gujarat,India&output=embed"
+                    title="HotelLux location in Ahmedabad"
+                    loading="lazy"
+                    referrerpolicy="no-referrer-when-downgrade"
+                    allowfullscreen>
+                </iframe>
+
+            </div>
 
         </div>
 
@@ -353,622 +1267,35 @@
 </main>
 
 
-<style>
+<script>
+
 /* =========================================
-   HOTEL LUX - CONTACT PAGE
+   CONTACT FORM SUBMISSION UX
 ========================================= */
 
-#hl-contact-page {
-    --contact-navy: #17243a;
-    --contact-purple: #7653a6;
-    --contact-text: #29364b;
-    --contact-muted: #8792a3;
-    --contact-border: #e8ebf0;
-    --contact-bg: #f7f8fb;
+document.addEventListener("DOMContentLoaded", function () {
 
-    font-family: 'DM Sans', sans-serif;
-    color: var(--contact-text);
-    background: #fff;
-}
+    const form = document.getElementById("contactForm");
+    const submitButton = document.getElementById("submitBtn");
 
-#hl-contact-page *,
-#hl-contact-page *::before,
-#hl-contact-page *::after {
-    box-sizing: border-box;
-}
-
-#hl-contact-page a {
-    text-decoration: none;
-}
-
-/* HERO */
-
-#hl-contact-page .contact-hero {
-    position: relative;
-    min-height: 350px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    padding: 65px 25px;
-    text-align: center;
-    color: #fff;
-    background:
-        linear-gradient(
-            90deg,
-            rgba(15, 27, 44, 0.86),
-            rgba(15, 27, 44, 0.62)
-        ),
-        url('/hotel-booking/assets/images/hotel.jpg') center 55% / cover no-repeat,
-        #17243a;
-}
-
-#hl-contact-page .contact-hero-content {
-    position: relative;
-    z-index: 2;
-    max-width: 760px;
-}
-
-#hl-contact-page .hero-eyebrow,
-#hl-contact-page .section-eyebrow {
-    display: inline-block;
-    color: var(--contact-purple);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-}
-
-#hl-contact-page .hero-eyebrow {
-    color: #d5c0ef;
-    margin-bottom: 17px;
-}
-
-#hl-contact-page .contact-hero h1 {
-    font-family: 'Playfair Display', Georgia, serif;
-    font-size: clamp(38px, 5vw, 58px);
-    font-weight: 500;
-    line-height: 1.15;
-    margin: 0 0 17px;
-}
-
-#hl-contact-page .contact-hero p {
-    max-width: 580px;
-    margin: 0 auto;
-    color: rgba(255,255,255,.8);
-    font-size: 14px;
-    line-height: 1.8;
-}
-
-#hl-contact-page .hero-breadcrumb {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    margin-top: 25px;
-    color: rgba(255,255,255,.7);
-    font-size: 11px;
-}
-
-#hl-contact-page .hero-breadcrumb a {
-    color: #fff;
-}
-
-/* INTRO */
-
-#hl-contact-page .contact-intro {
-    padding: 75px 24px 38px;
-    text-align: center;
-}
-
-#hl-contact-page .intro-heading {
-    max-width: 670px;
-    margin: 0 auto;
-}
-
-#hl-contact-page .intro-heading h2,
-#hl-contact-page .map-heading h2 {
-    margin: 12px 0;
-    color: var(--contact-navy);
-    font-family: 'Playfair Display', Georgia, serif;
-    font-size: clamp(28px, 3vw, 38px);
-    font-weight: 600;
-}
-
-#hl-contact-page .intro-heading p {
-    color: var(--contact-muted);
-    font-size: 13px;
-    line-height: 1.9;
-}
-
-/* MAIN CONTENT */
-
-#hl-contact-page .contact-section {
-    padding: 25px 24px 85px;
-}
-
-#hl-contact-page .contact-grid {
-    width: 100%;
-    max-width: 1160px;
-    margin: 0 auto;
-    display: grid;
-    grid-template-columns: 1.45fr 0.85fr;
-    align-items: start;
-    gap: 28px;
-}
-
-/* FORM CARD */
-
-#hl-contact-page .contact-form-card {
-    padding: 38px;
-    border: 1px solid var(--contact-border);
-    border-radius: 13px;
-    background: #fff;
-    box-shadow: 0 12px 38px rgba(23,36,58,.045);
-}
-
-#hl-contact-page .form-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    margin-bottom: 32px;
-}
-
-#hl-contact-page .form-heading h2 {
-    margin: 10px 0 8px;
-    color: var(--contact-navy);
-    font-family: 'Playfair Display', Georgia, serif;
-    font-size: 29px;
-    font-weight: 600;
-}
-
-#hl-contact-page .form-heading p {
-    color: var(--contact-muted);
-    font-size: 12px;
-    line-height: 1.7;
-}
-
-#hl-contact-page .form-heading-icon {
-    width: 51px;
-    height: 51px;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 12px;
-    background: #f4effa;
-    color: var(--contact-purple);
-}
-
-#hl-contact-page .form-heading-icon svg {
-    width: 24px;
-    height: 24px;
-}
-
-/* INPUTS */
-
-#hl-contact-page .form-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 18px;
-}
-
-#hl-contact-page .input-group {
-    margin-bottom: 21px;
-}
-
-#hl-contact-page .input-group label {
-    display: block;
-    margin-bottom: 9px;
-    color: #455166;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-#hl-contact-page .input-group input,
-#hl-contact-page .input-group textarea {
-    width: 100%;
-    min-height: 49px;
-    padding: 13px 14px;
-    border: 1px solid var(--contact-border);
-    border-radius: 8px;
-    outline: none;
-    background: #fff;
-    color: var(--contact-text);
-    font-family: 'DM Sans', sans-serif;
-    font-size: 12px;
-    transition: border-color .2s, box-shadow .2s;
-}
-
-#hl-contact-page .input-group textarea {
-    min-height: 145px;
-    resize: vertical;
-    line-height: 1.7;
-}
-
-#hl-contact-page .input-group input::placeholder,
-#hl-contact-page .input-group textarea::placeholder {
-    color: #a5adba;
-}
-
-#hl-contact-page .input-group input:focus,
-#hl-contact-page .input-group textarea:focus {
-    border-color: var(--contact-purple);
-    box-shadow: 0 0 0 3px rgba(118,83,166,.09);
-}
-
-#hl-contact-page .send-btn {
-    width: 100%;
-    min-height: 51px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    border: none;
-    border-radius: 8px;
-    background: var(--contact-navy);
-    color: #fff;
-    font-family: 'DM Sans', sans-serif;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background .2s, transform .2s, box-shadow .2s;
-}
-
-#hl-contact-page .send-btn:hover {
-    background: var(--contact-purple);
-    transform: translateY(-2px);
-    box-shadow: 0 8px 18px rgba(118,83,166,.2);
-}
-
-#hl-contact-page .send-btn svg {
-    width: 17px;
-    height: 17px;
-}
-
-#hl-contact-page .form-disclaimer {
-    margin-top: 15px;
-    color: #9aa3b1;
-    font-size: 10px;
-    line-height: 1.7;
-    text-align: center;
-}
-
-/* CONTACT SIDEBAR */
-
-#hl-contact-page .contact-sidebar {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-}
-
-#hl-contact-page .contact-info-card {
-    padding: 33px 28px;
-    border: 1px solid var(--contact-border);
-    border-radius: 13px;
-    background: #fff;
-    box-shadow: 0 12px 38px rgba(23,36,58,.045);
-}
-
-#hl-contact-page .contact-info-card h2 {
-    margin: 12px 0 11px;
-    color: var(--contact-navy);
-    font-family: 'Playfair Display', Georgia, serif;
-    font-size: 25px;
-    line-height: 1.35;
-}
-
-#hl-contact-page .info-intro {
-    margin-bottom: 28px;
-    color: var(--contact-muted);
-    font-size: 12px;
-    line-height: 1.8;
-}
-
-#hl-contact-page .info-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 14px;
-    margin-bottom: 24px;
-}
-
-#hl-contact-page .info-icon {
-    width: 39px;
-    height: 39px;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: 1px solid #e9e1f3;
-    border-radius: 9px;
-    background: #f7f3fb;
-    color: var(--contact-purple);
-}
-
-#hl-contact-page .info-icon svg {
-    width: 18px;
-    height: 18px;
-}
-
-#hl-contact-page .info-text h3 {
-    margin: 1px 0 6px;
-    color: var(--contact-navy);
-    font-size: 12px;
-    font-weight: 700;
-}
-
-#hl-contact-page .info-text p,
-#hl-contact-page .info-text a {
-    color: var(--contact-muted);
-    font-size: 11px;
-    line-height: 1.7;
-    overflow-wrap: anywhere;
-}
-
-#hl-contact-page .info-text a:hover {
-    color: var(--contact-purple);
-}
-
-#hl-contact-page .info-divider {
-    height: 1px;
-    margin: 5px 0 20px;
-    background: var(--contact-border);
-}
-
-#hl-contact-page .support-note {
-    display: flex;
-    align-items: flex-start;
-    gap: 11px;
-}
-
-#hl-contact-page .support-dot {
-    width: 8px;
-    height: 8px;
-    flex-shrink: 0;
-    margin-top: 5px;
-    border-radius: 50%;
-    background: #55a77b;
-    box-shadow: 0 0 0 4px #eaf6ef;
-}
-
-#hl-contact-page .support-note strong {
-    color: var(--contact-navy);
-    font-size: 11px;
-}
-
-#hl-contact-page .support-note p {
-    margin-top: 5px;
-    color: var(--contact-muted);
-    font-size: 10px;
-    line-height: 1.7;
-}
-
-/* CTA */
-
-#hl-contact-page .contact-cta {
-    padding: 28px;
-    border-radius: 12px;
-    background: var(--contact-navy);
-    color: #fff;
-}
-
-#hl-contact-page .contact-cta > span {
-    color: #c9b1e6;
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 1.6px;
-}
-
-#hl-contact-page .contact-cta h3 {
-    margin: 12px 0 9px;
-    font-family: 'Playfair Display', Georgia, serif;
-    font-size: 23px;
-    font-weight: 500;
-}
-
-#hl-contact-page .contact-cta p {
-    color: #b9c4d2;
-    font-size: 11px;
-    line-height: 1.8;
-}
-
-#hl-contact-page .contact-cta a {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 19px;
-    color: #dfc9f8;
-    font-size: 11px;
-    font-weight: 700;
-}
-
-#hl-contact-page .contact-cta a:hover {
-    color: #fff;
-}
-
-/* MAP */
-
-#hl-contact-page .contact-map-section {
-    padding: 65px 24px 85px;
-    background: var(--contact-bg);
-}
-
-#hl-contact-page .map-heading {
-    max-width: 1160px;
-    margin: 0 auto 25px;
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 20px;
-}
-
-#hl-contact-page .map-heading h2 {
-    margin: 9px 0 6px;
-    font-size: 31px;
-}
-
-#hl-contact-page .map-heading p {
-    color: var(--contact-muted);
-    font-size: 12px;
-}
-
-#hl-contact-page .map-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    padding: 12px 16px;
-    border: 1px solid var(--contact-border);
-    border-radius: 7px;
-    background: #fff;
-    color: var(--contact-navy);
-    font-size: 11px;
-    font-weight: 600;
-    white-space: nowrap;
-    transition: color .2s, border-color .2s;
-}
-
-#hl-contact-page .map-link:hover {
-    color: var(--contact-purple);
-    border-color: #cbb9df;
-}
-
-#hl-contact-page .map-wrapper {
-    max-width: 1160px;
-    height: 360px;
-    margin: 0 auto;
-    overflow: hidden;
-    border: 1px solid var(--contact-border);
-    border-radius: 12px;
-    background: #e9edf2;
-    box-shadow: 0 10px 30px rgba(23,36,58,.05);
-}
-
-#hl-contact-page .map-wrapper iframe {
-    display: block;
-    width: 100%;
-    height: 100%;
-    border: 0;
-}
-
-/* RESPONSIVE */
-
-@media (max-width: 900px) {
-
-    #hl-contact-page .contact-grid {
-        grid-template-columns: 1fr;
-        max-width: 700px;
+    if (!form || !submitButton) {
+        return;
     }
 
-    #hl-contact-page .contact-sidebar {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        align-items: stretch;
-    }
+    form.addEventListener("submit", function (event) {
 
-    #hl-contact-page .contact-cta {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-    }
+        if (!form.checkValidity()) {
+            return;
+        }
 
-}
+        submitButton.disabled = true;
+        submitButton.innerHTML = "Sending...";
 
-@media (max-width: 600px) {
+    });
 
-    #hl-contact-page .contact-hero {
-        min-height: 300px;
-        padding: 50px 22px;
-    }
+});
 
-    #hl-contact-page .contact-hero h1 {
-        font-size: 37px;
-    }
-
-    #hl-contact-page .contact-hero p {
-        font-size: 12px;
-    }
-
-    #hl-contact-page .contact-intro {
-        padding: 55px 22px 25px;
-    }
-
-    #hl-contact-page .intro-heading h2 {
-        font-size: 29px;
-    }
-
-    #hl-contact-page .contact-section {
-        padding: 20px 16px 55px;
-    }
-
-    #hl-contact-page .contact-form-card {
-        padding: 25px 19px;
-    }
-
-    #hl-contact-page .form-heading h2 {
-        font-size: 24px;
-    }
-
-    #hl-contact-page .form-heading-icon {
-        width: 43px;
-        height: 43px;
-    }
-
-    #hl-contact-page .form-row {
-        grid-template-columns: 1fr;
-        gap: 0;
-    }
-
-    #hl-contact-page .contact-sidebar {
-        display: flex;
-    }
-
-    #hl-contact-page .contact-info-card {
-        padding: 27px 22px;
-    }
-
-    #hl-contact-page .contact-map-section {
-        padding: 50px 16px 60px;
-    }
-
-    #hl-contact-page .map-heading {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-
-    #hl-contact-page .map-heading h2 {
-        font-size: 28px;
-    }
-
-    #hl-contact-page .map-wrapper {
-        height: 280px;
-    }
-
-}
-
-@media (max-width: 360px) {
-
-    #hl-contact-page .contact-form-card {
-        padding: 22px 15px;
-    }
-
-    #hl-contact-page .form-heading {
-        gap: 10px;
-    }
-
-    #hl-contact-page .form-heading h2 {
-        font-size: 21px;
-    }
-
-}
-</style>
+</script>
 
 
-<!-- SWEET ALERT -->
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-
-<!-- EXISTING CONTACT JAVASCRIPT -->
-<script src="assets/js/contact.js"></script>
-
-
-<?php include 'includes/footer.php'; ?>
+<?php require_once __DIR__ . "/includes/footer.php"; ?>
