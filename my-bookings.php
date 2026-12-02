@@ -13,7 +13,21 @@ if (!isset($_SESSION['user_id'])) {
 
 $user_id = (int) $_SESSION['user_id'];
 
-/* ================= FETCH BOOKINGS ================= */
+/*
+|--------------------------------------------------------------------------
+| TIMEZONE
+|--------------------------------------------------------------------------
+| Keep PHP date formatting consistent with the HotelLux database timezone.
+*/
+date_default_timezone_set('Asia/Kolkata');
+
+/*
+|--------------------------------------------------------------------------
+| FETCH BOOKINGS
+|--------------------------------------------------------------------------
+| Pending bookings older than 15 minutes are marked expired for display.
+| This does NOT update the actual booking_status in the database.
+*/
 
 $query = "
 SELECT
@@ -21,7 +35,13 @@ SELECT
     r.name,
     r.location,
     r.price,
-    r.image
+    r.image,
+    CASE
+        WHEN LOWER(TRIM(COALESCE(o.booking_status, 'pending'))) = 'pending'
+             AND o.created_at < DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+        THEN 1
+        ELSE 0
+    END AS pending_expired
 FROM orders o
 JOIN rooms r ON o.room_id = r.id
 WHERE o.user_id = ?
@@ -29,8 +49,14 @@ ORDER BY o.id DESC
 ";
 
 $stmt = $conn->prepare($query);
+
+if (!$stmt) {
+    die("Unable to load bookings. Please try again later.");
+}
+
 $stmt->bind_param("i", $user_id);
 $stmt->execute();
+
 $result = $stmt->get_result();
 
 $bookings = [];
@@ -39,17 +65,39 @@ while ($booking = $result->fetch_assoc()) {
     $bookings[] = $booking;
 }
 
+$stmt->close();
+
+/*
+|--------------------------------------------------------------------------
+| BOOKING SUMMARY
+|--------------------------------------------------------------------------
+*/
+
 $totalBookings = count($bookings);
 $confirmedBookings = 0;
 $cancelledBookings = 0;
+$pendingBookings = 0;
+$expiredBookings = 0;
 
 foreach ($bookings as $booking) {
-    $bookingStatus = strtolower($booking['booking_status'] ?? '');
 
-    if ($bookingStatus === 'confirmed') {
+    $originalStatus = strtolower(
+        trim($booking['booking_status'] ?? 'pending')
+    );
+
+    $isExpired = (
+        $originalStatus === 'pending' &&
+        (int) ($booking['pending_expired'] ?? 0) === 1
+    );
+
+    if ($isExpired) {
+        $expiredBookings++;
+    } elseif ($originalStatus === 'confirmed') {
         $confirmedBookings++;
-    } elseif ($bookingStatus === 'cancelled') {
+    } elseif ($originalStatus === 'cancelled') {
         $cancelledBookings++;
+    } elseif ($originalStatus === 'pending') {
+        $pendingBookings++;
     }
 }
 
@@ -85,7 +133,7 @@ include("includes/header.php");
     padding-top: 55px;
 }
 
-/* ================= PAGE HEADER ================= */
+/* PAGE HEADER */
 
 #hl-bookings .page-header {
     display: flex;
@@ -142,34 +190,35 @@ include("includes/header.php");
     transform: translateY(-2px);
 }
 
-/* ================= SUMMARY ================= */
+/* SUMMARY */
 
 #hl-bookings .summary-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 17px;
-    margin-bottom: 38px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 15px;
+    margin-bottom: 25px;
 }
 
 #hl-bookings .summary-card {
     display: flex;
     align-items: center;
-    gap: 17px;
-    padding: 22px;
+    gap: 13px;
+    min-width: 0;
+    padding: 21px 17px;
     background: #fff;
     border: 1px solid var(--border);
     border-radius: 12px;
 }
 
 #hl-bookings .summary-icon {
-    width: 48px;
-    height: 48px;
-    flex: 0 0 48px;
+    width: 45px;
+    height: 45px;
+    flex: 0 0 45px;
     display: flex;
     align-items: center;
     justify-content: center;
     border-radius: 11px;
-    font-size: 18px;
+    font-size: 17px;
 }
 
 #hl-bookings .icon-purple {
@@ -187,10 +236,15 @@ include("includes/header.php");
     color: #d75c57;
 }
 
+#hl-bookings .icon-amber {
+    background: #fff5df;
+    color: #a66c16;
+}
+
 #hl-bookings .summary-label {
     display: block;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
     margin-bottom: 5px;
 }
@@ -198,12 +252,45 @@ include("includes/header.php");
 #hl-bookings .summary-value {
     display: block;
     color: var(--navy);
-    font-size: 25px;
+    font-size: 24px;
     font-weight: 800;
     line-height: 1.2;
 }
 
-/* ================= SECTION TITLE ================= */
+/* PAYMENT NOTICE */
+
+#hl-bookings .payment-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 13px;
+    padding: 16px 19px;
+    margin-bottom: 36px;
+    border: 1px solid #f0e5c8;
+    border-radius: 9px;
+    background: #fffaf0;
+}
+
+#hl-bookings .payment-notice-icon {
+    color: #a66c16;
+    font-size: 17px;
+    margin-top: 2px;
+}
+
+#hl-bookings .payment-notice strong {
+    display: block;
+    color: #795316;
+    font-size: 12px;
+    margin-bottom: 4px;
+}
+
+#hl-bookings .payment-notice p {
+    color: #88744f;
+    font-size: 11px;
+    line-height: 1.6;
+    margin: 0;
+}
+
+/* SECTION TITLE */
 
 #hl-bookings .section-heading {
     display: flex;
@@ -226,7 +313,7 @@ include("includes/header.php");
     font-weight: 600;
 }
 
-/* ================= BOOKING GRID ================= */
+/* BOOKING GRID */
 
 #hl-bookings .booking-grid {
     display: grid;
@@ -234,7 +321,7 @@ include("includes/header.php");
     gap: 24px;
 }
 
-/* ================= BOOKING CARD ================= */
+/* BOOKING CARD */
 
 #hl-bookings .booking-card {
     min-width: 0;
@@ -317,6 +404,11 @@ include("includes/header.php");
     color: #a66c16;
 }
 
+#hl-bookings .status-expired {
+    background: #edf0f4;
+    color: #687386;
+}
+
 #hl-bookings .booking-id {
     position: absolute;
     bottom: 15px;
@@ -327,7 +419,7 @@ include("includes/header.php");
     text-shadow: 0 2px 6px rgba(0,0,0,.5);
 }
 
-/* ================= CARD BODY ================= */
+/* CARD BODY */
 
 #hl-bookings .booking-body {
     padding: 22px;
@@ -355,7 +447,7 @@ include("includes/header.php");
     color: var(--purple);
 }
 
-/* ================= AMENITIES ================= */
+/* AMENITIES */
 
 #hl-bookings .amenities {
     display: flex;
@@ -381,7 +473,7 @@ include("includes/header.php");
     color: var(--purple);
 }
 
-/* ================= BOOKING DETAILS ================= */
+/* BOOKING DETAILS */
 
 #hl-bookings .details-heading {
     color: var(--navy);
@@ -423,7 +515,7 @@ include("includes/header.php");
     overflow-wrap: anywhere;
 }
 
-/* ================= PRICE ================= */
+/* PRICE */
 
 #hl-bookings .price-row {
     display: flex;
@@ -456,7 +548,7 @@ include("includes/header.php");
     text-align: right;
 }
 
-/* ================= ACTION BUTTONS ================= */
+/* ACTION BUTTONS */
 
 #hl-bookings .actions {
     display: flex;
@@ -502,7 +594,7 @@ include("includes/header.php");
     border-color: #eab8b5;
 }
 
-/* ================= STAR RATING ================= */
+/* STAR RATING */
 
 #hl-bookings .star-rating {
     display: flex;
@@ -534,7 +626,7 @@ include("includes/header.php");
     border-radius: 3px;
 }
 
-/* ================= REVIEW FORM ================= */
+/* REVIEW FORM */
 
 #hl-bookings .review-form {
     margin-top: 18px;
@@ -615,7 +707,7 @@ include("includes/header.php");
     cursor: not-allowed;
 }
 
-/* ================= SAVED REVIEW ================= */
+/* SAVED REVIEW */
 
 #hl-bookings .rating-result {
     margin-top: 18px;
@@ -669,7 +761,7 @@ include("includes/header.php");
     border-top: 1px solid #e9ebf1;
 }
 
-/* ================= EMPTY STATE ================= */
+/* EMPTY STATE */
 
 #hl-bookings .empty-state {
     background: #fff;
@@ -707,7 +799,13 @@ include("includes/header.php");
     max-width: 390px;
 }
 
-/* ================= RESPONSIVE ================= */
+/* RESPONSIVE */
+
+@media(max-width: 1050px) {
+    #hl-bookings .summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
 
 @media(max-width: 900px) {
     #hl-bookings .booking-grid {
@@ -743,7 +841,7 @@ include("includes/header.php");
     #hl-bookings .summary-grid {
         grid-template-columns: 1fr;
         gap: 10px;
-        margin-bottom: 30px;
+        margin-bottom: 20px;
     }
 
     #hl-bookings .summary-card {
@@ -752,6 +850,10 @@ include("includes/header.php");
 
     #hl-bookings .summary-value {
         font-size: 22px;
+    }
+
+    #hl-bookings .payment-notice {
+        margin-bottom: 28px;
     }
 
     #hl-bookings .section-heading h2 {
@@ -823,7 +925,9 @@ include("includes/header.php");
         <div class="page-header">
             <div>
                 <span class="eyebrow">YOUR HOTEL EXPERIENCE</span>
+
                 <h1 class="page-title">My Bookings</h1>
+
                 <p class="page-description">
                     Manage your reservations, review booking details
                     and access your invoices.
@@ -843,6 +947,7 @@ include("includes/header.php");
                 <div class="summary-icon icon-purple">
                     <i class="fa-solid fa-calendar-check"></i>
                 </div>
+
                 <div>
                     <span class="summary-label">Total Bookings</span>
                     <span class="summary-value">
@@ -855,6 +960,7 @@ include("includes/header.php");
                 <div class="summary-icon icon-green">
                     <i class="fa-solid fa-circle-check"></i>
                 </div>
+
                 <div>
                     <span class="summary-label">Confirmed Bookings</span>
                     <span class="summary-value">
@@ -864,9 +970,23 @@ include("includes/header.php");
             </div>
 
             <div class="summary-card">
+                <div class="summary-icon icon-amber">
+                    <i class="fa-solid fa-clock"></i>
+                </div>
+
+                <div>
+                    <span class="summary-label">Pending Payments</span>
+                    <span class="summary-value">
+                        <?php echo $pendingBookings; ?>
+                    </span>
+                </div>
+            </div>
+
+            <div class="summary-card">
                 <div class="summary-icon icon-red">
                     <i class="fa-solid fa-ban"></i>
                 </div>
+
                 <div>
                     <span class="summary-label">Cancelled Bookings</span>
                     <span class="summary-value">
@@ -877,13 +997,36 @@ include("includes/header.php");
 
         </div>
 
+        <!-- PAYMENT INFORMATION -->
+        <div class="payment-notice">
+
+            <div class="payment-notice-icon">
+                <i class="fa-solid fa-circle-info"></i>
+            </div>
+
+            <div>
+                <strong>Payment and reservation status</strong>
+
+                <p>
+                    Pending reservations have a 15-minute payment window.
+                    If payment is not completed within that time, the booking
+                    will be displayed as Expired. Expired reservations remain
+                    visible in your booking history.
+                </p>
+            </div>
+
+        </div>
+
         <!-- BOOKING LIST -->
         <div class="section-heading">
+
             <h2>Your Reservations</h2>
+
             <span class="booking-count">
                 <?php echo $totalBookings; ?>
                 <?php echo $totalBookings === 1 ? 'Reservation' : 'Reservations'; ?>
             </span>
+
         </div>
 
         <?php if ($totalBookings > 0): ?>
@@ -892,17 +1035,59 @@ include("includes/header.php");
 
                 <?php foreach ($bookings as $row):
 
-                    $status = strtolower($row['booking_status'] ?? 'pending');
+                    $originalStatus = strtolower(
+                        trim($row['booking_status'] ?? 'pending')
+                    );
+
+                    /*
+                    |--------------------------------------------------------------------------
+                    | DISPLAY STATUS
+                    |--------------------------------------------------------------------------
+                    | Only pending records older than 15 minutes become expired.
+                    | Original database booking_status remains unchanged.
+                    */
+
+                    $isExpired = (
+                        $originalStatus === 'pending' &&
+                        (int) ($row['pending_expired'] ?? 0) === 1
+                    );
+
+                    if ($isExpired) {
+                        $status = 'expired';
+                    } else {
+                        $status = $originalStatus;
+                    }
 
                     if ($status === 'confirmed') {
+
                         $statusClass = 'status-confirmed';
                         $statusIcon = 'fa-circle-check';
+                        $statusLabel = 'Confirmed';
+
                     } elseif ($status === 'cancelled') {
+
                         $statusClass = 'status-cancelled';
                         $statusIcon = 'fa-circle-xmark';
-                    } else {
+                        $statusLabel = 'Cancelled';
+
+                    } elseif ($status === 'expired') {
+
+                        $statusClass = 'status-expired';
+                        $statusIcon = 'fa-hourglass-end';
+                        $statusLabel = 'Expired';
+
+                    } elseif ($status === 'pending') {
+
                         $statusClass = 'status-pending';
                         $statusIcon = 'fa-clock';
+                        $statusLabel = 'Payment Pending';
+
+                    } else {
+
+                        $statusClass = 'status-expired';
+                        $statusIcon = 'fa-circle-question';
+                        $statusLabel = ucfirst($status);
+
                     }
 
                     /* IMAGE PATH */
@@ -921,14 +1106,21 @@ include("includes/header.php");
 
                     $roomName = $row['name'] ?? 'Hotel Room';
                     $location = $row['location'] ?? 'Location not available';
+
                     $bookingDate = $row['booking_date'] ?? '';
                     $checkOut = $row['check_out'] ?? '';
                     $bookingTime = $row['booking_time'] ?? '';
+
                     $bookingId = (int) $row['id'];
                     $amount = (float) ($row['amount'] ?? 0);
+
                     $rating = (int) ($row['rating'] ?? 0);
+                    $rating = max(0, min(5, $rating));
+
                     $review = trim($row['review'] ?? '');
                     $reviewDate = $row['review_date'] ?? '';
+
+                    $hasReview = ($review !== '' && $rating > 0);
 
                 ?>
 
@@ -947,7 +1139,8 @@ include("includes/header.php");
 
                             <div class="status-badge <?php echo $statusClass; ?>">
                                 <i class="fa-solid <?php echo $statusIcon; ?>"></i>
-                                <?php echo htmlspecialchars(ucfirst($status)); ?>
+
+                                <?php echo htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8'); ?>
                             </div>
 
                             <div class="booking-id">
@@ -965,6 +1158,7 @@ include("includes/header.php");
 
                             <div class="room-location">
                                 <i class="fa-solid fa-location-dot"></i>
+
                                 <?php echo htmlspecialchars($location, ENT_QUOTES, 'UTF-8'); ?>
                             </div>
 
@@ -997,6 +1191,7 @@ include("includes/header.php");
 
                                 <div class="detail-item">
                                     <span class="detail-label">Check-in</span>
+
                                     <span class="detail-value">
                                         <?php
                                         echo $bookingDate
@@ -1008,6 +1203,7 @@ include("includes/header.php");
 
                                 <div class="detail-item">
                                     <span class="detail-label">Check-out</span>
+
                                     <span class="detail-value">
                                         <?php
                                         echo $checkOut
@@ -1019,13 +1215,21 @@ include("includes/header.php");
 
                                 <div class="detail-item">
                                     <span class="detail-label">Booking Time</span>
+
                                     <span class="detail-value">
-                                        <?php echo htmlspecialchars($bookingTime ?: '—', ENT_QUOTES, 'UTF-8'); ?>
+                                        <?php
+                                        echo htmlspecialchars(
+                                            $bookingTime ?: '—',
+                                            ENT_QUOTES,
+                                            'UTF-8'
+                                        );
+                                        ?>
                                     </span>
                                 </div>
 
                                 <div class="detail-item">
                                     <span class="detail-label">Booking ID</span>
+
                                     <span class="detail-value">
                                         #<?php echo $bookingId; ?>
                                     </span>
@@ -1038,6 +1242,7 @@ include("includes/header.php");
 
                                 <div>
                                     <span class="price-label">Booking Amount</span>
+
                                     <span class="price-amount">
                                         ₹<?php echo number_format($amount, 2); ?>
                                     </span>
@@ -1075,14 +1280,15 @@ include("includes/header.php");
 
                             </div>
 
-                            <!-- ================= GUEST REVIEW ================= -->
+                            <!-- GUEST REVIEW -->
 
-                            <?php if ($review !== '' && $rating > 0): ?>
+                            <?php if ($hasReview): ?>
 
                                 <!-- ALREADY SUBMITTED -->
 
                                 <div class="rating-result">
                                     <i class="fa-solid fa-star"></i>
+
                                     Your Rating: <?php echo $rating; ?>/5
                                 </div>
 
@@ -1101,7 +1307,11 @@ include("includes/header.php");
                                     <div class="saved-review-text">
                                         <?php
                                         echo nl2br(
-                                            htmlspecialchars($review, ENT_QUOTES, 'UTF-8')
+                                            htmlspecialchars(
+                                                $review,
+                                                ENT_QUOTES,
+                                                'UTF-8'
+                                            )
                                         );
                                         ?>
                                     </div>
@@ -1110,16 +1320,21 @@ include("includes/header.php");
 
                                         <div class="saved-review-date">
                                             Submitted on
-                                            <?php echo date('d M Y', strtotime($reviewDate)); ?>
+                                            <?php
+                                            echo date(
+                                                'd M Y',
+                                                strtotime($reviewDate)
+                                            );
+                                            ?>
                                         </div>
 
                                     <?php endif; ?>
 
                                 </div>
 
-                            <?php elseif ($status !== 'cancelled'): ?>
+                            <?php elseif ($status === 'confirmed'): ?>
 
-                                <!-- REVIEW FORM -->
+                                <!-- REVIEW FORM - CONFIRMED BOOKINGS ONLY -->
 
                                 <div class="review-form">
 
@@ -1242,7 +1457,7 @@ include("includes/header.php");
 <script>
 document.addEventListener("DOMContentLoaded", function () {
 
-    /* ================= TOAST ================= */
+    /* TOAST */
 
     function showToast(message, icon = "success") {
 
@@ -1262,7 +1477,7 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    /* ================= CANCEL BOOKING ================= */
+    /* CANCEL BOOKING */
 
     document.querySelectorAll(".cancel-booking-btn").forEach(function (btn) {
 
@@ -1273,8 +1488,10 @@ document.addEventListener("DOMContentLoaded", function () {
             if (typeof Swal === "undefined") {
 
                 if (confirm("Are you sure you want to cancel this booking?")) {
+
                     window.location.href =
                         "cancel_booking.php?id=" + encodeURIComponent(bookingId);
+
                 }
 
                 return;
@@ -1305,6 +1522,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                     window.location.href =
                         "cancel_booking.php?id=" + encodeURIComponent(bookingId);
+
                 }
 
             });
@@ -1313,11 +1531,16 @@ document.addEventListener("DOMContentLoaded", function () {
 
     });
 
-    /* ================= GUEST RATING & WRITTEN REVIEW ================= */
+    /* GUEST RATING & WRITTEN REVIEW */
 
     document.querySelectorAll(".review-form").forEach(function (form) {
 
         const box = form.querySelector(".ajax-rating");
+
+        if (!box) {
+            return;
+        }
+
         const stars = box.querySelectorAll("span");
         const textarea = form.querySelector(".review-textarea");
         const counter = form.querySelector(".character-count");
@@ -1406,21 +1629,26 @@ document.addEventListener("DOMContentLoaded", function () {
             const review = textarea.value.trim();
 
             if (selectedRating < 1) {
+
                 showToast("Please select a star rating.", "warning");
                 return;
+
             }
 
             if (review.length < 10 || review.length > 1000) {
+
                 showToast(
                     "Feedback must be between 10 and 1000 characters.",
                     "warning"
                 );
+
                 return;
             }
 
             isSubmitting = true;
 
             submitBtn.disabled = true;
+
             submitBtn.innerHTML =
                 '<i class="fa-solid fa-spinner fa-spin"></i> Submitting...';
 
