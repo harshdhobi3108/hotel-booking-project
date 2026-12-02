@@ -1,4 +1,9 @@
+
 <?php
+
+/* =========================================================
+   HOTEL LUX - PROFESSIONAL ADMIN SIDEBAR
+========================================================= */
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -9,7 +14,13 @@ $currentPath = str_replace('\\', '/', $_SERVER['PHP_SELF']);
 
 $adminRole = $_SESSION['admin_role'] ?? 'admin';
 
-// Role permissions for sidebar navigation
+/* =========================================================
+   ROLE-BASED SIDEBAR PERMISSIONS
+
+   Menu visibility only.
+   Actual page access must be protected by auth_check.php.
+========================================================= */
+
 $sidebarPermissions = [
 
     'admin' => [
@@ -19,6 +30,9 @@ $sidebarPermissions = [
         'bookings',
         'calendar',
         'customers',
+        'maintenance',
+        'expenses',
+        'expense_reports',
         'revenue',
         'staff'
     ],
@@ -30,6 +44,9 @@ $sidebarPermissions = [
         'bookings',
         'calendar',
         'customers',
+        'maintenance',
+        'expenses',
+        'expense_reports',
         'revenue'
     ],
 
@@ -42,41 +59,55 @@ $sidebarPermissions = [
     ],
 
     'housekeeping' => [
-        'availability'
+        'dashboard',
+        'availability',
+        'maintenance'
     ],
 
     'accountant' => [
         'dashboard',
-        'bookings',
-        'calendar',
+        'expenses',
+        'expense_reports',
         'revenue'
     ]
 
 ];
 
-// Current role permissions
 $allowedMenuItems = $sidebarPermissions[$adminRole] ?? [];
 
-// Helper to check sidebar permission
+/* =========================================================
+   HELPER FUNCTIONS
+========================================================= */
+
 if (!function_exists('sidebarCanAccess')) {
+
     function sidebarCanAccess($permission)
     {
         global $allowedMenuItems;
 
         return in_array($permission, $allowedMenuItems, true);
     }
+
 }
 
-// Helper for active menu
-if (!function_exists('sidebarActive')) {
-    function sidebarActive($path, $currentPath)
+if (!function_exists('sidebarIsActive')) {
+
+    function sidebarIsActive($path, $currentPath)
     {
-        return strpos($currentPath, $path) === 0 ? 'active' : '';
+        return strpos($currentPath, $path) === 0;
     }
+
 }
+
+/* =========================================================
+   STAFF INFORMATION
+========================================================= */
 
 $adminName = $_SESSION['admin_name'] ?? 'Administrator';
-$adminRoleLabel = $_SESSION['admin_role_label'] ?? ucfirst($adminRole);
+
+$adminRoleLabel = $_SESSION['admin_role_label']
+    ?? ucfirst($adminRole);
+
 $staffId = $_SESSION['admin_staff_id'] ?? '';
 
 ?>
@@ -94,7 +125,7 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
 
             <div class="brand-text">
                 <span class="brand-name">HotelLux</span>
-                <span class="brand-subtitle">ADMINISTRATION</span>
+                <span class="brand-subtitle">HOTEL MANAGEMENT</span>
             </div>
 
         </a>
@@ -105,146 +136,292 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
     <!-- NAVIGATION -->
     <div class="sidebar-content">
 
-        <div class="nav-section-label">MAIN MENU</div>
+        <!-- OVERVIEW -->
+        <?php if (sidebarCanAccess('dashboard')): ?>
 
-        <nav class="nav-menu">
+            <div class="nav-section-label">OVERVIEW</div>
 
-            <!-- DASHBOARD -->
-            <?php if (sidebarCanAccess('dashboard')): ?>
+            <nav class="nav-menu">
 
-            <a
-                href="/hotel-booking/admin/dashboard.php"
-                class="nav-link <?= $currentPage === 'dashboard.php' && strpos($currentPath, '/admin/') !== false ? 'active' : '' ?>"
-            >
-                <span class="nav-icon">
-                    <i class="fa-solid fa-house"></i>
-                </span>
+                <a
+                    href="/hotel-booking/admin/dashboard.php"
+                    class="nav-link <?= (
+                        $currentPage === 'dashboard.php' &&
+                        strpos($currentPath, '/admin/') !== false
+                    ) ? 'active' : '' ?>"
+                >
 
-                <span class="nav-label">Dashboard</span>
-            </a>
+                    <span class="nav-icon">
+                        <i class="fa-solid fa-house"></i>
+                    </span>
 
-            <?php endif; ?>
+                    <span class="nav-label">Dashboard</span>
 
+                </a>
 
-            <!-- ROOMS -->
-            <?php if (sidebarCanAccess('rooms')): ?>
+            </nav>
 
-            <a
-                href="/hotel-booking/admin/modules/rooms/list.php"
-                class="nav-link <?= strpos($currentPath, '/admin/modules/rooms/') !== false && strpos($currentPath, 'availability.php') === false ? 'active' : '' ?>"
-            >
-                <span class="nav-icon">
-                    <i class="fa-solid fa-bed"></i>
-                </span>
-
-                <span class="nav-label">Rooms</span>
-            </a>
-
-            <?php endif; ?>
+        <?php endif; ?>
 
 
-            <!-- ROOM AVAILABILITY -->
-            <?php if (sidebarCanAccess('availability')): ?>
+        <!-- HOTEL OPERATIONS -->
+        <?php
+        $showOperations =
+            sidebarCanAccess('rooms') ||
+            sidebarCanAccess('availability') ||
+            sidebarCanAccess('bookings') ||
+            sidebarCanAccess('calendar') ||
+            sidebarCanAccess('customers') ||
+            sidebarCanAccess('maintenance');
+        ?>
 
-            <a
-                href="/hotel-booking/admin/modules/rooms/availability.php"
-                class="nav-link <?= strpos($currentPath, '/admin/modules/rooms/availability.php') !== false ? 'active' : '' ?>"
-            >
-                <span class="nav-icon">
-                    <i class="fa-solid fa-calendar-check"></i>
-                </span>
+        <?php if ($showOperations): ?>
 
-                <span class="nav-label">Room Availability</span>
-            </a>
+            <div class="nav-section-label">HOTEL OPERATIONS</div>
 
-            <?php endif; ?>
+            <nav class="nav-menu">
 
+                <!-- ROOMS -->
+                <?php if (sidebarCanAccess('rooms')): ?>
 
-            <!-- BOOKINGS -->
-            <?php if (sidebarCanAccess('bookings')): ?>
+                    <a
+                        href="/hotel-booking/admin/modules/rooms/list.php"
+                        class="nav-link <?= (
+                            strpos($currentPath, '/admin/modules/rooms/') !== false &&
+                            strpos($currentPath, 'availability.php') === false
+                        ) ? 'active' : '' ?>"
+                    >
 
-            <a
-                href="/hotel-booking/admin/modules/bookings/list.php"
-                class="nav-link <?= strpos($currentPath, '/admin/modules/bookings/') !== false && strpos($currentPath, 'calendar.php') === false && strpos($currentPath, 'view.php') === false && strpos($currentPath, 'edit.php') === false ? 'active' : '' ?>"
-            >
-                <span class="nav-icon">
-                    <i class="fa-solid fa-book-open"></i>
-                </span>
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-bed"></i>
+                        </span>
 
-                <span class="nav-label">Bookings</span>
-            </a>
+                        <span class="nav-label">Rooms</span>
 
-            <?php endif; ?>
+                    </a>
 
-
-            <!-- RESERVATION CALENDAR -->
-            <?php if (sidebarCanAccess('calendar')): ?>
-
-            <a
-                href="/hotel-booking/admin/modules/bookings/calendar.php"
-                class="nav-link <?= strpos($currentPath, '/admin/modules/bookings/calendar.php') !== false ? 'active' : '' ?>"
-            >
-                <span class="nav-icon">
-                    <i class="fa-solid fa-calendar-days"></i>
-                </span>
-
-                <span class="nav-label">Reservation Calendar</span>
-            </a>
-
-            <?php endif; ?>
+                <?php endif; ?>
 
 
-            <!-- CUSTOMERS -->
-            <?php if (sidebarCanAccess('customers')): ?>
+                <!-- ROOM AVAILABILITY -->
+                <?php if (sidebarCanAccess('availability')): ?>
 
-            <a
-                href="/hotel-booking/admin/modules/users/list.php"
-                class="nav-link <?= strpos($currentPath, '/admin/modules/users/') !== false ? 'active' : '' ?>"
-            >
-                <span class="nav-icon">
-                    <i class="fa-solid fa-users"></i>
-                </span>
+                    <a
+                        href="/hotel-booking/admin/modules/rooms/availability.php"
+                        class="nav-link <?= (
+                            strpos($currentPath, '/admin/modules/rooms/availability.php') !== false
+                        ) ? 'active' : '' ?>"
+                    >
 
-                <span class="nav-label">Customers</span>
-            </a>
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-calendar-check"></i>
+                        </span>
 
-            <?php endif; ?>
+                        <span class="nav-label">Room Availability</span>
 
+                    </a>
 
-            <!-- REVENUE -->
-            <?php if (sidebarCanAccess('revenue')): ?>
-
-            <a
-                href="/hotel-booking/admin/modules/reports/revenue.php"
-                class="nav-link <?= strpos($currentPath, '/admin/modules/reports/') !== false ? 'active' : '' ?>"
-            >
-                <span class="nav-icon">
-                    <i class="fa-solid fa-chart-line"></i>
-                </span>
-
-                <span class="nav-label">Revenue & Payments</span>
-            </a>
-
-            <?php endif; ?>
+                <?php endif; ?>
 
 
-            <!-- STAFF MANAGEMENT -->
-            <?php if (sidebarCanAccess('staff')): ?>
+                <!-- BOOKINGS -->
+                <?php if (sidebarCanAccess('bookings')): ?>
 
-            <a
-                href="/hotel-booking/admin/modules/staff/list.php"
-                class="nav-link <?= strpos($currentPath, '/admin/modules/staff/') !== false ? 'active' : '' ?>"
-            >
-                <span class="nav-icon">
-                    <i class="fa-solid fa-user-shield"></i>
-                </span>
+                    <a
+                        href="/hotel-booking/admin/modules/bookings/list.php"
+                        class="nav-link <?= (
+                            strpos($currentPath, '/admin/modules/bookings/') !== false &&
+                            strpos($currentPath, 'calendar.php') === false
+                        ) ? 'active' : '' ?>"
+                    >
 
-                <span class="nav-label">Staff Management</span>
-            </a>
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-book-open"></i>
+                        </span>
 
-            <?php endif; ?>
+                        <span class="nav-label">Bookings</span>
 
-        </nav>
+                    </a>
+
+                <?php endif; ?>
+
+
+                <!-- RESERVATION CALENDAR -->
+                <?php if (sidebarCanAccess('calendar')): ?>
+
+                    <a
+                        href="/hotel-booking/admin/modules/bookings/calendar.php"
+                        class="nav-link <?= (
+                            strpos($currentPath, '/admin/modules/bookings/calendar.php') !== false
+                        ) ? 'active' : '' ?>"
+                    >
+
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-calendar-days"></i>
+                        </span>
+
+                        <span class="nav-label">Reservation Calendar</span>
+
+                    </a>
+
+                <?php endif; ?>
+
+
+                <!-- CUSTOMERS -->
+                <?php if (sidebarCanAccess('customers')): ?>
+
+                    <a
+                        href="/hotel-booking/admin/modules/users/list.php"
+                        class="nav-link <?= (
+                            strpos($currentPath, '/admin/modules/users/') !== false
+                        ) ? 'active' : '' ?>"
+                    >
+
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-users"></i>
+                        </span>
+
+                        <span class="nav-label">Customers</span>
+
+                    </a>
+
+                <?php endif; ?>
+
+
+                <!-- MAINTENANCE -->
+                <?php if (sidebarCanAccess('maintenance')): ?>
+
+                    <a
+                        href="/hotel-booking/admin/modules/maintenance/index.php"
+                        class="nav-link <?= (
+                            strpos($currentPath, '/admin/modules/maintenance/') !== false
+                        ) ? 'active' : '' ?>"
+                    >
+
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-screwdriver-wrench"></i>
+                        </span>
+
+                        <span class="nav-label">Maintenance Management</span>
+
+                    </a>
+
+                <?php endif; ?>
+
+            </nav>
+
+        <?php endif; ?>
+
+
+        <!-- FINANCE -->
+        <?php
+        $showFinance =
+            sidebarCanAccess('expenses') ||
+            sidebarCanAccess('expense_reports') ||
+            sidebarCanAccess('revenue');
+        ?>
+
+        <?php if ($showFinance): ?>
+
+            <div class="nav-section-label">FINANCE</div>
+
+            <nav class="nav-menu">
+
+                <!-- EXPENSE MANAGEMENT -->
+                <?php if (sidebarCanAccess('expenses')): ?>
+
+                    <a
+                        href="/hotel-booking/admin/modules/expenses/index.php"
+                        class="nav-link <?= (
+                            strpos($currentPath, '/admin/modules/expenses/') !== false &&
+                            !in_array($currentPage, ['reports.php', 'export.php'], true)
+                        ) ? 'active' : '' ?>"
+                    >
+
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-receipt"></i>
+                        </span>
+
+                        <span class="nav-label">Expense Management</span>
+
+                    </a>
+
+                <?php endif; ?>
+
+
+                <!-- EXPENSE REPORTS -->
+                <?php if (sidebarCanAccess('expense_reports')): ?>
+
+                    <a
+                        href="/hotel-booking/admin/modules/expenses/reports.php"
+                        class="nav-link <?= (
+                            strpos($currentPath, '/admin/modules/expenses/reports.php') !== false ||
+                            strpos($currentPath, '/admin/modules/expenses/export.php') !== false
+                        ) ? 'active' : '' ?>"
+                    >
+
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-chart-pie"></i>
+                        </span>
+
+                        <span class="nav-label">Expense Reports</span>
+
+                    </a>
+
+                <?php endif; ?>
+
+
+                <!-- REVENUE REPORTS -->
+                <?php if (sidebarCanAccess('revenue')): ?>
+
+                    <a
+                        href="/hotel-booking/admin/modules/reports/revenue.php"
+                        class="nav-link <?= (
+                            strpos($currentPath, '/admin/modules/reports/') !== false
+                        ) ? 'active' : '' ?>"
+                    >
+
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-chart-line"></i>
+                        </span>
+
+                        <span class="nav-label">Revenue Reports</span>
+
+                    </a>
+
+                <?php endif; ?>
+
+            </nav>
+
+        <?php endif; ?>
+
+
+        <!-- ADMINISTRATION -->
+        <?php if (sidebarCanAccess('staff')): ?>
+
+            <div class="nav-section-label">ADMINISTRATION</div>
+
+            <nav class="nav-menu">
+
+                <!-- STAFF MANAGEMENT -->
+                <a
+                    href="/hotel-booking/admin/modules/staff/list.php"
+                    class="nav-link <?= (
+                        strpos($currentPath, '/admin/modules/staff/') !== false
+                    ) ? 'active' : '' ?>"
+                >
+
+                    <span class="nav-icon">
+                        <i class="fa-solid fa-user-shield"></i>
+                    </span>
+
+                    <span class="nav-label">Staff Management</span>
+
+                </a>
+
+            </nav>
+
+        <?php endif; ?>
 
     </div>
 
@@ -252,7 +429,7 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
     <!-- SIDEBAR FOOTER -->
     <div class="sidebar-footer">
 
-        <!-- STAFF INFO -->
+        <!-- STAFF PROFILE -->
         <div class="sidebar-staff-info">
 
             <div class="staff-avatar">
@@ -270,9 +447,11 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
                 </span>
 
                 <?php if (!empty($staffId)): ?>
+
                     <span class="staff-id">
                         <?= htmlspecialchars($staffId, ENT_QUOTES, 'UTF-8') ?>
                     </span>
+
                 <?php endif; ?>
 
             </div>
@@ -280,14 +459,14 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
         </div>
 
 
-        <!-- STATUS -->
+        <!-- SYSTEM STATUS -->
         <div class="sidebar-footer-info">
 
             <div class="footer-status-dot"></div>
 
             <span>System Online</span>
 
-            <span class="footer-version">v1.0</span>
+            <span class="footer-version">v1.1</span>
 
         </div>
 
@@ -314,9 +493,9 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
 
 <style>
 
-/* =========================================
+/* =========================================================
    HOTEL LUX - PROFESSIONAL ADMIN SIDEBAR
-========================================= */
+========================================================= */
 
 .sidebar,
 .sidebar * {
@@ -353,11 +532,11 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
 /* BRAND */
 
 .sidebar-brand {
-    padding: 25px 10px 24px;
+    padding: 25px 10px 23px;
 
     border-bottom: 1px solid rgba(255,255,255,0.07);
 
-    margin-bottom: 25px;
+    margin-bottom: 24px;
 }
 
 .brand-link {
@@ -370,8 +549,8 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
 }
 
 .brand-icon {
-    width: 39px;
-    height: 39px;
+    width: 40px;
+    height: 40px;
 
     display: flex;
     align-items: center;
@@ -408,15 +587,19 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
 }
 
 
-/* NAVIGATION */
+/* CONTENT */
 
 .sidebar-content {
     flex: 1;
+    padding-bottom: 15px;
 }
+
+
+/* SECTION LABELS */
 
 .nav-section-label {
     padding: 0 12px;
-    margin-bottom: 13px;
+    margin: 22px 0 11px;
 
     color: #66738a;
 
@@ -424,6 +607,13 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
     font-weight: 750;
     letter-spacing: 1.3px;
 }
+
+.nav-section-label:first-child {
+    margin-top: 0;
+}
+
+
+/* NAVIGATION */
 
 .nav-menu {
     display: flex;
