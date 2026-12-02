@@ -166,6 +166,7 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
 
         <!-- HOTEL OPERATIONS -->
         <?php
+
         $showOperations =
             sidebarCanAccess('rooms') ||
             sidebarCanAccess('availability') ||
@@ -173,6 +174,7 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
             sidebarCanAccess('calendar') ||
             sidebarCanAccess('customers') ||
             sidebarCanAccess('maintenance');
+
         ?>
 
         <?php if ($showOperations): ?>
@@ -288,13 +290,14 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
                 <?php endif; ?>
 
 
-                <!-- MAINTENANCE -->
+                <!-- MAINTENANCE MANAGEMENT -->
                 <?php if (sidebarCanAccess('maintenance')): ?>
 
                     <a
                         href="/hotel-booking/admin/modules/maintenance/index.php"
                         class="nav-link <?= (
-                            strpos($currentPath, '/admin/modules/maintenance/') !== false
+                            strpos($currentPath, '/admin/modules/maintenance/') !== false &&
+                            $currentPage !== 'history.php'
                         ) ? 'active' : '' ?>"
                     >
 
@@ -303,6 +306,24 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
                         </span>
 
                         <span class="nav-label">Maintenance Management</span>
+
+                    </a>
+
+
+                    <!-- MAINTENANCE HISTORY -->
+                    <a
+                        href="/hotel-booking/admin/modules/maintenance/history.php"
+                        class="nav-link <?= (
+                            $currentPage === 'history.php' &&
+                            strpos($currentPath, '/admin/modules/maintenance/') !== false
+                        ) ? 'active' : '' ?>"
+                    >
+
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                        </span>
+
+                        <span class="nav-label">Maintenance History</span>
 
                     </a>
 
@@ -315,10 +336,12 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
 
         <!-- FINANCE -->
         <?php
+
         $showFinance =
             sidebarCanAccess('expenses') ||
             sidebarCanAccess('expense_reports') ||
             sidebarCanAccess('revenue');
+
         ?>
 
         <?php if ($showFinance): ?>
