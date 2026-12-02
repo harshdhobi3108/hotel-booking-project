@@ -11,12 +11,16 @@ require_once __DIR__ . '/../../includes/db.php';
    HELPERS
 ------------------------------------------------- */
 
-function e($value) {
-    return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+if (!function_exists('e')) {
+    function e($value) {
+        return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+    }
 }
 
-function money($amount) {
-    return '₹' . number_format((float)$amount, 2);
+if (!function_exists('money')) {
+    function money($amount) {
+        return '₹' . number_format((float)$amount, 2);
+    }
 }
 
 /* -------------------------------------------------
@@ -79,7 +83,7 @@ if (!$booking) {
 
 /* Only confirmed reservations can be edited */
 
-if ($booking['booking_status'] !== 'confirmed') {
+if (strtolower(trim((string)$booking['booking_status'])) !== 'confirmed') {
     header("Location: list.php?error=booking_not_editable");
     exit;
 }
@@ -134,576 +138,551 @@ if (isset($_GET['success'])) {
     $success_message = 'Reservation updated successfully.';
 }
 
+/* -------------------------------------------------
+   LOAD ADMIN HEADER
+------------------------------------------------- */
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Edit Reservation #<?= e($booking['id']) ?> | HotelLux Admin</title>
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
-    <link rel="stylesheet"
-          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-
-    <style>
-        :root {
-            --navy: #111827;
-            --navy-light: #1f2937;
-            --purple: #7161d8;
-            --purple-dark: #5c4cc4;
-            --text: #202938;
-            --muted: #7b8495;
-            --border: #e7eaf0;
-            --surface: #ffffff;
-            --background: #f5f6fa;
-            --success: #16834a;
-            --success-bg: #edf9f1;
-            --danger: #c33c3c;
-            --danger-bg: #fff1f1;
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: 'Inter', sans-serif;
-            background: var(--background);
-            color: var(--text);
-            min-height: 100vh;
-        }
-
-        button,
-        input,
-        select {
-            font: inherit;
-        }
-
-        .page-wrapper {
-            width: min(1120px, 100%);
-            margin: 0 auto;
-            padding: 38px 28px 55px;
-        }
-
-        /* PAGE HEADER */
-
-        .breadcrumb {
-            display: flex;
-            align-items: center;
-            gap: 9px;
-            color: var(--muted);
-            font-size: 12px;
-            margin-bottom: 18px;
-        }
-
-        .breadcrumb a {
-            color: var(--muted);
-            text-decoration: none;
-        }
-
-        .breadcrumb a:hover {
-            color: var(--purple);
-        }
-
-        .breadcrumb i {
-            font-size: 10px;
-        }
-
-        .page-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-end;
-            gap: 20px;
-            flex-wrap: wrap;
-            margin-bottom: 27px;
-        }
-
-        .page-title {
-            font-size: 27px;
-            font-weight: 800;
-            letter-spacing: -0.8px;
-            color: var(--navy);
-            margin-bottom: 8px;
-        }
-
-        .page-description {
-            color: var(--muted);
-            font-size: 13px;
-            line-height: 1.6;
-        }
-
-        .back-button {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 9px;
-            padding: 11px 16px;
-            border: 1px solid var(--border);
-            border-radius: 9px;
-            background: var(--surface);
-            color: #374151;
-            text-decoration: none;
-            font-size: 13px;
-            font-weight: 600;
-            transition: .2s ease;
-        }
-
-        .back-button:hover {
-            border-color: #c9c2f4;
-            color: var(--purple);
-            background: #faf9ff;
-            transform: translateY(-1px);
-        }
-
-        /* MAIN CARD */
-
-        .booking-card {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: 15px;
-            overflow: hidden;
-            box-shadow: 0 5px 22px rgba(17, 24, 39, .035);
-        }
-
-        .card-header {
-            padding: 23px 27px;
-            border-bottom: 1px solid var(--border);
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 15px;
-            flex-wrap: wrap;
-        }
-
-        .card-heading {
-            display: flex;
-            align-items: center;
-            gap: 13px;
-        }
-
-        .heading-icon {
-            width: 43px;
-            height: 43px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 11px;
-            background: #f0eeff;
-            color: var(--purple);
-            font-size: 17px;
-        }
-
-        .card-heading h2 {
-            font-size: 16px;
-            font-weight: 700;
-            color: var(--navy);
-            margin-bottom: 5px;
-        }
-
-        .booking-reference {
-            font-size: 12px;
-            color: var(--muted);
-        }
-
-        .status-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 7px;
-            padding: 7px 12px;
-            border-radius: 30px;
-            background: var(--success-bg);
-            color: var(--success);
-            font-size: 11px;
-            font-weight: 700;
-            text-transform: capitalize;
-        }
-
-        .status-dot {
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            background: currentColor;
-        }
-
-        .card-content {
-            padding: 28px;
-        }
-
-        /* ALERTS */
-
-        .alert {
-            display: flex;
-            align-items: flex-start;
-            gap: 11px;
-            padding: 14px 16px;
-            border-radius: 9px;
-            margin-bottom: 22px;
-            font-size: 13px;
-            line-height: 1.6;
-        }
-
-        .alert i {
-            margin-top: 2px;
-        }
-
-        .alert-success {
-            color: var(--success);
-            background: var(--success-bg);
-            border: 1px solid #d4efdc;
-        }
-
-        .alert-error {
-            color: var(--danger);
-            background: var(--danger-bg);
-            border: 1px solid #f4dada;
-        }
-
-        /* SECTION HEADINGS */
-
-        .section-heading {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin-bottom: 17px;
-        }
-
-        .section-heading i {
-            color: var(--purple);
-            font-size: 14px;
-        }
-
-        .section-heading h3 {
-            font-size: 14px;
-            font-weight: 700;
-            color: var(--navy);
-        }
-
-        .section-heading span {
-            color: var(--muted);
-            font-size: 11px;
-            margin-left: auto;
-        }
-
-        /* GUEST SUMMARY */
-
-        .guest-info {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            border: 1px solid var(--border);
-            border-radius: 11px;
-            overflow: hidden;
-            margin-bottom: 30px;
-        }
-
-        .info-item {
-            padding: 17px 19px;
-            min-width: 0;
-            background: #fff;
-        }
-
-        .info-item:nth-child(odd) {
-            border-right: 1px solid var(--border);
-        }
-
-        .info-item:nth-child(-n+2) {
-            border-bottom: 1px solid var(--border);
-        }
-
-        .info-label {
-            color: var(--muted);
-            font-size: 11px;
-            font-weight: 500;
-            margin-bottom: 8px;
-        }
-
-        .info-value {
-            color: var(--text);
-            font-size: 13px;
-            font-weight: 650;
-            overflow-wrap: anywhere;
-        }
-
-        .amount-value {
-            color: var(--success);
-            font-weight: 750;
-        }
-
-        /* FORM */
-
-        .form-section {
-            margin-top: 4px;
-        }
-
-        .form-grid {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 21px;
-        }
-
-        .form-group {
-            display: flex;
-            flex-direction: column;
-            gap: 9px;
-            min-width: 0;
-        }
-
-        .form-group.full-width {
-            grid-column: 1 / -1;
-        }
-
-        .form-group label {
-            color: #374151;
-            font-size: 12px;
-            font-weight: 650;
-        }
-
-        .required {
-            color: #dc5555;
-            margin-left: 2px;
-        }
-
-        .input-wrapper {
-            position: relative;
-        }
-
-        .input-wrapper > i {
-            position: absolute;
-            left: 14px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: #9299a8;
-            font-size: 13px;
-            pointer-events: none;
-        }
-
-        .form-control {
-            width: 100%;
-            height: 47px;
-            padding: 0 14px;
-            border: 1px solid #dfe3eb;
-            border-radius: 8px;
-            background: #fff;
-            color: #273244;
-            font-size: 13px;
-            outline: none;
-            transition: border-color .2s, box-shadow .2s;
-        }
-
-        .input-wrapper .form-control {
-            padding-left: 39px;
-        }
-
-        .form-control:focus {
-            border-color: var(--purple);
-            box-shadow: 0 0 0 3px rgba(113, 97, 216, .10);
-        }
-
-        .form-control:disabled {
-            background: #f7f8fa;
-            color: #9aa1ad;
-            cursor: not-allowed;
-        }
-
-        select.form-control {
-            cursor: pointer;
-        }
-
-        .help-text {
-            color: #9299a8;
-            font-size: 11px;
-            line-height: 1.5;
-        }
-
-        /* NOTICE */
-
-        .notice {
-            display: flex;
-            align-items: flex-start;
-            gap: 12px;
-            padding: 16px 17px;
-            margin-top: 27px;
-            background: #f8f7ff;
-            border: 1px solid #e7e3fb;
-            border-radius: 10px;
-            color: #5b548b;
-            font-size: 12px;
-            line-height: 1.7;
-        }
-
-        .notice-icon {
-            color: var(--purple);
-            font-size: 15px;
-            margin-top: 2px;
-        }
-
-        .notice strong {
-            color: #3e376f;
-        }
-
-        /* FORM ACTIONS */
-
-        .form-actions {
-            display: flex;
-            justify-content: flex-end;
-            align-items: center;
-            gap: 11px;
-            padding-top: 23px;
-            margin-top: 26px;
-            border-top: 1px solid var(--border);
-        }
-
-        .btn {
-            min-height: 43px;
-            display: inline-flex;
-            justify-content: center;
-            align-items: center;
-            gap: 9px;
-            padding: 0 19px;
-            border-radius: 8px;
-            border: 1px solid transparent;
-            text-decoration: none;
-            font-size: 12px;
-            font-weight: 650;
-            cursor: pointer;
-            transition: .2s ease;
-        }
-
-        .btn-cancel {
-            color: #4b5563;
-            background: #fff;
-            border-color: #dfe3eb;
-        }
-
-        .btn-cancel:hover {
-            background: #f7f8fa;
-            border-color: #cbd1dc;
-        }
-
-        .btn-save {
-            color: #fff;
-            background: var(--purple);
-            box-shadow: 0 3px 8px rgba(113, 97, 216, .16);
-        }
-
-        .btn-save:hover {
-            background: var(--purple-dark);
-            transform: translateY(-1px);
-            box-shadow: 0 5px 12px rgba(113, 97, 216, .22);
-        }
-
-        .btn-save:active {
-            transform: translateY(0);
-        }
-
-        /* FOOTNOTE */
-
-        .page-footnote {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            gap: 7px;
-            color: #9aa1ad;
-            font-size: 11px;
-            margin-top: 19px;
-        }
-
-        .page-footnote i {
-            font-size: 10px;
-        }
-
-        /* RESPONSIVE */
-
-        @media (max-width: 700px) {
-            .page-wrapper {
-                padding: 25px 16px 40px;
-            }
-
-            .page-title {
-                font-size: 23px;
-            }
-
-            .page-header {
-                align-items: flex-start;
-            }
-
-            .card-header,
-            .card-content {
-                padding: 20px;
-            }
-
-            .form-grid {
-                grid-template-columns: 1fr;
-                gap: 18px;
-            }
-
-            .form-group.full-width {
-                grid-column: auto;
-            }
-        }
-
-        @media (max-width: 480px) {
-            .guest-info {
-                grid-template-columns: 1fr;
-            }
-
-            .info-item:nth-child(odd) {
-                border-right: none;
-            }
-
-            .info-item:nth-child(-n+3) {
-                border-bottom: 1px solid var(--border);
-            }
-
-            .card-header {
-                align-items: flex-start;
-            }
-
-            .form-actions {
-                flex-direction: column-reverse;
-                align-items: stretch;
-            }
-
-            .form-actions .btn {
-                width: 100%;
-            }
-
-            .back-button {
-                width: 100%;
-            }
-        }
-    </style>
-</head>
-
-<body>
-
-<div class="page-wrapper">
-
-    <!-- BREADCRUMB -->
-
-    <div class="breadcrumb">
-        <a href="../../dashboard.php">Dashboard</a>
-        <i class="fa-solid fa-chevron-right"></i>
-        <a href="list.php">Bookings</a>
-        <i class="fa-solid fa-chevron-right"></i>
-        <span>Edit Reservation</span>
-    </div>
-
-    <!-- PAGE HEADER -->
+<style>
+/* =========================================
+   HOTEL LUX - EDIT RESERVATION
+   Scoped styles preserve the admin layout
+========================================= */
+
+.edit-reservation-page {
+    --er-navy: #172235;
+    --er-purple: #6556b8;
+    --er-purple-dark: #5546a5;
+    --er-text: #202938;
+    --er-muted: #7b8495;
+    --er-border: #e7eaf0;
+    --er-white: #ffffff;
+    --er-success: #16834a;
+    --er-success-bg: #edf9f1;
+    --er-danger: #c33c3c;
+    --er-danger-bg: #fff1f1;
+
+    width: 100%;
+    max-width: 1250px;
+    margin: 0 auto;
+    padding: 25px 28px 40px;
+    color: var(--er-text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    box-sizing: border-box;
+    -webkit-font-smoothing: antialiased;
+}
+
+.edit-reservation-page *,
+.edit-reservation-page *::before,
+.edit-reservation-page *::after {
+    box-sizing: border-box;
+}
+
+.edit-reservation-page button,
+.edit-reservation-page input,
+.edit-reservation-page select {
+    font: inherit;
+}
+
+/* PAGE HEADER */
+
+.edit-reservation-page .page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin: 0 0 25px;
+    padding: 0 0 21px;
+    border-bottom: 1px solid var(--er-border);
+}
+
+.edit-reservation-page .page-title {
+    margin: 0 0 7px;
+    color: var(--er-navy);
+    font-size: 27px;
+    font-weight: 800;
+    letter-spacing: -.8px;
+    line-height: 1.3;
+}
+
+.edit-reservation-page .page-description {
+    margin: 0;
+    color: var(--er-muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.edit-reservation-page .back-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 40px;
+    padding: 0 15px;
+    border: 1px solid var(--er-border);
+    border-radius: 8px;
+    background: var(--er-white);
+    color: #374151;
+    text-decoration: none;
+    font-size: 11px;
+    font-weight: 650;
+    transition: .2s ease;
+    white-space: nowrap;
+}
+
+.edit-reservation-page .back-button:hover {
+    border-color: #c9c2f4;
+    color: var(--er-purple);
+    background: #faf9ff;
+    transform: translateY(-1px);
+}
+
+/* MAIN CARD */
+
+.edit-reservation-page .booking-card {
+    background: var(--er-white);
+    border: 1px solid var(--er-border);
+    border-radius: 13px;
+    overflow: hidden;
+    box-shadow: 0 3px 16px rgba(17, 24, 39, .035);
+}
+
+.edit-reservation-page .card-header {
+    padding: 22px 26px;
+    border-bottom: 1px solid var(--er-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+
+.edit-reservation-page .card-heading {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-width: 0;
+}
+
+.edit-reservation-page .heading-icon {
+    width: 43px;
+    height: 43px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background: #f0eeff;
+    color: var(--er-purple);
+    font-size: 16px;
+}
+
+.edit-reservation-page .card-heading h2 {
+    margin: 0 0 5px;
+    font-size: 15px;
+    font-weight: 750;
+    color: var(--er-navy);
+}
+
+.edit-reservation-page .booking-reference {
+    color: var(--er-muted);
+    font-size: 11px;
+}
+
+.edit-reservation-page .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 11px;
+    border-radius: 30px;
+    background: var(--er-success-bg);
+    color: var(--er-success);
+    font-size: 10px;
+    font-weight: 750;
+    text-transform: capitalize;
+    white-space: nowrap;
+}
+
+.edit-reservation-page .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.edit-reservation-page .card-content {
+    padding: 27px;
+}
+
+/* ALERTS */
+
+.edit-reservation-page .alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 13px 15px;
+    border-radius: 8px;
+    margin-bottom: 21px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.edit-reservation-page .alert i {
+    margin-top: 2px;
+}
+
+.edit-reservation-page .alert-success {
+    color: var(--er-success);
+    background: var(--er-success-bg);
+    border: 1px solid #d4efdc;
+}
+
+.edit-reservation-page .alert-error {
+    color: var(--er-danger);
+    background: var(--er-danger-bg);
+    border: 1px solid #f4dada;
+}
+
+/* SECTION HEADINGS */
+
+.edit-reservation-page .section-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.edit-reservation-page .section-heading i {
+    color: var(--er-purple);
+    font-size: 13px;
+}
+
+.edit-reservation-page .section-heading h3 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 750;
+    color: var(--er-navy);
+}
+
+.edit-reservation-page .section-heading span {
+    color: var(--er-muted);
+    font-size: 10px;
+    margin-left: auto;
+}
+
+/* GUEST SUMMARY */
+
+.edit-reservation-page .guest-info {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border: 1px solid var(--er-border);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 29px;
+}
+
+.edit-reservation-page .info-item {
+    padding: 16px 18px;
+    min-width: 0;
+    background: #fff;
+}
+
+.edit-reservation-page .info-item:nth-child(odd) {
+    border-right: 1px solid var(--er-border);
+}
+
+.edit-reservation-page .info-item:nth-child(-n+2) {
+    border-bottom: 1px solid var(--er-border);
+}
+
+.edit-reservation-page .info-label {
+    color: var(--er-muted);
+    font-size: 10px;
+    font-weight: 550;
+    margin-bottom: 8px;
+}
+
+.edit-reservation-page .info-value {
+    color: var(--er-text);
+    font-size: 12px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.edit-reservation-page .amount-value {
+    color: var(--er-success);
+    font-weight: 750;
+}
+
+/* FORM */
+
+.edit-reservation-page .form-section {
+    margin-top: 4px;
+}
+
+.edit-reservation-page .form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 21px;
+}
+
+.edit-reservation-page .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    min-width: 0;
+}
+
+.edit-reservation-page .form-group.full-width {
+    grid-column: 1 / -1;
+}
+
+.edit-reservation-page .form-group label {
+    color: #374151;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.edit-reservation-page .required {
+    color: #dc5555;
+    margin-left: 2px;
+}
+
+.edit-reservation-page .input-wrapper {
+    position: relative;
+}
+
+.edit-reservation-page .input-wrapper > i {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #9299a8;
+    font-size: 12px;
+    pointer-events: none;
+}
+
+.edit-reservation-page .form-control {
+    width: 100%;
+    height: 46px;
+    padding: 0 14px;
+    border: 1px solid #dfe3eb;
+    border-radius: 8px;
+    background: #fff;
+    color: #273244;
+    font-size: 12px;
+    outline: none;
+    transition: border-color .2s, box-shadow .2s;
+}
+
+.edit-reservation-page .input-wrapper .form-control {
+    padding-left: 39px;
+}
+
+.edit-reservation-page .form-control:focus {
+    border-color: var(--er-purple);
+    box-shadow: 0 0 0 3px rgba(113, 97, 216, .10);
+}
+
+.edit-reservation-page .form-control:disabled {
+    background: #f7f8fa;
+    color: #9aa1ad;
+    cursor: not-allowed;
+}
+
+.edit-reservation-page select.form-control {
+    cursor: pointer;
+}
+
+.edit-reservation-page .help-text {
+    color: #9299a8;
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+/* NOTICE */
+
+.edit-reservation-page .notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 15px 16px;
+    margin-top: 26px;
+    background: #f8f7ff;
+    border: 1px solid #e7e3fb;
+    border-radius: 9px;
+    color: #5b548b;
+    font-size: 11px;
+    line-height: 1.7;
+}
+
+.edit-reservation-page .notice-icon {
+    color: var(--er-purple);
+    font-size: 14px;
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+
+.edit-reservation-page .notice strong {
+    color: #3e376f;
+}
+
+/* FORM ACTIONS */
+
+.edit-reservation-page .form-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 11px;
+    padding-top: 22px;
+    margin-top: 25px;
+    border-top: 1px solid var(--er-border);
+}
+
+.edit-reservation-page .btn {
+    min-height: 42px;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 9px;
+    padding: 0 18px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    text-decoration: none;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+.edit-reservation-page .btn-cancel {
+    color: #4b5563;
+    background: #fff;
+    border-color: #dfe3eb;
+}
+
+.edit-reservation-page .btn-cancel:hover {
+    background: #f7f8fa;
+    border-color: #cbd1dc;
+}
+
+.edit-reservation-page .btn-save {
+    color: #fff;
+    background: var(--er-purple);
+    border-color: var(--er-purple);
+    box-shadow: 0 3px 8px rgba(113, 97, 216, .16);
+}
+
+.edit-reservation-page .btn-save:hover {
+    background: var(--er-purple-dark);
+    transform: translateY(-1px);
+    box-shadow: 0 5px 12px rgba(113, 97, 216, .22);
+}
+
+.edit-reservation-page .btn-save:active {
+    transform: translateY(0);
+}
+
+/* FOOTNOTE */
+
+.edit-reservation-page .page-footnote {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 7px;
+    color: #9aa1ad;
+    font-size: 10px;
+    margin-top: 17px;
+}
+
+.edit-reservation-page .page-footnote i {
+    font-size: 10px;
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 850px) {
+    .edit-reservation-page {
+        padding: 20px;
+    }
+}
+
+@media (max-width: 700px) {
+    .edit-reservation-page {
+        padding: 18px 15px 35px;
+    }
+
+    .edit-reservation-page .page-title {
+        font-size: 23px;
+    }
+
+    .edit-reservation-page .page-header {
+        align-items: flex-start;
+    }
+
+    .edit-reservation-page .card-header,
+    .edit-reservation-page .card-content {
+        padding: 20px;
+    }
+
+    .edit-reservation-page .form-grid {
+        grid-template-columns: 1fr;
+        gap: 18px;
+    }
+
+    .edit-reservation-page .form-group.full-width {
+        grid-column: auto;
+    }
+}
+
+@media (max-width: 480px) {
+    .edit-reservation-page {
+        padding: 15px 12px 30px;
+    }
+
+    .edit-reservation-page .guest-info {
+        grid-template-columns: 1fr;
+    }
+
+    .edit-reservation-page .info-item:nth-child(odd) {
+        border-right: none;
+    }
+
+    .edit-reservation-page .info-item:nth-child(-n+3) {
+        border-bottom: 1px solid var(--er-border);
+    }
+
+    .edit-reservation-page .card-header {
+        align-items: flex-start;
+    }
+
+    .edit-reservation-page .form-actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
+
+    .edit-reservation-page .form-actions .btn {
+        width: 100%;
+    }
+
+    .edit-reservation-page .back-button {
+        width: 100%;
+    }
+}
+</style>
+
+<div class="edit-reservation-page">
+
+    <!-- PAGE HEADER: BREADCRUMB REMOVED -->
 
     <div class="page-header">
 
         <div>
             <h1 class="page-title">Edit Reservation</h1>
+
             <p class="page-description">
                 Update room allocation and stay dates for this reservation.
             </p>
@@ -730,6 +709,7 @@ if (isset($_GET['success'])) {
 
                 <div>
                     <h2>Reservation Details</h2>
+
                     <div class="booking-reference">
                         Reservation #<?= e($booking['id']) ?>
                     </div>
@@ -749,17 +729,21 @@ if (isset($_GET['success'])) {
             <!-- ALERTS -->
 
             <?php if ($success_message): ?>
+
                 <div class="alert alert-success">
                     <i class="fa-solid fa-circle-check"></i>
                     <div><?= e($success_message) ?></div>
                 </div>
+
             <?php endif; ?>
 
             <?php if ($error_message): ?>
+
                 <div class="alert alert-error">
                     <i class="fa-solid fa-circle-exclamation"></i>
                     <div><?= e($error_message) ?></div>
                 </div>
+
             <?php endif; ?>
 
             <!-- GUEST INFORMATION -->
@@ -837,6 +821,7 @@ if (isset($_GET['success'])) {
                             </label>
 
                             <div class="input-wrapper">
+
                                 <i class="fa-solid fa-bed"></i>
 
                                 <select
@@ -855,7 +840,8 @@ if (isset($_GET['success'])) {
                                             (int)$room['id'] === (int)$booking['room_id'];
 
                                         $is_unavailable =
-                                            $room['status'] !== 'available' && !$is_current_room;
+                                            strtolower(trim((string)$room['status'])) !== 'available'
+                                            && !$is_current_room;
                                         ?>
 
                                         <option
@@ -871,11 +857,12 @@ if (isset($_GET['success'])) {
                                     <?php endforeach; ?>
 
                                 </select>
+
                             </div>
 
                             <span class="help-text">
-                                Only rooms marked available are selectable. Final date availability
-                                will be checked again when you save.
+                                Only rooms marked available are selectable.
+                                Final date availability will be checked again when you save.
                             </span>
 
                         </div>
@@ -889,6 +876,7 @@ if (isset($_GET['success'])) {
                             </label>
 
                             <div class="input-wrapper">
+
                                 <i class="fa-regular fa-calendar"></i>
 
                                 <input
@@ -899,6 +887,7 @@ if (isset($_GET['success'])) {
                                     value="<?= e($booking['booking_date']) ?>"
                                     required
                                 >
+
                             </div>
 
                             <span class="help-text">
@@ -916,6 +905,7 @@ if (isset($_GET['success'])) {
                             </label>
 
                             <div class="input-wrapper">
+
                                 <i class="fa-regular fa-calendar-check"></i>
 
                                 <input
@@ -926,6 +916,7 @@ if (isset($_GET['success'])) {
                                     value="<?= e($booking['check_out']) ?>"
                                     required
                                 >
+
                             </div>
 
                             <span class="help-text">
@@ -986,12 +977,20 @@ if (isset($_GET['success'])) {
 </div>
 
 <script>
-    // Basic client-side date validation.
-    // Server-side validation in save.php remains authoritative.
+/* =========================================
+   CLIENT-SIDE DATE VALIDATION
+   Server-side save.php validation remains
+   the final authority.
+========================================= */
 
+(function () {
     const checkIn = document.getElementById('check_in');
     const checkOut = document.getElementById('check_out');
     const form = document.getElementById('editReservationForm');
+
+    if (!checkIn || !checkOut || !form) {
+        return;
+    }
 
     function updateCheckoutMinimum() {
         if (checkIn.value) {
@@ -1018,7 +1017,5 @@ if (isset($_GET['success'])) {
     });
 
     updateCheckoutMinimum();
+})();
 </script>
-
-</body>
-</html>

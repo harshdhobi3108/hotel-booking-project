@@ -7,56 +7,59 @@ require_once __DIR__ . '/../../includes/db.php';
    HELPER FUNCTIONS
 ========================================= */
 
-function e($value) {
-    return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
-}
-
-function formatDate($date, $format = 'd M Y') {
-    if (empty($date)) {
-        return '—';
-    }
-
-    $timestamp = strtotime($date);
-
-    return $timestamp !== false ? date($format, $timestamp) : '—';
-}
-
-function money($amount) {
-    return '₹' . number_format((float)$amount, 2);
-}
-
-function getReservationStatusClass($status) {
-    switch (strtolower((string)$status)) {
-        case 'confirmed':
-            return 'confirmed';
-
-        case 'pending':
-            return 'pending';
-
-        case 'cancelled':
-            return 'cancelled';
-
-        default:
-            return 'unknown';
+if (!function_exists('e')) {
+    function e($value) {
+        return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
     }
 }
 
-function getPaymentStatusClass($status) {
-    switch (strtolower((string)$status)) {
-        case 'paid':
-            return 'paid';
+if (!function_exists('formatDate')) {
+    function formatDate($date, $format = 'd M Y') {
+        if (empty($date)) {
+            return '—';
+        }
 
-        case 'pending':
-            return 'pending';
+        $timestamp = strtotime($date);
 
-        case 'failed':
-            return 'failed';
+        return $timestamp !== false ? date($format, $timestamp) : '—';
+    }
+}
 
-        case 'refunded':
-            return 'refunded';
+if (!function_exists('money')) {
+    function money($amount) {
+        return '₹' . number_format((float)$amount, 2);
+    }
+}
 
-        default:
-            return 'unknown';
+if (!function_exists('getReservationStatusClass')) {
+    function getReservationStatusClass($status) {
+        switch (strtolower(trim((string)$status))) {
+            case 'confirmed':
+                return 'confirmed';
+            case 'pending':
+                return 'pending';
+            case 'cancelled':
+                return 'cancelled';
+            default:
+                return 'unknown';
+        }
+    }
+}
+
+if (!function_exists('getPaymentStatusClass')) {
+    function getPaymentStatusClass($status) {
+        switch (strtolower(trim((string)$status))) {
+            case 'paid':
+                return 'paid';
+            case 'pending':
+                return 'pending';
+            case 'failed':
+                return 'failed';
+            case 'refunded':
+                return 'refunded';
+            default:
+                return 'unknown';
+        }
     }
 }
 
@@ -156,14 +159,14 @@ if ($paymentStmt) {
 }
 
 /* =========================================
-   CALCULATE FINANCIAL SUMMARY
+   FINANCIAL SUMMARY
 ========================================= */
 
 $paymentTotal = 0;
 $paymentCount = count($payments);
 
 foreach ($payments as $payment) {
-    if (strtolower($payment['payment_status'] ?? '') === 'paid') {
+    if (strtolower(trim($payment['payment_status'] ?? '')) === 'paid') {
         $paymentTotal += (float)$payment['amount'];
     }
 }
@@ -171,11 +174,11 @@ foreach ($payments as $payment) {
 $bookingAmount = (float)($booking['amount'] ?? 0);
 $refundAmount = (float)($booking['refund_amount'] ?? 0);
 
-$status = strtolower($booking['booking_status'] ?? 'pending');
+$status = strtolower(trim($booking['booking_status'] ?? 'pending'));
 $statusClass = getReservationStatusClass($status);
 
 /* =========================================
-   CALCULATE STAY DURATION
+   STAY DURATION
 ========================================= */
 
 $numberOfNights = 0;
@@ -201,247 +204,181 @@ $guestEmail = trim((string)($booking['email'] ?? ''));
 $roomName = $booking['room_name'] ?: 'Room unavailable';
 $roomLocation = $booking['room_location'] ?: 'Location not available';
 
+/*
+ * Load the admin layout only after all redirects and data processing.
+ * This prevents header output from interfering with PHP redirects.
+ */
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>
-        Reservation #HL-<?php echo (int)$booking['id']; ?> | HotelLux Admin
-    </title>
-
-    <!-- Font Awesome -->
-    <link
-        rel="stylesheet"
-        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
-    >
-
-    <!-- Google Font -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
-        rel="stylesheet"
-    >
-
-    <style>
-
+<style>
 /* =========================================
-   GLOBAL
+   HOTEL LUX - RESERVATION DETAILS
+   Scoped styles to protect admin layout
 ========================================= */
 
-:root {
-    --navy: #172235;
-    --navy-light: #26364e;
-    --purple: #6556b8;
-    --purple-light: #f1efff;
+.reservation-view-page {
+    --rv-navy: #172235;
+    --rv-purple: #6556b8;
+    --rv-purple-light: #f1efff;
+    --rv-text: #263247;
+    --rv-muted: #8993a3;
+    --rv-border: #e8ecf2;
+    --rv-background: #f5f7fa;
+    --rv-white: #ffffff;
+    --rv-green: #21815a;
+    --rv-orange: #a9761e;
+    --rv-red: #bf4b4b;
 
-    --text: #263247;
-    --muted: #8993a3;
-
-    --border: #e8ecf2;
-    --background: #f5f7fa;
-    --white: #ffffff;
-
-    --green: #21815a;
-    --orange: #a9761e;
-    --red: #bf4b4b;
-
-    --radius: 12px;
-}
-
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-}
-
-body {
-    min-height: 100vh;
-    padding: 28px;
-    background: var(--background);
-    color: var(--text);
+    width: 100%;
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 24px 28px 30px;
+    color: var(--rv-text);
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    box-sizing: border-box;
     -webkit-font-smoothing: antialiased;
 }
 
-button,
-a {
+.reservation-view-page *,
+.reservation-view-page *::before,
+.reservation-view-page *::after {
+    box-sizing: border-box;
+}
+
+.reservation-view-page button,
+.reservation-view-page a {
     font-family: inherit;
 }
 
-.page {
-    width: 100%;
-    max-width: 1450px;
-    margin: 0 auto;
-}
+/* PAGE HEADER */
 
-/* =========================================
-   PAGE HEADER
-========================================= */
-
-.page-header {
+.reservation-view-page .page-header {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
-    gap: 20px;
+    gap: 24px;
     flex-wrap: wrap;
-    margin-bottom: 25px;
+    margin: 0 0 25px;
+    padding: 0 0 21px;
+    border-bottom: 1px solid var(--rv-border);
 }
 
-.page-title-area {
+.reservation-view-page .page-title-area {
     min-width: 0;
 }
 
-.breadcrumb {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 12px;
-    color: #98a1af;
-    font-size: 10px;
-    font-weight: 600;
-}
-
-.breadcrumb a {
-    color: #6e7b90;
-    text-decoration: none;
-}
-
-.breadcrumb a:hover {
-    color: var(--purple);
-}
-
-.breadcrumb i {
-    font-size: 9px;
-}
-
-.page-title {
-    color: var(--navy);
+.reservation-view-page .page-title {
+    margin: 0;
+    color: var(--rv-navy);
     font-size: 27px;
     font-weight: 800;
+    line-height: 1.3;
     letter-spacing: -0.8px;
 }
 
-.page-subtitle {
-    margin-top: 8px;
-    color: var(--muted);
+.reservation-view-page .page-subtitle {
+    margin: 7px 0 0;
+    color: var(--rv-muted);
     font-size: 12px;
     line-height: 1.6;
 }
 
-.booking-reference {
+.reservation-view-page .booking-reference {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    margin-top: 13px;
-    padding: 7px 10px;
-    color: var(--purple);
-    background: var(--purple-light);
+    margin-top: 12px;
+    padding: 7px 11px;
+    color: var(--rv-purple);
+    background: var(--rv-purple-light);
     border: 1px solid #e7e2ff;
     border-radius: 6px;
     font-size: 10px;
     font-weight: 750;
-    letter-spacing: 0.3px;
+    letter-spacing: .3px;
 }
 
-.header-actions {
+.reservation-view-page .header-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 9px;
 }
 
-.btn {
+.reservation-view-page .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     min-height: 39px;
-    padding: 0 14px;
+    padding: 0 15px;
     border: 1px solid transparent;
     border-radius: 7px;
     text-decoration: none;
     cursor: pointer;
     font-size: 11px;
     font-weight: 700;
-    transition: all 0.2s ease;
+    transition: all .2s ease;
 }
 
-.btn:hover {
+.reservation-view-page .btn:hover {
     transform: translateY(-1px);
 }
 
-.btn-back {
+.reservation-view-page .btn-back,
+.reservation-view-page .btn-print {
     color: #536176;
-    background: #ffffff;
-    border-color: var(--border);
+    background: #fff;
+    border-color: var(--rv-border);
 }
 
-.btn-back:hover {
-    background: #f8f9fc;
-    border-color: #d7dce5;
+.reservation-view-page .btn-back:hover,
+.reservation-view-page .btn-print:hover {
+    color: var(--rv-purple);
+    border-color: #d8d1f3;
+    background: #faf9ff;
 }
 
-.btn-primary {
-    color: #ffffff;
-    background: var(--purple);
-    border-color: var(--purple);
+.reservation-view-page .btn-primary {
+    color: #fff;
+    background: var(--rv-purple);
+    border-color: var(--rv-purple);
 }
 
-.btn-primary:hover {
+.reservation-view-page .btn-primary:hover {
     background: #5546a5;
 }
 
-.btn-print {
-    color: #536176;
-    background: #ffffff;
-    border-color: var(--border);
-}
+/* MAIN LAYOUT */
 
-.btn-print:hover {
-    color: var(--purple);
-    border-color: #d8d1f3;
-}
-
-/* =========================================
-   MAIN LAYOUT
-========================================= */
-
-.layout {
+.reservation-view-page .layout {
     display: grid;
-    grid-template-columns: minmax(0, 1.7fr) minmax(290px, 0.85fr);
+    grid-template-columns: minmax(0, 1.7fr) minmax(290px, .85fr);
     gap: 20px;
     align-items: start;
 }
 
-.main-column,
-.side-column {
+.reservation-view-page .main-column,
+.reservation-view-page .side-column {
     display: flex;
     flex-direction: column;
     gap: 19px;
     min-width: 0;
 }
 
-/* =========================================
-   CARDS
-========================================= */
+/* CARDS */
 
-.card {
+.reservation-view-page .card {
     min-width: 0;
     padding: 22px;
-    background: var(--white);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    background: var(--rv-white);
+    border: 1px solid var(--rv-border);
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(20, 35, 60, .025);
 }
 
-.card-header {
+.reservation-view-page .card-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -449,56 +386,56 @@ a {
     margin-bottom: 21px;
 }
 
-.card-title {
+.reservation-view-page .card-title {
     display: flex;
     align-items: center;
     gap: 10px;
-    color: var(--navy);
+    margin: 0;
+    color: var(--rv-navy);
     font-size: 14px;
     font-weight: 750;
 }
 
-.card-title-icon {
+.reservation-view-page .card-title-icon {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 31px;
-    height: 31px;
-    color: var(--purple);
-    background: var(--purple-light);
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    color: var(--rv-purple);
+    background: var(--rv-purple-light);
     border-radius: 8px;
     font-size: 12px;
 }
 
-.card-subtitle {
+.reservation-view-page .card-subtitle {
     color: #98a1af;
     font-size: 10px;
 }
 
-/* =========================================
-   GUEST INFORMATION
-========================================= */
+/* GUEST INFORMATION */
 
-.info-grid {
+.reservation-view-page .info-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 23px 20px;
 }
 
-.info-item {
+.reservation-view-page .info-item {
     min-width: 0;
 }
 
-.info-label {
+.reservation-view-page .info-label {
     margin-bottom: 8px;
     color: #8993a3;
     font-size: 9px;
     font-weight: 750;
-    letter-spacing: 0.65px;
+    letter-spacing: .65px;
     text-transform: uppercase;
 }
 
-.info-value {
+.reservation-view-page .info-value {
     color: #29364b;
     font-size: 12px;
     font-weight: 650;
@@ -506,16 +443,9 @@ a {
     overflow-wrap: anywhere;
 }
 
-.info-value.muted {
-    color: #929baa;
-    font-weight: 500;
-}
+/* ROOM INFORMATION */
 
-/* =========================================
-   ROOM INFORMATION
-========================================= */
-
-.room-box {
+.reservation-view-page .room-box {
     display: flex;
     align-items: center;
     gap: 15px;
@@ -525,57 +455,55 @@ a {
     border-radius: 10px;
 }
 
-.room-icon {
-    flex-shrink: 0;
+.reservation-view-page .room-icon {
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
     width: 45px;
     height: 45px;
-    color: var(--purple);
+    color: var(--rv-purple);
     background: #eeeaff;
     border-radius: 10px;
     font-size: 17px;
 }
 
-.room-details {
+.reservation-view-page .room-details {
     min-width: 0;
 }
 
-.room-name {
-    margin-bottom: 5px;
+.reservation-view-page .room-name {
+    margin: 0 0 5px;
     color: #26344a;
     font-size: 14px;
     font-weight: 750;
     overflow-wrap: anywhere;
 }
 
-.room-location {
+.reservation-view-page .room-location {
     color: #8791a2;
     font-size: 10px;
     line-height: 1.5;
 }
 
-/* =========================================
-   STAY DETAILS
-========================================= */
+/* STAY DETAILS */
 
-.stay-heading {
+.reservation-view-page .stay-heading {
     margin: 21px 0 12px;
     color: #8490a1;
     font-size: 9px;
     font-weight: 750;
-    letter-spacing: 0.6px;
+    letter-spacing: .6px;
     text-transform: uppercase;
 }
 
-.stay-grid {
+.reservation-view-page .stay-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
 }
 
-.stay-item {
+.reservation-view-page .stay-item {
     min-width: 0;
     padding: 14px;
     background: #fafbfc;
@@ -583,7 +511,7 @@ a {
     border-radius: 8px;
 }
 
-.stay-item-label {
+.reservation-view-page .stay-item-label {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -593,12 +521,12 @@ a {
     font-weight: 650;
 }
 
-.stay-item-label i {
-    color: var(--purple);
+.reservation-view-page .stay-item-label i {
+    color: var(--rv-purple);
     font-size: 10px;
 }
 
-.stay-item-value {
+.reservation-view-page .stay-item-value {
     color: #29364b;
     font-size: 12px;
     font-weight: 750;
@@ -606,7 +534,7 @@ a {
     overflow-wrap: anywhere;
 }
 
-.additional-details {
+.reservation-view-page .additional-details {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;
@@ -615,11 +543,9 @@ a {
     border-top: 1px solid #edf0f4;
 }
 
-/* =========================================
-   STATUS
-========================================= */
+/* STATUS */
 
-.status-card-content {
+.reservation-view-page .status-card-content {
     display: flex;
     align-items: center;
     gap: 13px;
@@ -629,7 +555,7 @@ a {
     border-radius: 9px;
 }
 
-.status-icon {
+.reservation-view-page .status-icon {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -640,38 +566,38 @@ a {
     font-size: 15px;
 }
 
-.status-icon.confirmed {
-    color: var(--green);
+.reservation-view-page .status-icon.confirmed {
+    color: var(--rv-green);
     background: #eaf7ef;
 }
 
-.status-icon.pending {
-    color: var(--orange);
+.reservation-view-page .status-icon.pending {
+    color: var(--rv-orange);
     background: #fff5e2;
 }
 
-.status-icon.cancelled {
-    color: var(--red);
+.reservation-view-page .status-icon.cancelled {
+    color: var(--rv-red);
     background: #fff0f0;
 }
 
-.status-icon.unknown {
+.reservation-view-page .status-icon.unknown {
     color: #697587;
     background: #eef0f4;
 }
 
-.status-content {
+.reservation-view-page .status-content {
     min-width: 0;
 }
 
-.status-label {
+.reservation-view-page .status-label {
     margin-bottom: 5px;
     color: #929baa;
     font-size: 9px;
     font-weight: 650;
 }
 
-.status-badge {
+.reservation-view-page .status-badge {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -682,7 +608,7 @@ a {
     text-transform: capitalize;
 }
 
-.status-badge::before {
+.reservation-view-page .status-badge::before {
     content: "";
     width: 6px;
     height: 6px;
@@ -690,46 +616,44 @@ a {
     border-radius: 50%;
 }
 
-.status-badge.confirmed {
+.reservation-view-page .status-badge.confirmed {
     color: #21815a;
     background: #eaf7ef;
 }
 
-.status-badge.pending {
+.reservation-view-page .status-badge.pending {
     color: #a9761e;
     background: #fff5e2;
 }
 
-.status-badge.cancelled {
+.reservation-view-page .status-badge.cancelled {
     color: #bf4b4b;
     background: #fff0f0;
 }
 
-.status-badge.unknown {
+.reservation-view-page .status-badge.unknown {
     color: #697587;
     background: #eef0f4;
 }
 
-.status-meta {
+.reservation-view-page .status-meta {
     display: flex;
     flex-direction: column;
     gap: 16px;
     margin-top: 21px;
 }
 
-/* =========================================
-   FINANCIAL SUMMARY
-========================================= */
+/* FINANCIAL SUMMARY */
 
-.amount-card {
+.reservation-view-page .amount-card {
     padding: 19px;
-    color: #ffffff;
+    color: #fff;
     background: #202c42;
     border: 1px solid #202c42;
     border-radius: 10px;
 }
 
-.amount-card-label {
+.reservation-view-page .amount-card-label {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -738,29 +662,29 @@ a {
     font-weight: 600;
 }
 
-.amount-card-label i {
+.reservation-view-page .amount-card-label i {
     color: #b6aaff;
 }
 
-.amount-card-value {
+.reservation-view-page .amount-card-value {
     margin-top: 11px;
     font-size: 27px;
     font-weight: 800;
-    letter-spacing: -0.8px;
+    letter-spacing: -.8px;
     overflow-wrap: anywhere;
 }
 
-.amount-card-caption {
+.reservation-view-page .amount-card-caption {
     margin-top: 7px;
     color: #aeb8c8;
     font-size: 9px;
 }
 
-.financial-list {
+.reservation-view-page .financial-list {
     margin-top: 14px;
 }
 
-.amount-row {
+.reservation-view-page .amount-row {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
@@ -770,16 +694,16 @@ a {
     font-size: 10px;
 }
 
-.amount-row:last-child {
+.reservation-view-page .amount-row:last-child {
     border-bottom: none;
 }
 
-.amount-row-label {
+.reservation-view-page .amount-row-label {
     color: #8993a3;
     line-height: 1.5;
 }
 
-.amount-row-value {
+.reservation-view-page .amount-row-value {
     color: #29364b;
     font-size: 10px;
     font-weight: 750;
@@ -787,53 +711,51 @@ a {
     overflow-wrap: anywhere;
 }
 
-.amount-row-value.positive {
-    color: var(--green);
+.reservation-view-page .amount-row-value.positive {
+    color: var(--rv-green);
 }
 
-.amount-row-value.refund {
-    color: var(--red);
+.reservation-view-page .amount-row-value.refund {
+    color: var(--rv-red);
 }
 
-/* =========================================
-   PAYMENT HISTORY
-========================================= */
+/* PAYMENT HISTORY */
 
-.payment-count {
+.reservation-view-page .payment-count {
     padding: 6px 9px;
-    color: var(--purple);
-    background: var(--purple-light);
+    color: var(--rv-purple);
+    background: var(--rv-purple-light);
     border-radius: 6px;
     font-size: 9px;
     font-weight: 750;
     white-space: nowrap;
 }
 
-.table-wrap {
+.reservation-view-page .table-wrap {
     width: 100%;
     overflow-x: auto;
 }
 
-.payment-table {
+.reservation-view-page .payment-table {
     width: 100%;
     min-width: 560px;
     border-collapse: collapse;
 }
 
-.payment-table thead th {
+.reservation-view-page .payment-table thead th {
     padding: 12px 13px;
     color: #8590a1;
     background: #f8f9fb;
     border-bottom: 1px solid #e9edf2;
     text-align: left;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
+    letter-spacing: .5px;
     font-size: 9px;
     font-weight: 750;
     white-space: nowrap;
 }
 
-.payment-table tbody td {
+.reservation-view-page .payment-table tbody td {
     padding: 14px 13px;
     color: #536176;
     border-bottom: 1px solid #edf0f4;
@@ -841,25 +763,25 @@ a {
     white-space: nowrap;
 }
 
-.payment-table tbody tr:last-child td {
+.reservation-view-page .payment-table tbody tr:last-child td {
     border-bottom: none;
 }
 
-.payment-table tbody tr:hover {
+.reservation-view-page .payment-table tbody tr:hover {
     background: #fafaff;
 }
 
-.payment-id {
-    color: var(--purple);
+.reservation-view-page .payment-id {
+    color: var(--rv-purple);
     font-weight: 750;
 }
 
-.payment-amount {
+.reservation-view-page .payment-amount {
     color: #28364b;
     font-weight: 750;
 }
 
-.payment-badge {
+.reservation-view-page .payment-badge {
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -870,7 +792,7 @@ a {
     text-transform: capitalize;
 }
 
-.payment-badge::before {
+.reservation-view-page .payment-badge::before {
     content: "";
     width: 5px;
     height: 5px;
@@ -878,36 +800,34 @@ a {
     border-radius: 50%;
 }
 
-.payment-badge.paid {
+.reservation-view-page .payment-badge.paid {
     color: #21815a;
     background: #eaf7ef;
 }
 
-.payment-badge.pending {
+.reservation-view-page .payment-badge.pending {
     color: #a9761e;
     background: #fff5e2;
 }
 
-.payment-badge.failed {
+.reservation-view-page .payment-badge.failed {
     color: #bf4b4b;
     background: #fff0f0;
 }
 
-.payment-badge.refunded {
+.reservation-view-page .payment-badge.refunded {
     color: #6655b4;
     background: #f1efff;
 }
 
-.payment-badge.unknown {
+.reservation-view-page .payment-badge.unknown {
     color: #697587;
     background: #eef0f4;
 }
 
-/* =========================================
-   EMPTY PAYMENT HISTORY
-========================================= */
+/* EMPTY STATE */
 
-.empty-state {
+.reservation-view-page .empty-state {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -916,7 +836,7 @@ a {
     text-align: center;
 }
 
-.empty-icon {
+.reservation-view-page .empty-icon {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -929,31 +849,30 @@ a {
     font-size: 16px;
 }
 
-.empty-state h3 {
-    margin-bottom: 6px;
+.reservation-view-page .empty-state h3 {
+    margin: 0 0 6px;
     color: #354258;
     font-size: 12px;
     font-weight: 750;
 }
 
-.empty-state p {
+.reservation-view-page .empty-state p {
+    margin: 0;
     color: #929baa;
     font-size: 10px;
     line-height: 1.6;
 }
 
-/* =========================================
-   CANCELLATION INFORMATION
-========================================= */
+/* CANCELLATION */
 
-.cancel-box {
+.reservation-view-page .cancel-box {
     padding: 16px;
     background: #fff6f6;
     border: 1px solid #f6dddd;
     border-radius: 9px;
 }
 
-.cancel-box-heading {
+.reservation-view-page .cancel-box-heading {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -963,53 +882,50 @@ a {
     font-weight: 750;
 }
 
-.cancel-box p {
+.reservation-view-page .cancel-box p {
+    margin: 0;
     color: #8d6666;
     font-size: 10px;
     line-height: 1.7;
 }
 
-/* =========================================
-   FOOTER
-========================================= */
+/* FOOTER */
 
-.page-footer {
+.reservation-view-page .page-footer {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 12px;
     margin-top: 22px;
-    padding: 14px 0;
-    border-top: 1px solid #e7ebf1;
+    padding: 15px 0 0;
+    border-top: 1px solid var(--rv-border);
     color: #99a2af;
     font-size: 9px;
 }
 
-/* =========================================
-   RESPONSIVE
-========================================= */
+/* RESPONSIVE */
 
-@media (max-width: 1050px) {
-    .layout {
-        grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.9fr);
+@media (max-width: 1100px) {
+    .reservation-view-page {
+        padding: 20px;
+    }
+
+    .reservation-view-page .layout {
+        grid-template-columns: minmax(0, 1.35fr) minmax(260px, .9fr);
         gap: 15px;
     }
 
-    .card {
+    .reservation-view-page .card {
         padding: 18px;
     }
 }
 
 @media (max-width: 850px) {
-    body {
-        padding: 20px;
-    }
-
-    .layout {
+    .reservation-view-page .layout {
         grid-template-columns: 1fr;
     }
 
-    .side-column {
+    .reservation-view-page .side-column {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         align-items: start;
@@ -1017,158 +933,135 @@ a {
 }
 
 @media (max-width: 600px) {
-    body {
-        padding: 13px;
+    .reservation-view-page {
+        padding: 15px 12px 24px;
     }
 
-    .page-title {
+    .reservation-view-page .page-title {
         font-size: 22px;
     }
 
-    .page-header {
+    .reservation-view-page .page-header {
+        align-items: flex-start;
         gap: 15px;
+        margin-bottom: 18px;
     }
 
-    .header-actions {
+    .reservation-view-page .header-actions {
         width: 100%;
     }
 
-    .header-actions .btn {
+    .reservation-view-page .header-actions .btn {
         flex: 1;
         padding: 0 9px;
         font-size: 10px;
     }
 
-    .card {
+    .reservation-view-page .card {
         padding: 16px;
     }
 
-    .info-grid {
+    .reservation-view-page .info-grid {
         gap: 18px 12px;
     }
 
-    .stay-grid {
+    .reservation-view-page .stay-grid {
         grid-template-columns: 1fr;
     }
 
-    .stay-item {
+    .reservation-view-page .stay-item {
         padding: 12px;
     }
 
-    .side-column {
+    .reservation-view-page .side-column {
         display: flex;
     }
 
-    .amount-card-value {
+    .reservation-view-page .amount-card-value {
         font-size: 24px;
     }
 
-    .page-footer {
+    .reservation-view-page .page-footer {
         flex-direction: column;
         align-items: flex-start;
     }
 }
 
 @media (max-width: 370px) {
-    .additional-details {
+    .reservation-view-page .additional-details {
         grid-template-columns: 1fr;
     }
 
-    .header-actions {
+    .reservation-view-page .header-actions {
         flex-wrap: wrap;
     }
 }
 
-/* =========================================
-   PRINT
-========================================= */
+/* PRINT */
 
 @media print {
-
     @page {
         size: A4;
         margin: 12mm;
     }
 
-    body {
+    .reservation-view-page {
+        max-width: none;
         padding: 0;
-        background: #ffffff;
-        color: #222222;
+        color: #222;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
     }
 
-    .page {
-        max-width: none;
-    }
-
-    .header-actions,
-    .breadcrumb {
+    .reservation-view-page .header-actions {
         display: none !important;
     }
 
-    .page-header {
+    .reservation-view-page .page-header {
         margin-bottom: 15px;
     }
 
-    .layout {
-        grid-template-columns: 1.5fr 0.9fr;
+    .reservation-view-page .layout {
+        grid-template-columns: 1.5fr .9fr;
         gap: 12px;
     }
 
-    .main-column,
-    .side-column {
+    .reservation-view-page .main-column,
+    .reservation-view-page .side-column {
         gap: 12px;
     }
 
-    .card {
+    .reservation-view-page .card {
         padding: 14px;
         box-shadow: none;
         break-inside: avoid;
     }
 
-    .payment-table {
+    .reservation-view-page .payment-table {
         min-width: 0;
     }
 
-    .payment-table th,
-    .payment-table td {
+    .reservation-view-page .payment-table th,
+    .reservation-view-page .payment-table td {
         padding: 8px 6px;
         font-size: 8px;
     }
 
-    .page-footer {
+    .reservation-view-page .page-footer {
         margin-top: 12px;
     }
 }
+</style>
 
-    </style>
+<div class="reservation-view-page">
 
-</head>
-
-<body>
-
-<div class="page">
-
-    <!-- =====================================
-         PAGE HEADER
-    ====================================== -->
+    <!-- PAGE HEADER: BREADCRUMB REMOVED -->
 
     <header class="page-header">
 
         <div class="page-title-area">
 
-            <div class="breadcrumb">
-                <a href="../../dashboard.php">Dashboard</a>
-                <i class="fa-solid fa-chevron-right"></i>
-                <a href="list.php">Reservations</a>
-                <i class="fa-solid fa-chevron-right"></i>
-                <span>Details</span>
-            </div>
-
-            <h1 class="page-title">
-                Reservation Details
-            </h1>
+            <h1 class="page-title">Reservation Details</h1>
 
             <p class="page-subtitle">
                 Review guest information, accommodation details and payment records.
@@ -1185,11 +1078,10 @@ a {
 
             <a href="list.php" class="btn btn-back">
                 <i class="fa-solid fa-arrow-left"></i>
-                Back
+                Back to Reservations
             </a>
 
             <?php if ($status === 'confirmed'): ?>
-
                 <a
                     href="edit.php?id=<?php echo (int)$booking['id']; ?>"
                     class="btn btn-primary"
@@ -1197,7 +1089,6 @@ a {
                     <i class="fa-solid fa-pen-to-square"></i>
                     Edit Reservation
                 </a>
-
             <?php endif; ?>
 
             <button
@@ -1213,9 +1104,7 @@ a {
 
     </header>
 
-    <!-- =====================================
-         MAIN CONTENT
-    ====================================== -->
+    <!-- MAIN CONTENT -->
 
     <div class="layout">
 
@@ -1234,60 +1123,38 @@ a {
                         Guest Information
                     </h2>
 
-                    <span class="card-subtitle">
-                        Customer profile
-                    </span>
+                    <span class="card-subtitle">Customer profile</span>
 
                 </div>
 
                 <div class="info-grid">
 
                     <div class="info-item">
-
-                        <div class="info-label">
-                            Guest Name
-                        </div>
-
+                        <div class="info-label">Guest Name</div>
                         <div class="info-value">
                             <?php echo e($guestName ?: 'Not available'); ?>
                         </div>
-
                     </div>
 
                     <div class="info-item">
-
-                        <div class="info-label">
-                            Customer ID
-                        </div>
-
+                        <div class="info-label">Customer ID</div>
                         <div class="info-value">
                             #<?php echo (int)$booking['user_id']; ?>
                         </div>
-
                     </div>
 
                     <div class="info-item">
-
-                        <div class="info-label">
-                            Email Address
-                        </div>
-
+                        <div class="info-label">Email Address</div>
                         <div class="info-value">
                             <?php echo e($guestEmail ?: 'Not available'); ?>
                         </div>
-
                     </div>
 
                     <div class="info-item">
-
-                        <div class="info-label">
-                            Reservation Reference
-                        </div>
-
+                        <div class="info-label">Reservation Reference</div>
                         <div class="info-value">
                             HL-<?php echo (int)$booking['id']; ?>
                         </div>
-
                     </div>
 
                 </div>
@@ -1307,9 +1174,7 @@ a {
                         Room & Stay Details
                     </h2>
 
-                    <span class="card-subtitle">
-                        Accommodation information
-                    </span>
+                    <span class="card-subtitle">Accommodation information</span>
 
                 </div>
 
@@ -1336,50 +1201,39 @@ a {
 
                 </div>
 
-                <div class="stay-heading">
-                    Stay Schedule
-                </div>
+                <div class="stay-heading">Stay Schedule</div>
 
                 <div class="stay-grid">
 
                     <div class="stay-item">
-
                         <div class="stay-item-label">
                             <i class="fa-solid fa-calendar-arrow-up"></i>
                             Check-in
                         </div>
-
                         <div class="stay-item-value">
                             <?php echo e(formatDate($booking['booking_date'])); ?>
                         </div>
-
                     </div>
 
                     <div class="stay-item">
-
                         <div class="stay-item-label">
                             <i class="fa-solid fa-calendar-arrow-down"></i>
                             Check-out
                         </div>
-
                         <div class="stay-item-value">
                             <?php echo e(formatDate($booking['check_out'])); ?>
                         </div>
-
                     </div>
 
                     <div class="stay-item">
-
                         <div class="stay-item-label">
                             <i class="fa-solid fa-moon"></i>
                             Duration
                         </div>
-
                         <div class="stay-item-value">
                             <?php echo (int)$numberOfNights; ?>
                             <?php echo $numberOfNights === 1 ? 'Night' : 'Nights'; ?>
                         </div>
-
                     </div>
 
                 </div>
@@ -1387,27 +1241,17 @@ a {
                 <div class="additional-details">
 
                     <div class="info-item">
-
-                        <div class="info-label">
-                            Booking Time
-                        </div>
-
+                        <div class="info-label">Booking Time</div>
                         <div class="info-value">
                             <?php echo e($booking['booking_time'] ?: '—'); ?>
                         </div>
-
                     </div>
 
                     <div class="info-item">
-
-                        <div class="info-label">
-                            Room Price
-                        </div>
-
+                        <div class="info-label">Room Price</div>
                         <div class="info-value">
                             <?php echo e(money($booking['room_price'])); ?>
                         </div>
-
                     </div>
 
                 </div>
@@ -1428,8 +1272,7 @@ a {
                     </h2>
 
                     <span class="payment-count">
-                        <?php echo number_format($paymentCount); ?>
-                        Records
+                        <?php echo number_format($paymentCount); ?> Records
                     </span>
 
                 </div>
@@ -1456,7 +1299,7 @@ a {
 
                                     <?php
                                     $paymentStatus = strtolower(
-                                        $payment['payment_status'] ?? ''
+                                        trim($payment['payment_status'] ?? '')
                                     );
 
                                     $paymentClass = getPaymentStatusClass($paymentStatus);
@@ -1481,18 +1324,18 @@ a {
                                         </td>
 
                                         <td>
-
                                             <span class="payment-badge <?php echo e($paymentClass); ?>">
                                                 <?php echo e($paymentStatus ?: 'Unknown'); ?>
                                             </span>
-
                                         </td>
 
                                         <td>
-                                            <?php echo e(formatDate(
+                                            <?php
+                                            echo e(formatDate(
                                                 $payment['created_at'],
                                                 'd M Y, h:i A'
-                                            )); ?>
+                                            ));
+                                            ?>
                                         </td>
 
                                     </tr>
@@ -1527,9 +1370,7 @@ a {
 
         </main>
 
-        <!-- =====================================
-             SIDEBAR INFORMATION
-        ====================================== -->
+        <!-- RIGHT SIDEBAR INFORMATION -->
 
         <aside class="side-column">
 
@@ -1554,13 +1395,10 @@ a {
 
                         <?php if ($status === 'confirmed'): ?>
                             <i class="fa-solid fa-check"></i>
-
                         <?php elseif ($status === 'cancelled'): ?>
                             <i class="fa-solid fa-xmark"></i>
-
                         <?php elseif ($status === 'pending'): ?>
                             <i class="fa-solid fa-clock"></i>
-
                         <?php else: ?>
                             <i class="fa-solid fa-circle-info"></i>
                         <?php endif; ?>
@@ -1569,9 +1407,7 @@ a {
 
                     <div class="status-content">
 
-                        <div class="status-label">
-                            Current Status
-                        </div>
+                        <div class="status-label">Current Status</div>
 
                         <span class="status-badge <?php echo e($statusClass); ?>">
                             <?php echo e($status); ?>
@@ -1584,35 +1420,29 @@ a {
                 <div class="status-meta">
 
                     <div class="info-item">
-
-                        <div class="info-label">
-                            Reservation Created
-                        </div>
-
+                        <div class="info-label">Reservation Created</div>
                         <div class="info-value">
-                            <?php echo e(formatDate(
+                            <?php
+                            echo e(formatDate(
                                 $booking['created_at'],
                                 'd M Y, h:i A'
-                            )); ?>
+                            ));
+                            ?>
                         </div>
-
                     </div>
 
                     <?php if (!empty($booking['cancelled_at'])): ?>
 
                         <div class="info-item">
-
-                            <div class="info-label">
-                                Cancellation Date
-                            </div>
-
+                            <div class="info-label">Cancellation Date</div>
                             <div class="info-value">
-                                <?php echo e(formatDate(
+                                <?php
+                                echo e(formatDate(
                                     $booking['cancelled_at'],
                                     'd M Y, h:i A'
-                                )); ?>
+                                ));
+                                ?>
                             </div>
-
                         </div>
 
                     <?php endif; ?>
@@ -1656,51 +1486,31 @@ a {
                 <div class="financial-list">
 
                     <div class="amount-row">
-
-                        <span class="amount-row-label">
-                            Booking Amount
-                        </span>
-
+                        <span class="amount-row-label">Booking Amount</span>
                         <strong class="amount-row-value">
                             <?php echo e(money($bookingAmount)); ?>
                         </strong>
-
                     </div>
 
                     <div class="amount-row">
-
-                        <span class="amount-row-label">
-                            Successfully Paid
-                        </span>
-
+                        <span class="amount-row-label">Successfully Paid</span>
                         <strong class="amount-row-value positive">
                             <?php echo e(money($paymentTotal)); ?>
                         </strong>
-
                     </div>
 
                     <div class="amount-row">
-
-                        <span class="amount-row-label">
-                            Refund Amount
-                        </span>
-
+                        <span class="amount-row-label">Refund Amount</span>
                         <strong class="amount-row-value refund">
                             <?php echo e(money($refundAmount)); ?>
                         </strong>
-
                     </div>
 
                     <div class="amount-row">
-
-                        <span class="amount-row-label">
-                            Payment Method
-                        </span>
-
+                        <span class="amount-row-label">Payment Method</span>
                         <strong class="amount-row-value">
                             <?php echo e($booking['payment_method'] ?: '—'); ?>
                         </strong>
-
                     </div>
 
                 </div>
@@ -1738,13 +1548,11 @@ a {
 
     </div>
 
-    <!-- FOOTER -->
+    <!-- PAGE FOOTER -->
 
     <footer class="page-footer">
 
-        <span>
-            HotelLux Administration
-        </span>
+        <span>HotelLux Administration</span>
 
         <span>
             Reservation Reference: HL-<?php echo (int)$booking['id']; ?>
@@ -1753,6 +1561,3 @@ a {
     </footer>
 
 </div>
-
-</body>
-</html>

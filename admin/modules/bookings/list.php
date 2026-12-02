@@ -34,15 +34,16 @@ if (!in_array($filter, $allowedFilters, true)) {
 
 /* =========================================
    BOOKING STATISTICS
-   Pending KPI = holds created within 15 minutes.
-   Pending filter count = all pending records.
+   Active pending holds = created within 15 minutes.
+   Expired pending records are excluded from the
+   Pending count but remain in All Reservations.
 ========================================= */
 $stats = [
-    'total'          => 0,
-    'active'         => 0,
-    'pending'        => 0,
-    'pending_total'  => 0,
-    'cancelled'      => 0
+    'total'         => 0,
+    'active'        => 0,
+    'pending'       => 0,
+    'pending_total' => 0,
+    'cancelled'     => 0
 ];
 
 $statsQuery = "
@@ -67,6 +68,7 @@ $statsQuery = "
         COALESCE(SUM(
             CASE
                 WHEN LOWER(TRIM(COALESCE(booking_status, ''))) = 'pending'
+                 AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
                 THEN 1 ELSE 0
             END
         ), 0) AS pending_total,
@@ -124,7 +126,9 @@ $sql = "
 $params = [];
 $types = '';
 
-/* STATUS FILTER */
+/* =========================================
+   STATUS FILTER
+========================================= */
 if ($filter === 'active') {
 
     $sql .= "
@@ -136,10 +140,10 @@ if ($filter === 'active') {
 
 } elseif ($filter === 'pending') {
 
-    // Show ALL pending records, including expired holds,
-    // so staff can review abandoned reservations.
+    // Only show pending holds created within 15 minutes.
     $sql .= "
         AND LOWER(TRIM(COALESCE(o.booking_status, ''))) = ?
+        AND o.created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
     ";
 
     $params[] = 'pending';
@@ -155,7 +159,9 @@ if ($filter === 'active') {
     $types .= 's';
 }
 
-/* SEARCH */
+/* =========================================
+   SEARCH
+========================================= */
 if ($search !== '') {
 
     $sql .= "
@@ -177,12 +183,16 @@ if ($search !== '') {
     $types .= 'ssss';
 }
 
-/* SORTING */
+/* =========================================
+   SORTING
+========================================= */
 $sql .= "
     ORDER BY o.created_at DESC, o.id DESC
 ";
 
-/* PREPARE QUERY */
+/* =========================================
+   PREPARE QUERY
+========================================= */
 $stmt = $conn->prepare($sql);
 
 if (!$stmt) {
@@ -1212,14 +1222,12 @@ $filterLabels = [
 
                             <tr>
 
-                                <!-- BOOKING ID -->
                                 <td>
                                     <span class="booking-id">
                                         #HL-<?php echo (int)$row['id']; ?>
                                     </span>
                                 </td>
 
-                                <!-- GUEST -->
                                 <td>
                                     <div class="guest-info">
 
@@ -1234,7 +1242,6 @@ $filterLabels = [
                                     </div>
                                 </td>
 
-                                <!-- ROOM -->
                                 <td>
                                     <div class="room-name">
                                         <?php echo e($row['room_name'] ?: 'Room unavailable'); ?>
@@ -1245,7 +1252,6 @@ $filterLabels = [
                                     </div>
                                 </td>
 
-                                <!-- STAY PERIOD -->
                                 <td>
                                     <div class="date-info">
 
@@ -1266,21 +1272,18 @@ $filterLabels = [
                                     </div>
                                 </td>
 
-                                <!-- AMOUNT -->
                                 <td>
                                     <span class="amount-text">
                                         <?php echo e(formatBookingMoney($row['amount'])); ?>
                                     </span>
                                 </td>
 
-                                <!-- STATUS -->
                                 <td>
                                     <span class="status-badge <?php echo e(bookingStatusClass($status)); ?>">
                                         <?php echo e($status); ?>
                                     </span>
                                 </td>
 
-                                <!-- ACTIONS -->
                                 <td>
 
                                     <div class="action-buttons">
