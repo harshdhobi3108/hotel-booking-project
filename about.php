@@ -1,10 +1,101 @@
 
 <?php
 $pageTitle = "About Us | HotelLux";
+
+require_once __DIR__ . "/includes/config.php";
+
+/* =========================================
+   GUEST RATINGS & WRITTEN REVIEWS
+========================================= */
+
+$guestRatings = [];
+$totalRatings = 0;
+$averageRating = 0;
+
+try {
+
+    // Overall rating summary
+    $summaryQuery = "
+        SELECT
+            COUNT(*) AS total_ratings,
+            AVG(rating) AS average_rating
+        FROM orders
+        WHERE rating BETWEEN 1 AND 5
+        AND LOWER(COALESCE(booking_status, '')) <> 'cancelled'
+    ";
+
+    $summaryResult = $conn->query($summaryQuery);
+
+    if ($summaryResult) {
+        $summary = $summaryResult->fetch_assoc();
+
+        $totalRatings = (int) ($summary['total_ratings'] ?? 0);
+        $averageRating = round((float) ($summary['average_rating'] ?? 0), 1);
+    }
+
+    // Fetch genuine written guest reviews
+    $ratingsQuery = "
+        SELECT
+            o.user_name,
+            o.rating,
+            o.review,
+            o.review_date,
+            o.created_at,
+            r.name AS room_name
+        FROM orders o
+        LEFT JOIN rooms r ON o.room_id = r.id
+        WHERE o.rating BETWEEN 1 AND 5
+        AND o.review IS NOT NULL
+        AND TRIM(o.review) <> ''
+        AND LOWER(COALESCE(o.booking_status, '')) <> 'cancelled'
+        ORDER BY
+            COALESCE(o.review_date, o.created_at) DESC,
+            o.id DESC
+        LIMIT 12
+    ";
+
+    $ratingsResult = $conn->query($ratingsQuery);
+
+    if ($ratingsResult) {
+        while ($row = $ratingsResult->fetch_assoc()) {
+            $guestRatings[] = $row;
+        }
+    }
+
+} catch (Throwable $e) {
+    error_log("HotelLux About Reviews Error: " . $e->getMessage());
+}
+
+
+/* =========================================
+   GUEST NAME FORMATTING
+========================================= */
+
+function formatGuestDisplayName($name) {
+
+    $name = trim((string) $name);
+
+    if ($name === '') {
+        return "HotelLux Guest";
+    }
+
+    $parts = preg_split('/\s+/', $name);
+
+    $firstName = $parts[0];
+
+    if (count($parts) > 1) {
+        $lastInitial = strtoupper(substr($parts[count($parts) - 1], 0, 1));
+        return $firstName . " " . $lastInitial . ".";
+    }
+
+    return $firstName;
+}
+
 require_once __DIR__ . "/includes/header.php";
 ?>
 
 <style>
+
 /* =========================================
    HOTEL LUX - ABOUT PAGE
 ========================================= */
@@ -17,8 +108,6 @@ require_once __DIR__ . "/includes/header.php";
     --about-border: #e9edf2;
     --about-bg: #faf9f7;
 }
-
-/* GENERAL */
 
 .about-page {
     color: var(--about-navy);
@@ -72,6 +161,7 @@ require_once __DIR__ . "/includes/header.php";
     font-size: 14px;
     line-height: 1.95;
 }
+
 
 /* =========================================
    HERO
@@ -175,6 +265,7 @@ require_once __DIR__ . "/includes/header.php";
     color: var(--about-navy);
 }
 
+
 /* =========================================
    INTRODUCTION
 ========================================= */
@@ -201,8 +292,7 @@ require_once __DIR__ . "/includes/header.php";
     inset: 0 45px 35px 0;
     overflow: hidden;
     border-radius: 3px;
-    background:
-        linear-gradient(145deg, #d9d2c8, #a9a29a);
+    background: linear-gradient(145deg, #d9d2c8, #a9a29a);
 }
 
 .about-main-photo img {
@@ -273,6 +363,7 @@ require_once __DIR__ . "/includes/header.php";
     font-size: 11px;
 }
 
+
 /* =========================================
    VALUES
 ========================================= */
@@ -335,6 +426,7 @@ require_once __DIR__ . "/includes/header.php";
     line-height: 1.85;
 }
 
+
 /* =========================================
    EXPERIENCE SECTION
 ========================================= */
@@ -391,20 +483,257 @@ require_once __DIR__ . "/includes/header.php";
     line-height: 1.7;
 }
 
-.about-experience-visual {
+
+/* =========================================
+   GUEST RATINGS CAROUSEL
+========================================= */
+
+.about-ratings-panel {
     position: relative;
     min-height: 440px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 38px;
     overflow: hidden;
-    background:
-        linear-gradient(145deg, #e1d9ce, #a69b8c);
+    background: #f7f5f9;
+    border: 1px solid #eee8f4;
 }
 
-.about-experience-visual img {
+.about-ratings-panel::before {
+    content: "";
     position: absolute;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+    top: -110px;
+    right: -100px;
+    width: 250px;
+    height: 250px;
+    border: 1px solid rgba(118,83,166,.12);
+    border-radius: 50%;
 }
+
+.about-ratings-panel::after {
+    content: "";
+    position: absolute;
+    bottom: -150px;
+    left: -100px;
+    width: 270px;
+    height: 270px;
+    border: 1px solid rgba(118,83,166,.10);
+    border-radius: 50%;
+}
+
+.about-ratings-content {
+    position: relative;
+    z-index: 1;
+}
+
+.about-ratings-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 15px;
+    margin-bottom: 27px;
+}
+
+.about-ratings-label {
+    color: var(--about-purple);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+}
+
+.about-ratings-summary {
+    text-align: right;
+}
+
+.about-ratings-average {
+    display: block;
+    color: var(--about-navy);
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 42px;
+    line-height: 1;
+}
+
+.about-ratings-total {
+    display: block;
+    margin-top: 7px;
+    color: var(--about-muted);
+    font-size: 10px;
+}
+
+.about-ratings-divider {
+    width: 100%;
+    height: 1px;
+    margin-bottom: 28px;
+    background: #e8e1ee;
+}
+
+.about-rating-stars {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 19px;
+    color: #bd9654;
+    font-size: 19px;
+    letter-spacing: 2px;
+}
+
+.about-rating-card {
+    display: none;
+    animation: ratingFade .4s ease;
+}
+
+.about-rating-card.active {
+    display: block;
+}
+
+@keyframes ratingFade {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.about-rating-statement {
+    min-height: 100px;
+    margin: 0 0 26px;
+    color: #445168;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 20px;
+    line-height: 1.7;
+    overflow-wrap: break-word;
+}
+
+.about-rating-guest {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+}
+
+.about-rating-avatar {
+    width: 43px;
+    height: 43px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--about-navy);
+    color: #fff;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 18px;
+}
+
+.about-rating-guest-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.about-rating-guest-info strong {
+    display: block;
+    color: var(--about-navy);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.about-rating-guest-info span {
+    display: block;
+    margin-top: 5px;
+    color: var(--about-muted);
+    font-size: 10px;
+}
+
+.about-rating-date {
+    display: block;
+    margin-top: 5px;
+    color: var(--about-muted);
+    font-size: 10px;
+}
+
+.about-rating-guest-score {
+    color: #bd9654;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.about-rating-controls {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 31px;
+}
+
+.about-rating-counter {
+    color: var(--about-muted);
+    font-size: 11px;
+}
+
+.about-rating-buttons {
+    display: flex;
+    gap: 9px;
+}
+
+.about-rating-button {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border: 1px solid #ded5e8;
+    border-radius: 50%;
+    background: #fff;
+    color: var(--about-navy);
+    cursor: pointer;
+    font-size: 17px;
+    transition: .2s ease;
+}
+
+.about-rating-button:hover {
+    border-color: var(--about-purple);
+    background: var(--about-purple);
+    color: #fff;
+}
+
+.about-rating-empty {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+}
+
+.about-rating-empty-mark {
+    width: 57px;
+    height: 57px;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 19px;
+    border: 1px solid #ded3e9;
+    border-radius: 50%;
+    color: var(--about-purple);
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 26px;
+}
+
+.about-rating-empty h3 {
+    margin: 0 0 11px;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 25px;
+    font-weight: 600;
+}
+
+.about-rating-empty p {
+    max-width: 280px;
+    margin: 0 auto;
+    color: var(--about-muted);
+    font-size: 12px;
+    line-height: 1.8;
+}
+
 
 /* =========================================
    BRAND PROMISE
@@ -473,6 +802,7 @@ require_once __DIR__ . "/includes/header.php";
     line-height: 1.9;
 }
 
+
 /* =========================================
    CTA
 ========================================= */
@@ -506,11 +836,13 @@ require_once __DIR__ . "/includes/header.php";
     line-height: 1.8;
 }
 
+
 /* =========================================
    RESPONSIVE
 ========================================= */
 
 @media (max-width: 900px) {
+
     .about-intro-grid,
     .about-experience-grid {
         gap: 45px;
@@ -521,12 +853,17 @@ require_once __DIR__ . "/includes/header.php";
     }
 
     .about-intro-visual,
-    .about-experience-visual {
+    .about-ratings-panel {
         min-height: 370px;
+    }
+
+    .about-ratings-panel {
+        padding: 28px;
     }
 }
 
 @media (max-width: 650px) {
+
     .about-container {
         width: calc(100% - 36px);
     }
@@ -561,9 +898,26 @@ require_once __DIR__ . "/includes/header.php";
         gap: 42px;
     }
 
-    .about-intro-visual,
-    .about-experience-visual {
+    .about-intro-visual {
         min-height: 340px;
+    }
+
+    .about-ratings-panel {
+        min-height: 390px;
+        padding: 27px 23px;
+    }
+
+    .about-rating-statement {
+        min-height: 90px;
+        font-size: 19px;
+    }
+
+    .about-rating-guest {
+        gap: 10px;
+    }
+
+    .about-rating-guest-score {
+        font-size: 11px;
     }
 
     .about-values-grid {
@@ -600,15 +954,22 @@ require_once __DIR__ . "/includes/header.php";
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .about-page * {
+
+    .about-page *,
+    .about-page *::before,
+    .about-page *::after {
         transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
     }
 }
+
 </style>
+
 
 <main class="about-page">
 
     <!-- HERO -->
+
     <section class="about-hero">
 
         <div class="about-hero-content">
@@ -648,6 +1009,7 @@ require_once __DIR__ . "/includes/header.php";
 
 
     <!-- OUR STORY -->
+
     <section class="about-intro">
 
         <div class="about-container">
@@ -657,17 +1019,24 @@ require_once __DIR__ . "/includes/header.php";
                 <div class="about-intro-visual">
 
                     <div class="about-main-photo">
+
                         <img
                             src="/hotel-booking/assets/images/hotel.jpg"
                             alt="HotelLux hospitality and interior"
                             loading="lazy"
                             onerror="this.style.display='none';"
                         >
+
                     </div>
 
                     <div class="about-photo-caption">
+
                         <strong>HotelLux</strong>
-                        <span>Thoughtful hospitality, every stay</span>
+
+                        <span>
+                            Thoughtful hospitality, every stay
+                        </span>
+
                     </div>
 
                 </div>
@@ -719,6 +1088,7 @@ require_once __DIR__ . "/includes/header.php";
 
 
     <!-- OUR VALUES -->
+
     <section class="about-values">
 
         <div class="about-container">
@@ -796,6 +1166,7 @@ require_once __DIR__ . "/includes/header.php";
 
 
     <!-- GUEST EXPERIENCE -->
+
     <section class="about-experience">
 
         <div class="about-container">
@@ -829,6 +1200,7 @@ require_once __DIR__ . "/includes/header.php";
 
                             <div>
                                 <h4>Find Your Ideal Room</h4>
+
                                 <p>
                                     Explore room options and choose
                                     the stay that suits your needs.
@@ -844,6 +1216,7 @@ require_once __DIR__ . "/includes/header.php";
 
                             <div>
                                 <h4>Convenient Reservations</h4>
+
                                 <p>
                                     A simple booking process designed
                                     to make planning your stay easier.
@@ -859,6 +1232,7 @@ require_once __DIR__ . "/includes/header.php";
 
                             <div>
                                 <h4>Manage Your Stay</h4>
+
                                 <p>
                                     Access your booking information
                                     and reservation details through
@@ -873,14 +1247,251 @@ require_once __DIR__ . "/includes/header.php";
                 </div>
 
 
-                <div class="about-experience-visual">
+                <!-- ACTUAL GUEST REVIEWS -->
 
-                    <img
-                        src="/hotel-booking/assets/images/hotel.jpg"
-                        alt="HotelLux interior"
-                        loading="lazy"
-                        onerror="this.style.display='none';"
-                    >
+                <div class="about-ratings-panel">
+
+                    <?php if (!empty($guestRatings)): ?>
+
+                        <div class="about-ratings-content">
+
+                            <div class="about-ratings-top">
+
+                                <div>
+
+                                    <span class="about-ratings-label">
+                                        Guest Feedback
+                                    </span>
+
+                                    <h3 style="
+                                        margin: 10px 0 0;
+                                        font-family: 'Playfair Display', Georgia, serif;
+                                        font-size: 25px;
+                                        font-weight: 600;
+                                    ">
+                                        Rated by our guests
+                                    </h3>
+
+                                </div>
+
+
+                                <div class="about-ratings-summary">
+
+                                    <span class="about-ratings-average">
+                                        <?= number_format($averageRating, 1) ?>
+                                    </span>
+
+                                    <span class="about-ratings-total">
+                                        Out of 5 · <?= $totalRatings ?>
+                                        <?= $totalRatings === 1 ? 'rating' : 'ratings' ?>
+                                    </span>
+
+                                </div>
+
+                            </div>
+
+
+                            <div class="about-ratings-divider"></div>
+
+
+                            <div class="about-rating-carousel"
+                                 id="aboutRatingCarousel">
+
+                                <?php foreach ($guestRatings as $index => $guest): ?>
+
+                                    <?php
+
+                                        $guestName = formatGuestDisplayName(
+                                            $guest['user_name']
+                                        );
+
+                                        $roomName = !empty($guest['room_name'])
+                                            ? $guest['room_name']
+                                            : 'HotelLux Room';
+
+                                        $rating = (int) $guest['rating'];
+
+                                        $guestInitial = strtoupper(
+                                            substr($guestName, 0, 1)
+                                        );
+
+                                        $reviewText = trim(
+                                            (string) $guest['review']
+                                        );
+
+                                        $reviewDate = !empty($guest['review_date'])
+                                            ? $guest['review_date']
+                                            : $guest['created_at'];
+
+                                        $formattedDate = !empty($reviewDate)
+                                            ? date('d M Y', strtotime($reviewDate))
+                                            : '';
+
+                                        $escapedReview = htmlspecialchars(
+                                            $reviewText,
+                                            ENT_QUOTES,
+                                            'UTF-8'
+                                        );
+
+                                    ?>
+
+
+                                    <article class="about-rating-card <?= $index === 0 ? 'active' : '' ?>">
+
+                                        <div class="about-rating-stars"
+                                             aria-label="<?= $rating ?> out of 5 stars">
+
+                                            <?php for ($star = 1; $star <= 5; $star++): ?>
+
+                                                <?= $star <= $rating ? '★' : '☆' ?>
+
+                                            <?php endfor; ?>
+
+                                        </div>
+
+
+                                        <p class="about-rating-statement">
+                                            “<?= nl2br($escapedReview) ?>”
+                                        </p>
+
+
+                                        <div class="about-rating-guest">
+
+                                            <div class="about-rating-avatar">
+
+                                                <?= htmlspecialchars(
+                                                    $guestInitial,
+                                                    ENT_QUOTES,
+                                                    'UTF-8'
+                                                ) ?>
+
+                                            </div>
+
+
+                                            <div class="about-rating-guest-info">
+
+                                                <strong>
+                                                    <?= htmlspecialchars(
+                                                        $guestName,
+                                                        ENT_QUOTES,
+                                                        'UTF-8'
+                                                    ) ?>
+                                                </strong>
+
+                                                <span>
+                                                    <?= htmlspecialchars(
+                                                        $roomName,
+                                                        ENT_QUOTES,
+                                                        'UTF-8'
+                                                    ) ?>
+                                                </span>
+
+                                                <?php if ($formattedDate): ?>
+
+                                                    <span class="about-rating-date">
+                                                        Reviewed on
+                                                        <?= htmlspecialchars(
+                                                            $formattedDate,
+                                                            ENT_QUOTES,
+                                                            'UTF-8'
+                                                        ) ?>
+                                                    </span>
+
+                                                <?php endif; ?>
+
+                                            </div>
+
+
+                                            <div class="about-rating-guest-score">
+                                                <?= $rating ?>/5
+                                            </div>
+
+                                        </div>
+
+                                    </article>
+
+                                <?php endforeach; ?>
+
+                            </div>
+
+
+                            <?php if (count($guestRatings) > 1): ?>
+
+                                <div class="about-rating-controls">
+
+                                    <span class="about-rating-counter"
+                                          id="aboutRatingCounter">
+
+                                        01 /
+                                        <?= str_pad(
+                                            count($guestRatings),
+                                            2,
+                                            '0',
+                                            STR_PAD_LEFT
+                                        ) ?>
+
+                                    </span>
+
+
+                                    <div class="about-rating-buttons">
+
+                                        <button
+                                            type="button"
+                                            class="about-rating-button"
+                                            id="aboutRatingPrev"
+                                            aria-label="Previous guest review">
+
+                                            &#8592;
+
+                                        </button>
+
+
+                                        <button
+                                            type="button"
+                                            class="about-rating-button"
+                                            id="aboutRatingNext"
+                                            aria-label="Next guest review">
+
+                                            &#8594;
+
+                                        </button>
+
+                                    </div>
+
+                                </div>
+
+                            <?php endif; ?>
+
+                        </div>
+
+
+                    <?php else: ?>
+
+
+                        <div class="about-rating-empty">
+
+                            <div class="about-rating-empty-mark">
+                                H
+                            </div>
+
+                            <span class="about-ratings-label">
+                                Guest Feedback
+                            </span>
+
+                            <h3>
+                                Your Experience Matters
+                            </h3>
+
+                            <p>
+                                Written guest reviews will appear here
+                                as visitors share their experience
+                                with HotelLux.
+                            </p>
+
+                        </div>
+
+
+                    <?php endif; ?>
 
                 </div>
 
@@ -892,6 +1503,7 @@ require_once __DIR__ . "/includes/header.php";
 
 
     <!-- BRAND PROMISE -->
+
     <section class="about-promise">
 
         <div class="about-promise-content">
@@ -918,6 +1530,7 @@ require_once __DIR__ . "/includes/header.php";
 
 
     <!-- CALL TO ACTION -->
+
     <section class="about-cta">
 
         <div class="about-container">
@@ -937,7 +1550,9 @@ require_once __DIR__ . "/includes/header.php";
 
                 <a href="/hotel-booking/rooms.php"
                    class="about-btn about-btn-primary">
+
                     Explore Available Rooms →
+
                 </a>
 
             </div>
@@ -947,5 +1562,125 @@ require_once __DIR__ . "/includes/header.php";
     </section>
 
 </main>
+
+
+<script>
+
+/* =========================================
+   GUEST REVIEWS CAROUSEL
+========================================= */
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const carousel = document.getElementById("aboutRatingCarousel");
+
+    if (!carousel) return;
+
+    const cards = carousel.querySelectorAll(".about-rating-card");
+
+    if (cards.length <= 1) return;
+
+    const prevButton = document.getElementById("aboutRatingPrev");
+    const nextButton = document.getElementById("aboutRatingNext");
+    const counter = document.getElementById("aboutRatingCounter");
+
+    const panel = document.querySelector(".about-ratings-panel");
+
+    let currentIndex = 0;
+    let autoSlide = null;
+
+    function showRating(index) {
+
+        cards[currentIndex].classList.remove("active");
+
+        currentIndex = (index + cards.length) % cards.length;
+
+        cards[currentIndex].classList.add("active");
+
+        if (counter) {
+
+            counter.textContent =
+                String(currentIndex + 1).padStart(2, "0") +
+                " / " +
+                String(cards.length).padStart(2, "0");
+
+        }
+    }
+
+
+    function stopAutoSlide() {
+
+        if (autoSlide) {
+            clearInterval(autoSlide);
+            autoSlide = null;
+        }
+
+    }
+
+
+    function startAutoSlide() {
+
+        stopAutoSlide();
+
+        if (
+            !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ) {
+
+            autoSlide = setInterval(function () {
+
+                showRating(currentIndex + 1);
+
+            }, 5000);
+
+        }
+
+    }
+
+
+    if (prevButton) {
+
+        prevButton.addEventListener("click", function () {
+
+            showRating(currentIndex - 1);
+
+            startAutoSlide();
+
+        });
+
+    }
+
+
+    if (nextButton) {
+
+        nextButton.addEventListener("click", function () {
+
+            showRating(currentIndex + 1);
+
+            startAutoSlide();
+
+        });
+
+    }
+
+
+    if (panel) {
+
+        panel.addEventListener("mouseenter", stopAutoSlide);
+
+        panel.addEventListener("mouseleave", startAutoSlide);
+
+        panel.addEventListener("focusin", stopAutoSlide);
+
+        panel.addEventListener("focusout", startAutoSlide);
+
+    }
+
+
+    startAutoSlide();
+
+});
+
+</script>
+
 
 <?php require_once __DIR__ . "/includes/footer.php"; ?>

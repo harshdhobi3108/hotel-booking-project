@@ -273,7 +273,12 @@ include("includes/header.php");
 #hl-bookings .image-overlay {
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, rgba(0,0,0,.17), transparent 42%, rgba(0,0,0,.13));
+    background: linear-gradient(
+        180deg,
+        rgba(0,0,0,.17),
+        transparent 42%,
+        rgba(0,0,0,.13)
+    );
     pointer-events: none;
 }
 
@@ -497,33 +502,13 @@ include("includes/header.php");
     border-color: #eab8b5;
 }
 
-/* ================= RATING ================= */
-
-#hl-bookings .rating-wrap {
-    margin-top: 18px;
-    padding: 16px;
-    border: 1px solid #eee8f6;
-    border-radius: 9px;
-    background: #fbf9fe;
-}
-
-#hl-bookings .rating-title {
-    color: var(--navy);
-    font-size: 13px;
-    font-weight: 800;
-    margin-bottom: 5px;
-}
-
-#hl-bookings .rating-description {
-    color: var(--muted);
-    font-size: 11px;
-    margin-bottom: 12px;
-}
+/* ================= STAR RATING ================= */
 
 #hl-bookings .star-rating {
     display: flex;
     align-items: center;
     gap: 7px;
+    margin: 12px 0;
 }
 
 #hl-bookings .star-rating span {
@@ -536,20 +521,104 @@ include("includes/header.php");
 }
 
 #hl-bookings .star-rating span:hover {
-    transform: scale(1.15);
+    transform: scale(1.12);
 }
 
 #hl-bookings .star-rating span.selected {
     color: #e9ad35;
 }
 
-#hl-bookings .star-rating.is-submitting {
-    opacity: .55;
-    pointer-events: none;
+#hl-bookings .star-rating span:focus-visible {
+    outline: 2px solid var(--purple);
+    outline-offset: 4px;
+    border-radius: 3px;
 }
 
+/* ================= REVIEW FORM ================= */
+
+#hl-bookings .review-form {
+    margin-top: 18px;
+    padding: 19px;
+    border: 1px solid #e9e3f1;
+    border-radius: 10px;
+    background: #fcfbfe;
+}
+
+#hl-bookings .review-heading {
+    color: var(--navy);
+    font-size: 14px;
+    font-weight: 800;
+    margin-bottom: 6px;
+}
+
+#hl-bookings .review-description {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.6;
+    margin-bottom: 13px;
+}
+
+#hl-bookings .review-textarea {
+    display: block;
+    width: 100%;
+    min-height: 105px;
+    resize: vertical;
+    padding: 13px;
+    border: 1px solid #e5e3eb;
+    border-radius: 7px;
+    outline: none;
+    background: #fff;
+    color: var(--navy);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    line-height: 1.6;
+    transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+#hl-bookings .review-textarea:focus {
+    border-color: var(--purple);
+    box-shadow: 0 0 0 3px rgba(112,84,163,.09);
+}
+
+#hl-bookings .review-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+#hl-bookings .review-counter {
+    color: #929aaa;
+    font-size: 10px;
+}
+
+#hl-bookings .submit-review-btn {
+    border: 0;
+    border-radius: 6px;
+    padding: 11px 16px;
+    background: var(--navy);
+    color: #fff;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+#hl-bookings .submit-review-btn:hover {
+    background: var(--purple);
+}
+
+#hl-bookings .submit-review-btn:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+/* ================= SAVED REVIEW ================= */
+
 #hl-bookings .rating-result {
-    margin-top: 15px;
+    margin-top: 18px;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -561,6 +630,43 @@ include("includes/header.php");
 #hl-bookings .rating-result i {
     color: #e9ad35;
     font-size: 14px;
+}
+
+#hl-bookings .saved-review {
+    margin-top: 14px;
+    padding: 17px;
+    background: #f8f9fb;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+}
+
+#hl-bookings .saved-review-title {
+    color: var(--navy);
+    font-size: 12px;
+    font-weight: 800;
+    margin-bottom: 9px;
+}
+
+#hl-bookings .saved-review-stars {
+    color: #dba53c;
+    font-size: 16px;
+    letter-spacing: 2px;
+    margin-bottom: 10px;
+}
+
+#hl-bookings .saved-review-text {
+    color: #5e6879;
+    font-size: 12px;
+    line-height: 1.75;
+    overflow-wrap: anywhere;
+}
+
+#hl-bookings .saved-review-date {
+    color: #929aaa;
+    font-size: 10px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #e9ebf1;
 }
 
 /* ================= EMPTY STATE ================= */
@@ -599,10 +705,6 @@ include("includes/header.php");
     line-height: 1.7;
     margin: 0 auto 23px;
     max-width: 390px;
-}
-
-#hl-bookings .empty-state .browse-btn {
-    display: inline-flex;
 }
 
 /* ================= RESPONSIVE ================= */
@@ -696,6 +798,19 @@ include("includes/header.php");
 
     #hl-bookings .empty-state {
         padding: 55px 20px;
+    }
+
+    #hl-bookings .review-form {
+        padding: 15px;
+    }
+
+    #hl-bookings .review-footer {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    #hl-bookings .submit-review-btn {
+        width: 100%;
     }
 }
 </style>
@@ -791,6 +906,7 @@ include("includes/header.php");
                     }
 
                     /* IMAGE PATH */
+
                     $image = trim($row['image'] ?? '');
 
                     if ($image !== '' && preg_match('/^https?:\/\//i', $image)) {
@@ -811,6 +927,8 @@ include("includes/header.php");
                     $bookingId = (int) $row['id'];
                     $amount = (float) ($row['amount'] ?? 0);
                     $rating = (int) ($row['rating'] ?? 0);
+                    $review = trim($row['review'] ?? '');
+                    $reviewDate = $row['review_date'] ?? '';
 
                 ?>
 
@@ -842,16 +960,17 @@ include("includes/header.php");
                         <div class="booking-body">
 
                             <h3 class="room-name">
-                                <?php echo htmlspecialchars($roomName); ?>
+                                <?php echo htmlspecialchars($roomName, ENT_QUOTES, 'UTF-8'); ?>
                             </h3>
 
                             <div class="room-location">
                                 <i class="fa-solid fa-location-dot"></i>
-                                <?php echo htmlspecialchars($location); ?>
+                                <?php echo htmlspecialchars($location, ENT_QUOTES, 'UTF-8'); ?>
                             </div>
 
                             <!-- AMENITIES -->
                             <div class="amenities">
+
                                 <span class="amenity">
                                     <i class="fa-solid fa-wifi"></i>
                                     WiFi
@@ -866,6 +985,7 @@ include("includes/header.php");
                                     <i class="fa-solid fa-mug-hot"></i>
                                     Breakfast
                                 </span>
+
                             </div>
 
                             <!-- DETAILS -->
@@ -900,7 +1020,7 @@ include("includes/header.php");
                                 <div class="detail-item">
                                     <span class="detail-label">Booking Time</span>
                                     <span class="detail-value">
-                                        <?php echo htmlspecialchars($bookingTime ?: '—'); ?>
+                                        <?php echo htmlspecialchars($bookingTime ?: '—', ENT_QUOTES, 'UTF-8'); ?>
                                     </span>
                                 </div>
 
@@ -915,6 +1035,7 @@ include("includes/header.php");
 
                             <!-- PRICE -->
                             <div class="price-row">
+
                                 <div>
                                     <span class="price-label">Booking Amount</span>
                                     <span class="price-amount">
@@ -925,6 +1046,7 @@ include("includes/header.php");
                                 <div class="price-note">
                                     Amount recorded<br>for this reservation
                                 </div>
+
                             </div>
 
                             <!-- ACTIONS -->
@@ -953,41 +1075,127 @@ include("includes/header.php");
 
                             </div>
 
-                            <!-- EXISTING RATING -->
-                            <?php if ($rating > 0): ?>
+                            <!-- ================= GUEST REVIEW ================= -->
+
+                            <?php if ($review !== '' && $rating > 0): ?>
+
+                                <!-- ALREADY SUBMITTED -->
 
                                 <div class="rating-result">
                                     <i class="fa-solid fa-star"></i>
-                                    Your Rating:
-                                    <?php echo $rating; ?>/5
+                                    Your Rating: <?php echo $rating; ?>/5
                                 </div>
 
-                            <?php elseif ($status === 'confirmed'): ?>
+                                <div class="saved-review">
 
-                                <div class="rating-wrap">
-
-                                    <div class="rating-title">
-                                        Rate Your Stay
+                                    <div class="saved-review-title">
+                                        <i class="fa-solid fa-quote-left"></i>
+                                        Your Submitted Feedback
                                     </div>
 
-                                    <div class="rating-description">
-                                        Share your experience with HotelLux.
+                                    <div class="saved-review-stars">
+                                        <?php echo str_repeat('★', $rating); ?>
+                                        <?php echo str_repeat('☆', 5 - $rating); ?>
                                     </div>
+
+                                    <div class="saved-review-text">
+                                        <?php
+                                        echo nl2br(
+                                            htmlspecialchars($review, ENT_QUOTES, 'UTF-8')
+                                        );
+                                        ?>
+                                    </div>
+
+                                    <?php if (!empty($reviewDate)): ?>
+
+                                        <div class="saved-review-date">
+                                            Submitted on
+                                            <?php echo date('d M Y', strtotime($reviewDate)); ?>
+                                        </div>
+
+                                    <?php endif; ?>
+
+                                </div>
+
+                            <?php elseif ($status !== 'cancelled'): ?>
+
+                                <!-- REVIEW FORM -->
+
+                                <div class="review-form">
+
+                                    <div class="review-heading">
+                                        <?php
+                                        echo $rating > 0
+                                            ? 'Complete Your Guest Review'
+                                            : 'Share Your Experience';
+                                        ?>
+                                    </div>
+
+                                    <div class="review-description">
+                                        <?php if ($rating > 0): ?>
+
+                                            Your star rating is already saved.
+                                            Add your written feedback to complete your review.
+
+                                        <?php else: ?>
+
+                                            Tell us about your stay, room comfort
+                                            and overall experience at HotelLux.
+
+                                        <?php endif; ?>
+                                    </div>
+
+                                    <!-- STAR SELECTION -->
 
                                     <div
                                         class="star-rating ajax-rating"
                                         data-id="<?php echo $bookingId; ?>"
+                                        data-current-rating="<?php echo $rating; ?>"
                                         role="group"
                                         aria-label="Rate your stay"
                                     >
+
                                         <?php for ($i = 1; $i <= 5; $i++): ?>
+
                                             <span
                                                 data-value="<?php echo $i; ?>"
+                                                class="<?php echo $i <= $rating ? 'selected' : ''; ?>"
                                                 role="button"
                                                 tabindex="0"
                                                 aria-label="<?php echo $i; ?> stars"
                                             >★</span>
+
                                         <?php endfor; ?>
+
+                                    </div>
+
+                                    <!-- WRITTEN FEEDBACK -->
+
+                                    <textarea
+                                        class="review-textarea"
+                                        maxlength="1000"
+                                        minlength="10"
+                                        placeholder="Write your experience here (minimum 10 characters)..."
+                                        aria-label="Write your guest feedback"
+                                    ></textarea>
+
+                                    <!-- REVIEW FOOTER -->
+
+                                    <div class="review-footer">
+
+                                        <span class="review-counter">
+                                            <span class="character-count">0</span>/1000
+                                        </span>
+
+                                        <button
+                                            type="button"
+                                            class="submit-review-btn"
+                                            disabled
+                                        >
+                                            Submit Feedback
+                                            <i class="fa-solid fa-arrow-right"></i>
+                                        </button>
+
                                     </div>
 
                                 </div>
@@ -1004,6 +1212,7 @@ include("includes/header.php");
         <?php else: ?>
 
             <!-- EMPTY STATE -->
+
             <div class="empty-state">
 
                 <div class="empty-icon">
@@ -1033,7 +1242,10 @@ include("includes/header.php");
 <script>
 document.addEventListener("DOMContentLoaded", function () {
 
+    /* ================= TOAST ================= */
+
     function showToast(message, icon = "success") {
+
         if (typeof Swal === "undefined") {
             alert(message);
             return;
@@ -1059,10 +1271,12 @@ document.addEventListener("DOMContentLoaded", function () {
             const bookingId = this.dataset.id;
 
             if (typeof Swal === "undefined") {
+
                 if (confirm("Are you sure you want to cancel this booking?")) {
                     window.location.href =
                         "cancel_booking.php?id=" + encodeURIComponent(bookingId);
                 }
+
                 return;
             }
 
@@ -1099,87 +1313,191 @@ document.addEventListener("DOMContentLoaded", function () {
 
     });
 
-    /* ================= RATING ================= */
+    /* ================= GUEST RATING & WRITTEN REVIEW ================= */
 
-    document.querySelectorAll(".ajax-rating").forEach(function (box) {
+    document.querySelectorAll(".review-form").forEach(function (form) {
 
+        const box = form.querySelector(".ajax-rating");
         const stars = box.querySelectorAll("span");
+        const textarea = form.querySelector(".review-textarea");
+        const counter = form.querySelector(".character-count");
+        const submitBtn = form.querySelector(".submit-review-btn");
+
         const orderId = box.dataset.id;
 
-        async function submitRating(rating) {
+        let selectedRating = Number(box.dataset.currentRating || 0);
+        let isSubmitting = false;
 
-            if (box.classList.contains("is-submitting")) {
+        /* INITIAL STAR STATE */
+
+        function updateStars(rating) {
+
+            stars.forEach(function (star) {
+
+                star.classList.toggle(
+                    "selected",
+                    Number(star.dataset.value) <= rating
+                );
+
+            });
+
+        }
+
+        updateStars(selectedRating);
+
+        /* STAR SELECTION */
+
+        stars.forEach(function (star) {
+
+            function selectStar() {
+
+                if (isSubmitting || selectedRating > 0) {
+                    return;
+                }
+
+                selectedRating = Number(star.dataset.value);
+
+                updateStars(selectedRating);
+                validateForm();
+            }
+
+            star.addEventListener("click", selectStar);
+
+            star.addEventListener("keydown", function (event) {
+
+                if (event.key === "Enter" || event.key === " ") {
+
+                    event.preventDefault();
+                    selectStar();
+
+                }
+
+            });
+
+        });
+
+        /* CHARACTER COUNTER & VALIDATION */
+
+        function validateForm() {
+
+            const length = textarea.value.trim().length;
+
+            counter.textContent = textarea.value.length;
+
+            submitBtn.disabled = !(
+                selectedRating >= 1 &&
+                length >= 10 &&
+                length <= 1000 &&
+                !isSubmitting
+            );
+
+        }
+
+        textarea.addEventListener("input", validateForm);
+
+        /* SUBMIT REVIEW */
+
+        submitBtn.addEventListener("click", async function () {
+
+            if (submitBtn.disabled || isSubmitting) {
                 return;
             }
 
-            box.classList.add("is-submitting");
+            const review = textarea.value.trim();
 
-            stars.forEach(function (star) {
-                star.classList.toggle(
-                    "selected",
-                    Number(star.dataset.value) <= Number(rating)
+            if (selectedRating < 1) {
+                showToast("Please select a star rating.", "warning");
+                return;
+            }
+
+            if (review.length < 10 || review.length > 1000) {
+                showToast(
+                    "Feedback must be between 10 and 1000 characters.",
+                    "warning"
                 );
-            });
+                return;
+            }
+
+            isSubmitting = true;
+
+            submitBtn.disabled = true;
+            submitBtn.innerHTML =
+                '<i class="fa-solid fa-spinner fa-spin"></i> Submitting...';
 
             try {
 
                 const response = await fetch("rate.php", {
+
                     method: "POST",
+
                     headers: {
                         "Content-Type": "application/json"
                     },
+
                     body: JSON.stringify({
                         order_id: orderId,
-                        rating: rating
+                        rating: selectedRating,
+                        review: review
                     })
+
                 });
 
                 const data = await response.json();
 
-                showToast(
-                    data.message || "Rating submitted.",
-                    data.status === "success" ? "success" : "error"
-                );
-
                 if (data.status === "success") {
-                    setTimeout(function () {
-                        window.location.reload();
-                    }, 1200);
-                } else {
-                    box.classList.remove("is-submitting");
 
-                    stars.forEach(function (star) {
-                        star.classList.remove("selected");
-                    });
+                    if (typeof Swal !== "undefined") {
+
+                        await Swal.fire({
+                            icon: "success",
+                            title: "Thank You!",
+                            text: "Your guest feedback has been submitted successfully.",
+                            confirmButtonColor: "#7054a3"
+                        });
+
+                    } else {
+
+                        alert(data.message);
+
+                    }
+
+                    window.location.reload();
+
+                } else {
+
+                    showToast(
+                        data.message || "Unable to submit feedback.",
+                        "error"
+                    );
+
+                    isSubmitting = false;
+
+                    submitBtn.innerHTML =
+                        'Submit Feedback <i class="fa-solid fa-arrow-right"></i>';
+
+                    validateForm();
+
                 }
 
             } catch (error) {
 
-                box.classList.remove("is-submitting");
+                isSubmitting = false;
+
+                submitBtn.innerHTML =
+                    'Submit Feedback <i class="fa-solid fa-arrow-right"></i>';
+
+                validateForm();
 
                 showToast(
-                    "Unable to submit your rating. Please try again.",
+                    "Unable to submit your feedback. Please try again.",
                     "error"
                 );
 
             }
 
-        }
-
-        stars.forEach(function (star) {
-
-            star.addEventListener("click", function () {
-                submitRating(this.dataset.value);
-            });
-
-            star.addEventListener("keydown", function (event) {
-                if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    submitRating(this.dataset.value);
-                }
-            });
-
         });
+
+        validateForm();
 
     });
 
