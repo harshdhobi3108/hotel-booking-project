@@ -23,9 +23,7 @@ $success = isset($_GET['success'])
 
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
@@ -43,40 +41,34 @@ $success = isset($_GET['success'])
           rel="stylesheet">
 
     <style>
-
-        /* =====================================
-           HOTEL LUX - PREMIUM AUTHENTICATION
-        ===================================== */
-
         :root {
-            --navy: #17243a;
-            --navy-light: #263750;
-            --purple: #7653a6;
-            --purple-dark: #604087;
-
-            --text: #29364a;
-            --muted: #8993a2;
-
-            --border: #e8eaf0;
-            --background: #f7f7f9;
-            --white: #ffffff;
+            --lux-navy: #17243a;
+            --lux-navy-deep: #101b2d;
+            --lux-purple: #7653a6;
+            --lux-purple-dark: #62428e;
+            --lux-text: #263449;
+            --lux-muted: #788496;
+            --lux-border: #e7eaf0;
+            --lux-background: #f5f6f8;
+            --lux-white: #ffffff;
         }
 
         * {
+            box-sizing: border-box;
             margin: 0;
             padding: 0;
-            box-sizing: border-box;
         }
 
         html {
+            min-height: 100%;
             scroll-behavior: smooth;
         }
 
         body {
             min-height: 100vh;
             font-family: 'DM Sans', sans-serif;
-            color: var(--text);
-            background: var(--background);
+            color: var(--lux-text);
+            background: var(--lux-background);
         }
 
         a {
@@ -89,18 +81,24 @@ $success = isset($_GET['success'])
             font: inherit;
         }
 
+        button,
+        a {
+            -webkit-tap-highlight-color: transparent;
+        }
+
         /* =====================================
-           MAIN LAYOUT
+           PAGE LAYOUT
         ===================================== */
 
         .auth-layout {
             min-height: 100vh;
             display: grid;
-            grid-template-columns: 1.08fr .92fr;
+            grid-template-columns: minmax(0, 1.05fr) minmax(420px, .95fr);
+            background: var(--lux-white);
         }
 
         /* =====================================
-           LEFT VISUAL PANEL
+           LEFT IMAGE PANEL
         ===================================== */
 
         .visual-panel {
@@ -108,77 +106,77 @@ $success = isset($_GET['success'])
             min-height: 100vh;
             display: flex;
             align-items: flex-end;
-            padding: 65px 70px;
+            padding: clamp(35px, 5.5vw, 82px);
             overflow: hidden;
+            isolation: isolate;
 
             background:
                 linear-gradient(
                     180deg,
                     rgba(13, 23, 39, .08) 0%,
-                    rgba(13, 23, 39, .28) 42%,
-                    rgba(13, 23, 39, .91) 100%
+                    rgba(13, 23, 39, .22) 36%,
+                    rgba(13, 23, 39, .88) 100%
+                ),
+                linear-gradient(
+                    90deg,
+                    rgba(13, 23, 39, .25),
+                    transparent 75%
                 ),
                 url('/hotel-booking/assets/images/hotel.jpg')
                 center / cover no-repeat,
-                var(--navy);
+                var(--lux-navy);
         }
 
-        .visual-panel::before {
-            content: "";
+        .visual-panel::after {
             position: absolute;
-            inset: 0;
-            background: linear-gradient(
-                90deg,
-                rgba(15, 25, 42, .15),
-                transparent
-            );
+            inset: 24px;
+            z-index: -1;
+            border: 1px solid rgba(255, 255, 255, .18);
+            content: "";
             pointer-events: none;
         }
 
         .visual-content {
             position: relative;
-            z-index: 2;
-            max-width: 540px;
+            z-index: 1;
+            width: 100%;
+            max-width: 560px;
             color: #fff;
-            animation: fadeUp .8s ease both;
+            animation: fadeUp .7s ease both;
         }
 
         .visual-tag {
             display: inline-flex;
             align-items: center;
             gap: 10px;
-            margin-bottom: 28px;
-            padding: 10px 15px;
-
-            border: 1px solid rgba(255,255,255,.25);
-            border-radius: 30px;
-
-            background: rgba(255,255,255,.10);
-            backdrop-filter: blur(12px);
-
-            color: rgba(255,255,255,.94);
+            margin-bottom: 27px;
+            padding: 10px 14px;
+            border: 1px solid rgba(255, 255, 255, .25);
+            border-radius: 3px;
+            background: rgba(255, 255, 255, .09);
+            color: rgba(255, 255, 255, .92);
             font-size: 10px;
             font-weight: 700;
-            letter-spacing: 1.5px;
+            letter-spacing: 1.8px;
             text-transform: uppercase;
+            backdrop-filter: blur(10px);
         }
 
         .visual-tag span {
-            width: 7px;
-            height: 7px;
+            width: 6px;
+            height: 6px;
             border-radius: 50%;
-            background: #d7c2fa;
-            box-shadow: 0 0 12px rgba(215,194,250,.7);
+            background: #d8c4f0;
         }
 
         .visual-content h1 {
-            margin-bottom: 21px;
-
-            font-family: 'Playfair Display', serif;
-            font-size: clamp(42px, 5vw, 68px);
+            max-width: 620px;
+            margin-bottom: 22px;
+            font-family: 'Playfair Display', Georgia, serif;
+            font-size: clamp(42px, 5.1vw, 72px);
             font-weight: 500;
-            line-height: 1.12;
-            letter-spacing: -.7px;
+            line-height: 1.1;
+            letter-spacing: -1.3px;
         }
 
         .visual-content h1 span {
@@ -187,28 +185,28 @@ $success = isset($_GET['success'])
         }
 
         .visual-content p {
-            max-width: 420px;
-            color: rgba(255,255,255,.77);
+            max-width: 440px;
+            color: rgba(255, 255, 255, .78);
             font-size: 14px;
-            line-height: 1.95;
+            line-height: 1.9;
         }
 
         .visual-footer {
             display: flex;
             align-items: center;
             gap: 13px;
-            margin-top: 48px;
-
-            color: rgba(255,255,255,.8);
-            font-size: 11px;
-            font-weight: 500;
-            letter-spacing: .5px;
+            margin-top: 42px;
+            color: rgba(255, 255, 255, .78);
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
         }
 
         .visual-footer-line {
             width: 38px;
             height: 1px;
-            background: rgba(255,255,255,.7);
+            background: rgba(255, 255, 255, .7);
         }
 
         /* =====================================
@@ -218,17 +216,16 @@ $success = isset($_GET['success'])
         .form-panel {
             min-height: 100vh;
             display: flex;
-            justify-content: center;
             align-items: center;
-
-            padding: 55px 45px;
+            justify-content: center;
+            padding: 55px clamp(28px, 5vw, 76px);
             background: #fff;
         }
 
         .auth-content {
             width: 100%;
-            max-width: 405px;
-            animation: fadeUp .7s ease both;
+            max-width: 410px;
+            animation: fadeUp .65s ease both;
         }
 
         /* =====================================
@@ -239,37 +236,32 @@ $success = isset($_GET['success'])
             display: inline-flex;
             align-items: center;
             gap: 12px;
-            margin-bottom: 53px;
+            margin-bottom: 48px;
         }
 
         .brand-mark {
-            width: 45px;
-            height: 45px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-
-            border-radius: 11px;
-            background: var(--navy);
+            width: 44px;
+            height: 44px;
+            display: grid;
+            place-items: center;
+            border: 1px solid rgba(118, 83, 166, .25);
+            background: var(--lux-navy);
             color: #fff;
-
-            font-family: 'Playfair Display', serif;
-            font-size: 25px;
+            font-family: 'Playfair Display', Georgia, serif;
+            font-size: 24px;
             font-weight: 600;
-
-            box-shadow: 0 5px 14px rgba(23,36,58,.13);
         }
 
         .brand-name {
-            color: var(--navy);
-            font-family: 'Playfair Display', serif;
+            color: var(--lux-navy);
+            font-family: 'Playfair Display', Georgia, serif;
             font-size: 27px;
             font-weight: 600;
-            letter-spacing: -.5px;
+            letter-spacing: -.6px;
         }
 
         .brand-name span {
-            color: var(--purple);
+            color: var(--lux-purple);
         }
 
         /* =====================================
@@ -277,44 +269,42 @@ $success = isset($_GET['success'])
         ===================================== */
 
         .welcome-text {
-            margin-bottom: 31px;
+            margin-bottom: 29px;
         }
 
-        .welcome-text .eyebrow {
+        .eyebrow {
             display: inline-flex;
             align-items: center;
             gap: 9px;
-
             margin-bottom: 13px;
-            color: var(--purple);
-
+            color: var(--lux-purple);
             font-size: 10px;
             font-weight: 700;
             letter-spacing: 2px;
             text-transform: uppercase;
         }
 
-        .welcome-text .eyebrow::before {
-            content: "";
+        .eyebrow::before {
             width: 22px;
             height: 1px;
-            background: var(--purple);
+            background: var(--lux-purple);
+            content: "";
         }
 
         .welcome-text h2 {
             margin-bottom: 11px;
-            color: var(--navy);
-
-            font-family: 'Playfair Display', serif;
-            font-size: 36px;
+            color: var(--lux-navy);
+            font-family: 'Playfair Display', Georgia, serif;
+            font-size: clamp(30px, 3vw, 37px);
             font-weight: 600;
             line-height: 1.25;
+            letter-spacing: -.5px;
         }
 
         .welcome-text p {
-            color: var(--muted);
+            color: var(--lux-muted);
             font-size: 13px;
-            line-height: 1.8;
+            line-height: 1.85;
         }
 
         /* =====================================
@@ -325,35 +315,33 @@ $success = isset($_GET['success'])
             display: flex;
             align-items: flex-start;
             gap: 11px;
-
-            padding: 14px 15px;
-            margin-bottom: 22px;
-
-            border-radius: 8px;
+            margin-bottom: 20px;
+            padding: 13px 15px;
+            border-radius: 4px;
             font-size: 12px;
-            line-height: 1.6;
+            line-height: 1.65;
         }
 
         .alert-icon {
             flex-shrink: 0;
-            font-size: 15px;
+            font-size: 14px;
             font-weight: 700;
         }
 
         .alert-success {
-            color: #26744e;
-            background: #f0faf4;
-            border: 1px solid #d1ebda;
+            border: 1px solid #d5eadc;
+            background: #f3faf5;
+            color: #28734d;
         }
 
         .alert-error {
-            color: #b13c45;
-            background: #fff4f4;
-            border: 1px solid #f2d9db;
+            border: 1px solid #f0d8da;
+            background: #fff5f5;
+            color: #ad3e47;
         }
 
         /* =====================================
-           FORM
+           FORM FIELDS
         ===================================== */
 
         .login-form {
@@ -361,14 +349,13 @@ $success = isset($_GET['success'])
         }
 
         .form-group {
-            margin-bottom: 21px;
+            margin-bottom: 19px;
         }
 
         .form-group label {
             display: block;
             margin-bottom: 9px;
-
-            color: #39465a;
+            color: #354257;
             font-size: 12px;
             font-weight: 700;
         }
@@ -379,61 +366,51 @@ $success = isset($_GET['success'])
 
         .input-wrapper input {
             width: 100%;
-            height: 53px;
-
+            height: 52px;
             padding: 0 15px;
-
-            border: 1px solid var(--border);
-            border-radius: 8px;
+            border: 1px solid var(--lux-border);
+            border-radius: 4px;
             outline: none;
-
             background: #fff;
-            color: var(--text);
-
+            color: var(--lux-text);
             font-family: inherit;
             font-size: 13px;
-
-            transition: border-color .2s, box-shadow .2s, background .2s;
+            transition: border-color .2s ease, box-shadow .2s ease;
         }
 
         .input-wrapper input::placeholder {
-            color: #a6afbb;
+            color: #a1aab7;
         }
 
         .input-wrapper input:hover {
-            border-color: #cbd0dc;
+            border-color: #cbd1dc;
         }
 
         .input-wrapper input:focus {
-            border-color: var(--purple);
-            background: #fff;
-
-            box-shadow: 0 0 0 4px rgba(118,83,166,.09);
+            border-color: var(--lux-purple);
+            box-shadow: 0 0 0 3px rgba(118, 83, 166, .09);
         }
 
         .password-input {
-            padding-right: 76px !important;
+            padding-right: 75px !important;
         }
 
         .password-toggle {
             position: absolute;
             top: 50%;
-            right: 14px;
+            right: 13px;
             transform: translateY(-50%);
-
             padding: 5px;
-            border: none;
+            border: 0;
             background: transparent;
-
-            color: var(--purple);
+            color: var(--lux-purple);
             font-size: 11px;
             font-weight: 700;
-
             cursor: pointer;
         }
 
         .password-toggle:hover {
-            color: var(--purple-dark);
+            color: var(--lux-purple-dark);
         }
 
         /* =====================================
@@ -442,114 +419,87 @@ $success = isset($_GET['success'])
 
         .login-btn {
             width: 100%;
-            min-height: 53px;
-
+            min-height: 52px;
             display: flex;
             align-items: center;
             justify-content: center;
             gap: 11px;
-
             margin-top: 5px;
-            border: 1px solid var(--navy);
-            border-radius: 8px;
-
-            background: var(--navy);
+            border: 1px solid var(--lux-navy);
+            border-radius: 4px;
+            background: var(--lux-navy);
             color: #fff;
-
             font-family: inherit;
-            font-size: 13px;
+            font-size: 12px;
             font-weight: 700;
-
+            letter-spacing: .4px;
             cursor: pointer;
-
-            transition: background .2s, transform .2s, box-shadow .2s;
+            transition: background .2s ease, border-color .2s ease, transform .2s ease;
         }
 
         .login-btn:hover {
-            transform: translateY(-2px);
-            border-color: var(--purple);
-            background: var(--purple);
-
-            box-shadow: 0 8px 20px rgba(23,36,58,.13);
+            transform: translateY(-1px);
+            border-color: var(--lux-purple);
+            background: var(--lux-purple);
         }
 
         .login-btn svg {
-            width: 17px;
-            height: 17px;
-            transition: transform .2s;
+            width: 16px;
+            height: 16px;
+            transition: transform .2s ease;
         }
 
         .login-btn:hover svg {
             transform: translateX(3px);
         }
 
-        .login-btn:focus-visible,
-        .google-btn:focus-visible,
-        .password-toggle:focus-visible,
-        .bottom-links a:focus-visible {
-            outline: 3px solid rgba(118,83,166,.3);
-            outline-offset: 3px;
-        }
-
         /* =====================================
-           DIVIDER
+           GOOGLE SIGN IN
         ===================================== */
 
         .divider {
             display: flex;
             align-items: center;
-            gap: 15px;
-
-            margin: 27px 0;
-
-            color: #a0a8b5;
+            gap: 14px;
+            margin: 25px 0;
+            color: #9aa3b0;
             font-size: 9px;
             font-weight: 700;
-            letter-spacing: 1.6px;
+            letter-spacing: 1.5px;
         }
 
         .divider::before,
         .divider::after {
-            content: "";
-            height: 1px;
             flex: 1;
-            background: var(--border);
+            height: 1px;
+            background: var(--lux-border);
+            content: "";
         }
-
-        /* =====================================
-           GOOGLE LOGIN
-        ===================================== */
 
         .google-btn {
             width: 100%;
-            min-height: 52px;
-
+            min-height: 51px;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 12px;
-
-            border: 1px solid var(--border);
-            border-radius: 8px;
-
+            gap: 11px;
+            border: 1px solid var(--lux-border);
+            border-radius: 4px;
             background: #fff;
             color: #39465a;
-
             font-size: 12px;
             font-weight: 700;
-
-            transition: background .2s, border-color .2s, transform .2s;
+            transition: background .2s ease, border-color .2s ease;
         }
 
         .google-btn:hover {
-            transform: translateY(-1px);
-            border-color: #cbd0dc;
+            border-color: #cbd1dc;
             background: #f9fafc;
         }
 
         .google-btn img {
-            width: 19px;
-            height: 19px;
+            width: 18px;
+            height: 18px;
             object-fit: contain;
         }
 
@@ -558,7 +508,7 @@ $success = isset($_GET['success'])
         ===================================== */
 
         .bottom-links {
-            margin-top: 29px;
+            margin-top: 27px;
             text-align: center;
         }
 
@@ -569,13 +519,13 @@ $success = isset($_GET['success'])
         }
 
         .bottom-links a {
-            color: var(--purple);
+            color: var(--lux-purple);
             font-weight: 700;
-            transition: color .2s;
+            transition: color .2s ease;
         }
 
         .bottom-links a:hover {
-            color: var(--purple-dark);
+            color: var(--lux-purple-dark);
             text-decoration: underline;
         }
 
@@ -583,24 +533,31 @@ $success = isset($_GET['success'])
             display: inline-flex;
             align-items: center;
             gap: 7px;
-
-            margin-top: 17px;
-
+            margin-top: 15px;
             color: #8b95a3 !important;
             font-size: 11px;
             font-weight: 500 !important;
         }
 
         .back-home:hover {
-            color: var(--navy) !important;
+            color: var(--lux-navy) !important;
             text-decoration: none !important;
         }
 
         .copyright {
-            margin-top: 37px;
+            margin-top: 31px;
             color: #a0a8b5;
             text-align: center;
             font-size: 10px;
+        }
+
+        .login-btn:focus-visible,
+        .google-btn:focus-visible,
+        .password-toggle:focus-visible,
+        .bottom-links a:focus-visible,
+        .brand:focus-visible {
+            outline: 3px solid rgba(118, 83, 166, .3);
+            outline-offset: 3px;
         }
 
         /* =====================================
@@ -610,7 +567,7 @@ $success = isset($_GET['success'])
         @keyframes fadeUp {
             from {
                 opacity: 0;
-                transform: translateY(15px);
+                transform: translateY(12px);
             }
 
             to {
@@ -624,27 +581,24 @@ $success = isset($_GET['success'])
         ===================================== */
 
         @media (max-width: 1050px) {
-
             .auth-layout {
-                grid-template-columns: .9fr 1.1fr;
+                grid-template-columns: minmax(0, .9fr) minmax(400px, 1.1fr);
             }
 
             .visual-panel {
-                padding: 40px;
-            }
-
-            .form-panel {
-                padding: 45px 30px;
+                padding: 42px;
             }
 
             .visual-content h1 {
-                font-size: 47px;
+                font-size: clamp(42px, 5vw, 54px);
             }
 
+            .form-panel {
+                padding: 45px 32px;
+            }
         }
 
         @media (max-width: 760px) {
-
             .auth-layout {
                 grid-template-columns: 1fr;
             }
@@ -663,37 +617,33 @@ $success = isset($_GET['success'])
             }
 
             .brand {
-                margin-bottom: 43px;
+                margin-bottom: 39px;
             }
 
             .welcome-text h2 {
-                font-size: 34px;
+                font-size: 33px;
             }
 
             .copyright {
-                margin-top: 32px;
+                margin-top: 29px;
             }
-
         }
 
         @media (max-width: 380px) {
-
             .form-panel {
                 padding: 30px 19px;
             }
 
             .welcome-text h2 {
-                font-size: 30px;
+                font-size: 29px;
             }
 
             .brand-name {
                 font-size: 24px;
             }
-
         }
 
         @media (prefers-reduced-motion: reduce) {
-
             *,
             *::before,
             *::after {
@@ -701,22 +651,16 @@ $success = isset($_GET['success'])
                 transition-duration: .01ms !important;
                 scroll-behavior: auto !important;
             }
-
         }
-
     </style>
-
 </head>
 
 <body>
 
 <div class="auth-layout">
 
-    <!-- =================================
-         LEFT VISUAL PANEL
-    ================================== -->
-
-    <section class="visual-panel">
+    <!-- LEFT VISUAL PANEL -->
+    <section class="visual-panel" aria-label="HotelLux introduction">
 
         <div class="visual-content">
 
@@ -737,11 +681,8 @@ $success = isset($_GET['success'])
             </p>
 
             <div class="visual-footer">
-
                 <span class="visual-footer-line"></span>
-
                 Comfort. Elegance. Hospitality.
-
             </div>
 
         </div>
@@ -749,30 +690,22 @@ $success = isset($_GET['success'])
     </section>
 
 
-    <!-- =================================
-         RIGHT LOGIN PANEL
-    ================================== -->
-
+    <!-- RIGHT LOGIN PANEL -->
     <main class="form-panel">
 
         <div class="auth-content">
 
-
             <!-- BRAND -->
-
-            <a href="../index.php" class="brand">
-
+            <a href="../index.php" class="brand" aria-label="HotelLux homepage">
                 <div class="brand-mark">H</div>
 
                 <div class="brand-name">
                     Hotel<span>Lux</span>
                 </div>
-
             </a>
 
 
             <!-- INTRODUCTION -->
-
             <div class="welcome-text">
 
                 <div class="eyebrow">
@@ -790,41 +723,28 @@ $success = isset($_GET['success'])
 
 
             <!-- SUCCESS MESSAGE -->
-
             <?php if ($success): ?>
-
                 <div class="alert alert-success" id="successMsg" role="status">
-
                     <span class="alert-icon">✓</span>
-
                     <span>
                         <?php echo htmlspecialchars($success, ENT_QUOTES, 'UTF-8'); ?>
                     </span>
-
                 </div>
-
             <?php endif; ?>
 
 
             <!-- ERROR MESSAGE -->
-
             <?php if ($error): ?>
-
                 <div class="alert alert-error" role="alert">
-
                     <span class="alert-icon">!</span>
-
                     <span>
                         <?php echo htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?>
                     </span>
-
                 </div>
-
             <?php endif; ?>
 
 
             <!-- LOGIN FORM -->
-
             <form
                 action="/hotel-booking/auth/login_process.php"
                 method="POST"
@@ -832,13 +752,9 @@ $success = isset($_GET['success'])
             >
 
                 <div class="form-group">
-
-                    <label for="email">
-                        Email Address
-                    </label>
+                    <label for="email">Email Address</label>
 
                     <div class="input-wrapper">
-
                         <input
                             type="email"
                             id="email"
@@ -848,20 +764,14 @@ $success = isset($_GET['success'])
                             maxlength="150"
                             required
                         >
-
                     </div>
-
                 </div>
 
 
                 <div class="form-group">
-
-                    <label for="password">
-                        Password
-                    </label>
+                    <label for="password">Password</label>
 
                     <div class="input-wrapper">
-
                         <input
                             type="password"
                             id="password"
@@ -882,14 +792,11 @@ $success = isset($_GET['success'])
                         >
                             Show
                         </button>
-
                     </div>
-
                 </div>
 
 
                 <button type="submit" class="login-btn">
-
                     Sign In
 
                     <svg
@@ -904,21 +811,18 @@ $success = isset($_GET['success'])
                         <path d="M5 12h14"/>
                         <path d="m12 5 7 7-7 7"/>
                     </svg>
-
                 </button>
 
             </form>
 
 
             <!-- DIVIDER -->
-
             <div class="divider">
                 OR CONTINUE WITH
             </div>
 
 
             <!-- GOOGLE AUTHENTICATION -->
-
             <a href="google_auth.php" class="google-btn">
 
                 <img
@@ -932,7 +836,6 @@ $success = isset($_GET['success'])
 
 
             <!-- ACCOUNT LINKS -->
-
             <div class="bottom-links">
 
                 <p>
@@ -948,12 +851,8 @@ $success = isset($_GET['success'])
 
 
             <!-- COPYRIGHT -->
-
             <div class="copyright">
-
-                © <?php echo date('Y'); ?> HotelLux.
-                All rights reserved.
-
+                © <?php echo date('Y'); ?> HotelLux. All rights reserved.
             </div>
 
         </div>
@@ -964,20 +863,14 @@ $success = isset($_GET['success'])
 
 
 <script>
-
-    // =====================================
     // SHOW / HIDE PASSWORD
-    // =====================================
-
     const passwordInput = document.getElementById('password');
     const togglePassword = document.getElementById('togglePassword');
 
     togglePassword.addEventListener('click', function () {
-
         const isHidden = passwordInput.type === 'password';
 
         passwordInput.type = isHidden ? 'text' : 'password';
-
         this.textContent = isHidden ? 'Hide' : 'Show';
 
         this.setAttribute(
@@ -989,31 +882,22 @@ $success = isset($_GET['success'])
             'aria-pressed',
             isHidden ? 'true' : 'false'
         );
-
     });
 
 
-    // =====================================
     // AUTO-HIDE SUCCESS MESSAGE
-    // =====================================
-
     setTimeout(function () {
-
         const message = document.getElementById('successMsg');
 
         if (message) {
-
             message.style.transition = 'opacity .4s ease';
             message.style.opacity = '0';
 
             setTimeout(function () {
                 message.remove();
             }, 400);
-
         }
-
     }, 4000);
-
 </script>
 
 </body>
