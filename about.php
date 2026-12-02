@@ -14,7 +14,6 @@ $averageRating = 0;
 
 try {
 
-    // Overall rating summary
     $summaryQuery = "
         SELECT
             COUNT(*) AS total_ratings,
@@ -33,7 +32,6 @@ try {
         $averageRating = round((float) ($summary['average_rating'] ?? 0), 1);
     }
 
-    // Fetch genuine written guest reviews
     $ratingsQuery = "
         SELECT
             o.user_name,
@@ -80,7 +78,6 @@ function formatGuestDisplayName($name) {
     }
 
     $parts = preg_split('/\s+/', $name);
-
     $firstName = $parts[0];
 
     if (count($parts) > 1) {
@@ -164,110 +161,245 @@ require_once __DIR__ . "/includes/header.php";
 
 
 /* =========================================
-   HERO
+   PREMIUM DISCOVER HOTEL LUX HERO
 ========================================= */
 
 .about-hero {
     position: relative;
-    min-height: 530px;
+    min-height: 650px;
     display: flex;
     align-items: center;
-    background:
+    isolation: isolate;
+    overflow: hidden;
+
+    background-image:
         linear-gradient(
             90deg,
-            rgba(15, 27, 45, .91) 0%,
-            rgba(15, 27, 45, .73) 48%,
-            rgba(15, 27, 45, .20) 100%
+            rgba(12, 23, 40, .94) 0%,
+            rgba(12, 23, 40, .84) 32%,
+            rgba(12, 23, 40, .55) 62%,
+            rgba(12, 23, 40, .20) 100%
         ),
-        url('/hotel-booking/assets/images/hotel.jpg')
-        center 52% / cover no-repeat;
+        linear-gradient(
+            0deg,
+            rgba(12, 23, 40, .38),
+            transparent 45%
+        ),
+        url('/hotel-booking/assets/images/hotel.jpg');
+
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+}
+
+/* Subtle cinematic lighting */
+
+.about-hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+
+    background:
+        radial-gradient(
+            ellipse at 78% 35%,
+            rgba(192, 165, 224, .14),
+            transparent 45%
+        );
+
+}
+
+/* Fine bottom border */
+
+.about-hero::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 1px;
+    background: rgba(255,255,255,.18);
 }
 
 .about-hero-content {
     position: relative;
-    z-index: 1;
+    z-index: 2;
     width: min(1180px, calc(100% - 48px));
     margin: auto;
-    padding: 95px 0;
+    padding: 105px 0 115px;
 }
 
-.about-hero .about-eyebrow {
-    color: #d6c2ef;
+.about-hero-copy {
+    max-width: 740px;
 }
 
-.about-hero .about-eyebrow::before {
-    background: #d6c2ef;
+/* Premium eyebrow */
+
+.about-hero-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 13px;
+    margin-bottom: 27px;
+    color: #dfcbed;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 3.2px;
+    text-transform: uppercase;
 }
+
+.about-hero-kicker::before {
+    content: "";
+    width: 38px;
+    height: 1px;
+    background: #c5a9e1;
+}
+
+.about-hero-kicker::after {
+    content: "";
+    width: 5px;
+    height: 5px;
+    margin-left: -5px;
+    border-radius: 50%;
+    background: #c5a9e1;
+}
+
+/* Hero heading */
 
 .about-hero h1 {
-    max-width: 690px;
-    margin: 23px 0;
+    max-width: 760px;
+    margin: 0;
     color: #fff;
     font-family: 'Playfair Display', Georgia, serif;
-    font-size: clamp(42px, 6vw, 72px);
+    font-size: clamp(48px, 6.5vw, 82px);
     font-weight: 500;
     line-height: 1.12;
-    letter-spacing: -1.5px;
+    letter-spacing: -2px;
 }
 
 .about-hero h1 span {
-    color: #d6c2ef;
+    display: block;
+    margin-top: 5px;
+    color: #d9c4ef;
     font-style: italic;
+    font-weight: 400;
 }
 
-.about-hero p {
-    max-width: 520px;
-    color: rgba(255,255,255,.78);
-    font-size: 15px;
-    line-height: 1.9;
+/* Decorative separator */
+
+.about-hero-divider {
+    width: 66px;
+    height: 2px;
+    margin: 30px 0 23px;
+    background: #b99bd7;
 }
+
+.about-hero-description {
+    max-width: 515px;
+    margin: 0;
+    color: rgba(255,255,255,.79);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 2;
+    letter-spacing: .15px;
+}
+
+/* Hero buttons */
 
 .about-hero-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 13px;
-    margin-top: 34px;
+    align-items: center;
+    gap: 14px;
+    margin-top: 35px;
 }
 
 .about-btn {
-    min-height: 49px;
+    min-height: 51px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0 24px;
+    gap: 13px;
+    padding: 0 26px;
     border: 1px solid transparent;
-    border-radius: 5px;
-    font-size: 12px;
+    border-radius: 3px;
+    font-size: 11px;
     font-weight: 700;
-    letter-spacing: .4px;
+    letter-spacing: .8px;
     text-decoration: none;
-    transition: .25s ease;
+    transition: background .25s ease, color .25s ease,
+                border-color .25s ease, transform .25s ease;
 }
 
 .about-btn-primary {
     background: var(--about-purple);
+    border-color: var(--about-purple);
     color: #fff;
 }
 
 .about-btn-primary:hover {
-    background: #65438f;
+    background: #624184;
+    border-color: #624184;
     color: #fff;
     transform: translateY(-2px);
 }
 
+.about-btn-arrow {
+    font-size: 16px;
+    font-weight: 400;
+    transition: transform .25s ease;
+}
+
+.about-btn-primary:hover .about-btn-arrow {
+    transform: translateX(4px);
+}
+
 .about-btn-outline {
-    border-color: rgba(255,255,255,.55);
+    border-color: rgba(255,255,255,.45);
+    background: rgba(255,255,255,.035);
     color: #fff;
+    backdrop-filter: blur(5px);
 }
 
 .about-btn-outline:hover {
+    border-color: #fff;
     background: #fff;
     color: var(--about-navy);
 }
 
+/* Hero bottom detail */
+
+.about-hero-bottom {
+    position: absolute;
+    right: 0;
+    bottom: 30px;
+    left: 0;
+    z-index: 2;
+    width: min(1180px, calc(100% - 48px));
+    margin: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.about-hero-bottom-label {
+    color: rgba(255,255,255,.64);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 2.2px;
+    text-transform: uppercase;
+}
+
+.about-hero-bottom-line {
+    width: 80px;
+    height: 1px;
+    background: rgba(255,255,255,.38);
+}
+
 
 /* =========================================
-   INTRODUCTION
+   INTRODUCTION / OUR STORY
 ========================================= */
 
 .about-intro {
@@ -284,37 +416,47 @@ require_once __DIR__ . "/includes/header.php";
 
 .about-intro-visual {
     position: relative;
-    min-height: 440px;
+    min-height: 490px;
+    width: 100%;
 }
 
 .about-main-photo {
     position: absolute;
     inset: 0 45px 35px 0;
     overflow: hidden;
-    border-radius: 3px;
-    background: linear-gradient(145deg, #d9d2c8, #a9a29a);
+    border-radius: 5px;
+    background: #f3f1ed;
+    border: 1px solid #e9e5df;
+    box-shadow: 0 15px 40px rgba(23,36,58,.09);
 }
 
 .about-main-photo img {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    display: block;
+    object-fit: contain;
+    object-position: center center;
+    padding: 8px;
+    background: #f3f1ed;
 }
 
 .about-photo-caption {
     position: absolute;
     right: 0;
     bottom: 0;
-    width: 190px;
-    padding: 23px;
+    width: 200px;
+    padding: 25px;
     background: var(--about-navy);
     color: #fff;
+    box-shadow: 0 12px 28px rgba(23,36,58,.16);
 }
 
 .about-photo-caption strong {
     display: block;
     font-family: 'Playfair Display', Georgia, serif;
-    font-size: 25px;
+    font-size: 27px;
     font-weight: 500;
 }
 
@@ -843,6 +985,14 @@ require_once __DIR__ . "/includes/header.php";
 
 @media (max-width: 900px) {
 
+    .about-hero {
+        min-height: 590px;
+    }
+
+    .about-hero h1 {
+        font-size: clamp(48px, 7vw, 68px);
+    }
+
     .about-intro-grid,
     .about-experience-grid {
         gap: 45px;
@@ -854,7 +1004,7 @@ require_once __DIR__ . "/includes/header.php";
 
     .about-intro-visual,
     .about-ratings-panel {
-        min-height: 370px;
+        min-height: 390px;
     }
 
     .about-ratings-panel {
@@ -868,23 +1018,66 @@ require_once __DIR__ . "/includes/header.php";
         width: calc(100% - 36px);
     }
 
+    /* Hero mobile */
+
     .about-hero {
-        min-height: 500px;
+        min-height: 570px;
         background-position: 58% center;
     }
 
     .about-hero-content {
         width: calc(100% - 40px);
-        padding: 75px 0;
+        padding: 80px 0 95px;
+    }
+
+    .about-hero-kicker {
+        margin-bottom: 23px;
+        font-size: 9px;
+        letter-spacing: 2.5px;
     }
 
     .about-hero h1 {
-        font-size: 43px;
+        font-size: clamp(43px, 11vw, 55px);
+        line-height: 1.15;
+        letter-spacing: -1.2px;
     }
 
-    .about-hero p {
-        font-size: 13px;
+    .about-hero-divider {
+        margin: 24px 0 19px;
     }
+
+    .about-hero-description {
+        max-width: 440px;
+        font-size: 13px;
+        line-height: 1.85;
+    }
+
+    .about-hero-actions {
+        gap: 11px;
+        margin-top: 27px;
+    }
+
+    .about-btn {
+        min-height: 47px;
+        padding: 0 18px;
+        font-size: 10px;
+    }
+
+    .about-hero-bottom {
+        width: calc(100% - 40px);
+        bottom: 20px;
+    }
+
+    .about-hero-bottom-label {
+        font-size: 8px;
+        letter-spacing: 1.5px;
+    }
+
+    .about-hero-bottom-line {
+        width: 45px;
+    }
+
+    /* Remaining sections */
 
     .about-intro,
     .about-values,
@@ -899,7 +1092,16 @@ require_once __DIR__ . "/includes/header.php";
     }
 
     .about-intro-visual {
-        min-height: 340px;
+        min-height: 360px;
+    }
+
+    .about-main-photo {
+        inset: 0 30px 30px 0;
+    }
+
+    .about-photo-caption {
+        width: 175px;
+        padding: 20px;
     }
 
     .about-ratings-panel {
@@ -953,6 +1155,22 @@ require_once __DIR__ . "/includes/header.php";
     }
 }
 
+@media (max-width: 380px) {
+
+    .about-hero h1 {
+        font-size: 41px;
+    }
+
+    .about-hero-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .about-hero-actions .about-btn {
+        width: 100%;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
 
     .about-page *,
@@ -968,40 +1186,62 @@ require_once __DIR__ . "/includes/header.php";
 
 <main class="about-page">
 
-    <!-- HERO -->
+    <!-- PREMIUM DISCOVER HOTEL LUX HERO -->
 
     <section class="about-hero">
 
         <div class="about-hero-content">
 
-            <span class="about-eyebrow">
-                Discover HotelLux
-            </span>
+            <div class="about-hero-copy">
 
-            <h1>
-                A Stay Beyond
-                <span>Expectations.</span>
-            </h1>
+                <span class="about-hero-kicker">
+                    Discover HotelLux
+                </span>
 
-            <p>
-                Welcome to HotelLux, where thoughtful hospitality,
-                refined comfort and attention to detail come together
-                to create a more memorable stay.
-            </p>
+                <h1>
+                    A Stay Beyond
+                    <span>Expectations.</span>
+                </h1>
 
-            <div class="about-hero-actions">
+                <div class="about-hero-divider"></div>
 
-                <a href="/hotel-booking/rooms.php"
-                   class="about-btn about-btn-primary">
-                    Explore Our Rooms
-                </a>
+                <p class="about-hero-description">
+                    Welcome to HotelLux, where thoughtful hospitality,
+                    refined comfort and attention to detail come together
+                    to create a more memorable stay.
+                </p>
 
-                <a href="/hotel-booking/contact.php"
-                   class="about-btn about-btn-outline">
-                    Get In Touch
-                </a>
+                <div class="about-hero-actions">
+
+                    <a href="/hotel-booking/rooms.php"
+                       class="about-btn about-btn-primary">
+
+                        Explore Our Rooms
+
+                        <span class="about-btn-arrow">→</span>
+
+                    </a>
+
+                    <a href="/hotel-booking/contact.php"
+                       class="about-btn about-btn-outline">
+
+                        Get In Touch
+
+                    </a>
+
+                </div>
 
             </div>
+
+        </div>
+
+        <div class="about-hero-bottom">
+
+            <span class="about-hero-bottom-label">
+                Comfort · Care · Hospitality
+            </span>
+
+            <span class="about-hero-bottom-line"></span>
 
         </div>
 
@@ -1021,7 +1261,7 @@ require_once __DIR__ . "/includes/header.php";
                     <div class="about-main-photo">
 
                         <img
-                            src="/hotel-booking/assets/images/hotel.jpg"
+                            src="/hotel-booking/assets/images/ourhotel_story.jpg"
                             alt="HotelLux hospitality and interior"
                             loading="lazy"
                             onerror="this.style.display='none';"
