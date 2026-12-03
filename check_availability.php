@@ -1,5 +1,6 @@
 
 <?php
+
 require_once __DIR__ . "/includes/config.php";
 
 header("Content-Type: application/json; charset=UTF-8");
@@ -7,6 +8,10 @@ header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
 
 error_reporting(E_ALL);
 ini_set("display_errors", "0");
+
+/* =========================================
+   JSON RESPONSE
+========================================= */
 
 function sendResponse($available, $message = "")
 {
@@ -19,7 +24,10 @@ function sendResponse($available, $message = "")
 
 try {
 
-    // Read JSON request
+    /* =========================================
+       READ JSON REQUEST
+    ========================================= */
+
     $raw = file_get_contents("php://input");
     $data = json_decode($raw, true);
 
@@ -27,7 +35,6 @@ try {
         sendResponse(false, "Invalid request format.");
     }
 
-    // Get request values
     $room_id = isset($data["room_id"])
         ? (int) $data["room_id"]
         : 0;
@@ -35,12 +42,18 @@ try {
     $check_in = trim($data["check_in"] ?? "");
     $check_out = trim($data["check_out"] ?? "");
 
-    // Required field validation
+    /* =========================================
+       REQUIRED FIELD VALIDATION
+    ========================================= */
+
     if ($room_id <= 0 || $check_in === "" || $check_out === "") {
         sendResponse(false, "Please provide all required booking details.");
     }
 
-    // Strict date validation
+    /* =========================================
+       STRICT DATE VALIDATION
+    ========================================= */
+
     $checkInDate = DateTime::createFromFormat("!Y-m-d", $check_in);
     $checkOutDate = DateTime::createFromFormat("!Y-m-d", $check_out);
 
@@ -53,12 +66,14 @@ try {
         sendResponse(false, "Invalid booking dates.");
     }
 
-    // Check-out must be after check-in
     if ($checkOutDate <= $checkInDate) {
         sendResponse(false, "Check-out date must be after check-in date.");
     }
 
-    // Verify room exists
+    /* =========================================
+       VERIFY ROOM EXISTS
+    ========================================= */
+
     $roomStmt = $conn->prepare("
         SELECT id
         FROM rooms
@@ -77,13 +92,20 @@ try {
 
     if ($roomResult->num_rows === 0) {
         $roomStmt->close();
+
         sendResponse(false, "Selected room does not exist.");
     }
 
     $roomStmt->close();
 
-    // Check overlapping confirmed bookings
-    $sql = "
+    /* =========================================
+       CHECK CONFIRMED BOOKING OVERLAP
+
+       Check-in: inclusive
+       Check-out: exclusive
+    ========================================= */
+
+    $bookingStmt = $conn->prepare("
         SELECT id
         FROM orders
         WHERE room_id = ?
@@ -91,39 +113,110 @@ try {
           AND booking_date < ?
           AND check_out > ?
         LIMIT 1
-    ";
+    ");
 
-    $stmt = $conn->prepare($sql);
-
-    if (!$stmt) {
-        throw new Exception("Availability query preparation failed.");
+    if (!$bookingStmt) {
+        throw new Exception("Booking availability query preparation failed.");
     }
 
-    $stmt->bind_param(
+    $bookingStmt->bind_param(
         "iss",
         $room_id,
         $check_out,
         $check_in
     );
 
-    $stmt->execute();
+    $bookingStmt->execute();
 
-    $result = $stmt->get_result();
+    $bookingResult = $bookingStmt->get_result();
 
-    $isAvailable = ($result->num_rows === 0);
+    $hasBookingConflict = ($bookingResult->num_rows > 0);
 
-    $stmt->close();
+    $bookingStmt->close();
+
+    if ($hasBookingConflict) {
+        sendResponse(
+            false,
+            "This room is already booked for the selected dates. Please choose different dates."
+        );
+    }
+
+    /* =========================================
+       CHECK MAINTENANCE OVERLAP
+
+       Includes:
+       - Room-specific maintenance
+       - Property-wide maintenance (room_id IS NULL)
+
+       Excludes:
+       - Completed requests
+       - Cancelled requests
+       - Requests without a scheduled start
+
+       Check-out date is exclusive.
+    ========================================= */
+
+    $maintenanceStmt = $conn->prepare("
+        SELECT id, request_code, title
+        FROM maintenance_requests
+        WHERE
+            (room_id = ? OR room_id IS NULL)
+
+            AND status NOT IN ('completed', 'cancelled')
+
+            AND scheduled_start IS NOT NULL
+
+            AND DATE(scheduled_start) < ?
+
+            AND (
+                scheduled_end IS NULL
+                OR DATE(scheduled_end) >= ?
+            )
+
+        LIMIT 1
+    ");
+
+    if (!$maintenanceStmt) {
+        throw new Exception("Maintenance availability query preparation failed.");
+    }
+
+    $maintenanceStmt->bind_param(
+        "iss",
+        $room_id,
+        $check_out,
+        $check_in
+    );
+
+    $maintenanceStmt->execute();
+
+    $maintenanceResult = $maintenanceStmt->get_result();
+
+    $maintenanceConflict = $maintenanceResult->fetch_assoc();
+
+    $maintenanceStmt->close();
+
+    if ($maintenanceConflict) {
+
+        sendResponse(
+            false,
+            "This room is unavailable due to scheduled maintenance during your selected stay. Please choose different dates."
+        );
+    }
+
+    /* =========================================
+       ROOM AVAILABLE
+    ========================================= */
 
     sendResponse(
-        $isAvailable,
-        $isAvailable
-            ? "Room is available for the selected dates."
-            : "This room is already booked for the selected dates."
+        true,
+        "Room is available for the selected dates."
     );
 
 } catch (Throwable $e) {
 
-    error_log("HotelLux availability error: " . $e->getMessage());
+    error_log(
+        "HotelLux availability error: " . $e->getMessage()
+    );
 
     sendResponse(
         false,

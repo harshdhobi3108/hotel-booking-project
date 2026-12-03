@@ -15,6 +15,34 @@ $adminId = (int)($_SESSION['admin_id'] ?? 0);
 $isManager = hotelLuxCanAccess('maintenance_manage');
 
 /* =========================================
+   CURRENT STAFF ROLE
+========================================= */
+
+$currentRole = '';
+
+$roleStmt = $conn->prepare("
+    SELECT role
+    FROM admins
+    WHERE id = ?
+    LIMIT 1
+");
+
+if ($roleStmt) {
+    $roleStmt->bind_param('i', $adminId);
+
+    if ($roleStmt->execute()) {
+        $roleResult = $roleStmt->get_result();
+        $roleRow = $roleResult->fetch_assoc();
+
+        $currentRole = strtolower(trim((string)($roleRow['role'] ?? '')));
+    }
+
+    $roleStmt->close();
+}
+
+$isHousekeeping = ($currentRole === 'housekeeping');
+
+/* =========================================
    CSRF TOKEN
 ========================================= */
 
@@ -129,7 +157,12 @@ if ($isManager) {
     $stmt->bind_param('ii', $requestId, $adminId);
 }
 
-$stmt->execute();
+if (!$stmt->execute()) {
+    error_log('Maintenance View Execution Error: ' . $stmt->error);
+    $stmt->close();
+    die('Unable to load maintenance request.');
+}
+
 $result = $stmt->get_result();
 $request = $result->fetch_assoc();
 $stmt->close();
@@ -163,7 +196,12 @@ if (!$historyStmt) {
 }
 
 $historyStmt->bind_param('i', $requestId);
-$historyStmt->execute();
+
+if (!$historyStmt->execute()) {
+    error_log('Maintenance History Execution Error: ' . $historyStmt->error);
+    $historyStmt->close();
+    die('Unable to load maintenance history.');
+}
 
 $historyResult = $historyStmt->get_result();
 $history = [];
@@ -194,24 +232,67 @@ $isOverdue = (
 
 $roomLabel = !empty($request['room_name'])
     ? $request['room_name']
-    : (!empty($request['room_id']) ? 'Room #' . $request['room_id'] : 'Property-wide');
+    : (!empty($request['room_id'])
+        ? 'Room #' . $request['room_id']
+        : 'Property-wide');
 
 $estimatedCost = (float)($request['estimated_cost'] ?? 0);
 $actualCost = (float)($request['actual_cost'] ?? 0);
 
 /* =========================================
-   UPDATE PERMISSION
+   UPDATE PERMISSIONS
 ========================================= */
 
 $canUpdateStatus = $isManager || (
     (int)($request['assigned_to'] ?? 0) === $adminId
 );
 
+/*
+ * Housekeeping cannot update completed or cancelled
+ * requests. Managers can still manage/reopen them.
+ */
+
+$canSubmitStatus = $canUpdateStatus && (
+    $isManager || !$isCompleted
+);
+
+/*
+ * Financial information is restricted to
+ * Admin and Manager.
+ */
+
+$canViewFinancials = $isManager;
+$canEditActualCost = $isManager;
+
+/* =========================================
+   STATUS OPTIONS
+========================================= */
+
+$managerStatusOptions = [
+    'open'        => 'Open',
+    'assigned'    => 'Assigned',
+    'in_progress' => 'In Progress',
+    'on_hold'     => 'On Hold',
+    'completed'   => 'Completed',
+    'cancelled'   => 'Cancelled'
+];
+
+$housekeepingStatusOptions = [
+    'in_progress' => 'In Progress',
+    'on_hold'     => 'On Hold',
+    'completed'   => 'Completed'
+];
+
+$statusOptions = $isManager
+    ? $managerStatusOptions
+    : $housekeepingStatusOptions;
+
 /* =========================================
    FLASH MESSAGES
 ========================================= */
 
 $statusSuccess = isset($_GET['status_updated']);
+
 $statusError = isset($_GET['status_error'])
     ? trim((string)$_GET['status_error'])
     : '';
@@ -690,9 +771,7 @@ require_once __DIR__ . '/../../includes/header.php';
     margin: 18px 0;
 }
 
-/* =========================================
-   STATUS UPDATE FORM
-========================================= */
+/* STATUS UPDATE FORM */
 
 .mv-form-group {
     margin-bottom: 16px;
@@ -844,7 +923,7 @@ textarea.mv-form-control {
 
         <div class="mv-actions">
             <a href="index.php" class="mv-btn mv-btn-back">
-                ← Back to Dashboard
+                &larr; Back to Dashboard
             </a>
 
             <?php if ($isManager): ?>
@@ -878,7 +957,7 @@ textarea.mv-form-control {
             <div class="mv-hero-code">
                 Request ID:
                 <?= maintenanceViewEscape($request['request_code']) ?>
-                &nbsp;·&nbsp;
+                &nbsp;&middot;&nbsp;
                 <?= maintenanceViewEscape($roomLabel) ?>
             </div>
         </div>
@@ -1037,57 +1116,59 @@ textarea.mv-form-control {
                 </div>
             </section>
 
-            <!-- COST INFORMATION -->
-            <section class="mv-card">
-                <div class="mv-card-header">
-                    <div>
-                        <h3 class="mv-card-title">Maintenance Cost</h3>
-                        <div class="mv-card-subtitle">Estimated and actual repair expenses</div>
-                    </div>
-                </div>
-
-                <div class="mv-cost-grid">
-                    <div class="mv-cost-box">
-                        <div class="mv-cost-label">Estimated Cost</div>
-                        <div class="mv-cost-value">
-                            <?= maintenanceViewMoney($estimatedCost) ?>
+            <!-- COST INFORMATION: ADMIN / MANAGER ONLY -->
+            <?php if ($canViewFinancials): ?>
+                <section class="mv-card">
+                    <div class="mv-card-header">
+                        <div>
+                            <h3 class="mv-card-title">Maintenance Cost</h3>
+                            <div class="mv-card-subtitle">Estimated and actual repair expenses</div>
                         </div>
                     </div>
 
-                    <div class="mv-cost-box">
-                        <div class="mv-cost-label">Actual Cost</div>
-                        <div class="mv-cost-value actual">
-                            <?= maintenanceViewMoney($actualCost) ?>
-                        </div>
-                    </div>
-                </div>
-
-                <?php if ($actualCost > 0 && $estimatedCost > 0): ?>
-                    <div class="mv-divider"></div>
-
-                    <div class="mv-info-grid">
-                        <div class="mv-info-item">
-                            <div class="mv-info-label">Cost Difference</div>
-                            <div class="mv-info-value">
-                                <?= maintenanceViewMoney($actualCost - $estimatedCost) ?>
+                    <div class="mv-cost-grid">
+                        <div class="mv-cost-box">
+                            <div class="mv-cost-label">Estimated Cost</div>
+                            <div class="mv-cost-value">
+                                <?= maintenanceViewMoney($estimatedCost) ?>
                             </div>
                         </div>
 
-                        <div class="mv-info-item">
-                            <div class="mv-info-label">Budget Position</div>
-                            <div class="mv-info-value">
-                                <?php if ($actualCost > $estimatedCost): ?>
-                                    Over estimated budget
-                                <?php elseif ($actualCost < $estimatedCost): ?>
-                                    Under estimated budget
-                                <?php else: ?>
-                                    Within estimated budget
-                                <?php endif; ?>
+                        <div class="mv-cost-box">
+                            <div class="mv-cost-label">Actual Cost</div>
+                            <div class="mv-cost-value actual">
+                                <?= maintenanceViewMoney($actualCost) ?>
                             </div>
                         </div>
                     </div>
-                <?php endif; ?>
-            </section>
+
+                    <?php if ($actualCost > 0 && $estimatedCost > 0): ?>
+                        <div class="mv-divider"></div>
+
+                        <div class="mv-info-grid">
+                            <div class="mv-info-item">
+                                <div class="mv-info-label">Cost Difference</div>
+                                <div class="mv-info-value">
+                                    <?= maintenanceViewMoney($actualCost - $estimatedCost) ?>
+                                </div>
+                            </div>
+
+                            <div class="mv-info-item">
+                                <div class="mv-info-label">Budget Position</div>
+                                <div class="mv-info-value">
+                                    <?php if ($actualCost > $estimatedCost): ?>
+                                        Over estimated budget
+                                    <?php elseif ($actualCost < $estimatedCost): ?>
+                                        Under estimated budget
+                                    <?php else: ?>
+                                        Within estimated budget
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+                </section>
+            <?php endif; ?>
 
             <!-- RESOLUTION -->
             <?php if (!empty($request['resolution_notes']) || $status === 'completed'): ?>
@@ -1125,18 +1206,42 @@ textarea.mv-form-control {
                     </div>
                 </div>
 
-                <?php if ($canUpdateStatus): ?>
+                <?php if (!$canUpdateStatus): ?>
 
-                    <?php if ($isCompleted): ?>
+                    <div class="mv-form-locked">
+                        This request is not assigned to your account. You can view its details but cannot update its status.
+                    </div>
+
+                <?php elseif (!$canSubmitStatus): ?>
+
+                    <div class="mv-form-locked">
+                        This request is <?= maintenanceViewEscape(maintenanceViewStatusLabel($status)) ?>.
+                        Housekeeping cannot make further updates to a closed request.
+                        Please contact your Manager if any correction is required.
+                    </div>
+
+                <?php else: ?>
+
+                    <?php if ($isManager && $isCompleted): ?>
                         <div class="mv-form-warning">
                             This request is currently <?= maintenanceViewEscape(maintenanceViewStatusLabel($status)) ?>.
                             Changing its status will update its completion state.
                         </div>
                     <?php endif; ?>
 
+                    <?php if ($isHousekeeping): ?>
+                        <div class="mv-form-warning">
+                            You can update your assigned request to In Progress, On Hold or Completed.
+                        </div>
+                    <?php endif; ?>
+
                     <form method="POST" action="update_status.php">
 
-                        <input type="hidden" name="id" value="<?= (int)$request['id'] ?>">
+                        <input
+                            type="hidden"
+                            name="id"
+                            value="<?= (int)$request['id'] ?>"
+                        >
 
                         <input
                             type="hidden"
@@ -1155,16 +1260,11 @@ textarea.mv-form-control {
                                 class="mv-form-control"
                                 required
                             >
-                                <?php
-                                $statusOptions = [
-                                    'open'        => 'Open',
-                                    'assigned'    => 'Assigned',
-                                    'in_progress' => 'In Progress',
-                                    'on_hold'     => 'On Hold',
-                                    'completed'   => 'Completed',
-                                    'cancelled'   => 'Cancelled'
-                                ];
-                                ?>
+                                <?php if ($isHousekeeping && !isset($housekeepingStatusOptions[$status])): ?>
+                                    <option value="" selected disabled>
+                                        Select new status
+                                    </option>
+                                <?php endif; ?>
 
                                 <?php foreach ($statusOptions as $value => $label): ?>
                                     <option
@@ -1177,32 +1277,37 @@ textarea.mv-form-control {
                             </select>
                         </div>
 
-                        <div class="mv-form-group">
-                            <label class="mv-form-label" for="actual_cost">
-                                Actual Repair Cost (₹)
-                            </label>
+                        <!-- ACTUAL COST: ADMIN / MANAGER ONLY -->
+                        <?php if ($canEditActualCost): ?>
+                            <div class="mv-form-group">
+                                <label class="mv-form-label" for="actual_cost">
+                                    Actual Repair Cost (₹)
+                                </label>
 
-                            <input
-                                type="number"
-                                name="actual_cost"
-                                id="actual_cost"
-                                class="mv-form-control"
-                                min="0"
-                                max="99999999.99"
-                                step="0.01"
-                                value="<?= maintenanceViewEscape(number_format($actualCost, 2, '.', '')) ?>"
-                                placeholder="Enter actual repair cost"
-                            >
+                                <input
+                                    type="number"
+                                    name="actual_cost"
+                                    id="actual_cost"
+                                    class="mv-form-control"
+                                    min="0"
+                                    max="99999999.99"
+                                    step="0.01"
+                                    value="<?= maintenanceViewEscape(number_format($actualCost, 2, '.', '')) ?>"
+                                    placeholder="Enter actual repair cost"
+                                >
 
-                            <div class="mv-form-hint">
-                                Enter the final expense incurred for this maintenance work.
+                                <div class="mv-form-hint">
+                                    Enter the final expense incurred for this maintenance work.
+                                </div>
                             </div>
-                        </div>
+                        <?php endif; ?>
 
                         <div class="mv-form-group">
                             <label class="mv-form-label" for="resolution_notes">
                                 Resolution / Repair Notes
-                                <span class="required">*</span>
+                                <?php if ($status !== 'completed'): ?>
+                                    <span class="required">*</span>
+                                <?php endif; ?>
                             </label>
 
                             <textarea
@@ -1241,12 +1346,6 @@ textarea.mv-form-control {
                         </button>
 
                     </form>
-
-                <?php else: ?>
-
-                    <div class="mv-form-locked">
-                        This request is not assigned to your account. You can view its details but cannot update its status.
-                    </div>
 
                 <?php endif; ?>
             </section>
@@ -1357,7 +1456,7 @@ textarea.mv-form-control {
 
                                 <div class="mv-timeline-meta">
                                     <?= maintenanceViewEscape($activity['performed_by_name'] ?? 'System / Unknown') ?>
-                                    ·
+                                    &middot;
                                     <?= maintenanceViewEscape(maintenanceViewDate($activity['created_at'])) ?>
                                 </div>
 
@@ -1369,7 +1468,7 @@ textarea.mv-form-control {
                                             New request
                                         <?php endif; ?>
 
-                                        →
+                                        &rarr;
 
                                         <?= maintenanceViewEscape(maintenanceViewStatusLabel($activity['new_status'] ?? 'open')) ?>
                                     </div>

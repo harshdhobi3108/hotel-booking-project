@@ -1,5 +1,6 @@
 
 <?php
+
 require __DIR__ . '/vendor/autoload.php';
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/mailer.php';
@@ -8,13 +9,19 @@ require_once __DIR__ . '/invoice.php';
 use Razorpay\Api\Api;
 use Razorpay\Api\Errors\SignatureVerificationError;
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=UTF-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+
 error_reporting(E_ALL);
 ini_set('display_errors', '0');
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+
+/* =========================================
+   JSON RESPONSE
+========================================= */
 
 function verifyResponse($data, $code = 200)
 {
@@ -28,9 +35,15 @@ $committed = false;
 
 try {
 
-    /* ================= SESSION ================= */
+    /* =========================================
+       SESSION VALIDATION
+    ========================================= */
 
-    $user_id = (int)($_SESSION['user_id'] ?? $_SESSION['id'] ?? 0);
+    $user_id = (int)(
+        $_SESSION['user_id']
+        ?? $_SESSION['id']
+        ?? 0
+    );
 
     if ($user_id <= 0) {
         verifyResponse([
@@ -39,13 +52,33 @@ try {
         ], 401);
     }
 
-    /* ================= INPUT ================= */
+    /* =========================================
+       INPUT VALIDATION
+    ========================================= */
 
-    $data = json_decode(file_get_contents('php://input'), true);
+    $data = json_decode(
+        file_get_contents('php://input'),
+        true
+    );
 
-    $razorpayOrderId = trim($data['razorpay_order_id'] ?? '');
-    $razorpayPaymentId = trim($data['razorpay_payment_id'] ?? '');
-    $razorpaySignature = trim($data['razorpay_signature'] ?? '');
+    if (!is_array($data)) {
+        verifyResponse([
+            'status' => 'error',
+            'message' => 'Invalid payment verification request.'
+        ], 400);
+    }
+
+    $razorpayOrderId = trim(
+        $data['razorpay_order_id'] ?? ''
+    );
+
+    $razorpayPaymentId = trim(
+        $data['razorpay_payment_id'] ?? ''
+    );
+
+    $razorpaySignature = trim(
+        $data['razorpay_signature'] ?? ''
+    );
 
     if (
         $razorpayOrderId === '' ||
@@ -58,18 +91,27 @@ try {
         ], 400);
     }
 
-    /* ================= RAZORPAY CONFIGURATION ================= */
+    /* =========================================
+       RAZORPAY CONFIGURATION
+    ========================================= */
 
     if (
         empty($razorpay['key_id']) ||
         empty($razorpay['secret'])
     ) {
-        throw new Exception('Payment gateway configuration is missing.');
+        throw new Exception(
+            'Payment gateway configuration is missing.'
+        );
     }
 
-    $api = new Api($razorpay['key_id'], $razorpay['secret']);
+    $api = new Api(
+        $razorpay['key_id'],
+        $razorpay['secret']
+    );
 
-    /* ================= VERIFY SIGNATURE ================= */
+    /* =========================================
+       VERIFY RAZORPAY SIGNATURE
+    ========================================= */
 
     $api->utility->verifyPaymentSignature([
         'razorpay_order_id' => $razorpayOrderId,
@@ -77,22 +119,33 @@ try {
         'razorpay_signature' => $razorpaySignature
     ]);
 
-    /* ================= FETCH PAYMENT FROM RAZORPAY ================= */
+    /* =========================================
+       FETCH PAYMENT FROM RAZORPAY
+    ========================================= */
 
-    $payment = $api->payment->fetch($razorpayPaymentId);
+    $payment = $api->payment->fetch(
+        $razorpayPaymentId
+    );
 
     if ($payment->status !== 'captured') {
-        throw new Exception('Payment has not been captured. Booking is not confirmed.');
+        throw new Exception(
+            'Payment has not been captured. Booking is not confirmed.'
+        );
     }
 
     if (
         $payment->order_id !== $razorpayOrderId ||
         strtoupper($payment->currency) !== 'INR'
     ) {
-        throw new Exception('Payment details do not match the booking.');
+        throw new Exception(
+            'Payment details do not match the booking.'
+        );
     }
 
-    /* ================= FIND EXISTING PAYMENT (IDEMPOTENCY) ================= */
+    /* =========================================
+       CHECK EXISTING PAYMENT
+       IDEMPOTENCY PROTECTION
+    ========================================= */
 
     $existingPayment = $conn->prepare("
         SELECT
@@ -107,10 +160,24 @@ try {
         LIMIT 1
     ");
 
-    $existingPayment->bind_param('s', $razorpayPaymentId);
+    if (!$existingPayment) {
+        throw new Exception(
+            'Unable to verify existing payment.'
+        );
+    }
+
+    $existingPayment->bind_param(
+        's',
+        $razorpayPaymentId
+    );
+
     $existingPayment->execute();
 
-    $existing = $existingPayment->get_result()->fetch_assoc();
+    $existing = $existingPayment
+        ->get_result()
+        ->fetch_assoc();
+
+    $existingPayment->close();
 
     if ($existing) {
 
@@ -118,10 +185,14 @@ try {
             (int)$existing['user_id'] !== $user_id ||
             strtolower($existing['payment_status']) !== 'paid'
         ) {
-            throw new Exception('This payment is already associated with another transaction.');
+            throw new Exception(
+                'This payment is already associated with another transaction.'
+            );
         }
 
-        if ($existing['booking_status'] === 'confirmed') {
+        if (
+            strtolower($existing['booking_status']) === 'confirmed'
+        ) {
             verifyResponse([
                 'success' => true,
                 'status' => 'success',
@@ -129,21 +200,31 @@ try {
             ]);
         }
 
-        if ($existing['booking_status'] === 'refund_required') {
+        if (
+            strtolower($existing['booking_status']) === 'refund_required'
+        ) {
             verifyResponse([
                 'success' => true,
                 'status' => 'refund_required',
                 'message' => 'Payment was received, but the room could not be reserved. Refund processing is required.'
             ]);
         }
+
+        throw new Exception(
+            'This payment has already been recorded. Please contact HotelLux for assistance.'
+        );
     }
 
-    /* ================= DATABASE TRANSACTION ================= */
+    /* =========================================
+       DATABASE TRANSACTION
+    ========================================= */
 
     $conn->begin_transaction();
     $transactionStarted = true;
 
-    /* ================= FETCH EXACT BOOKING ================= */
+    /* =========================================
+       FETCH EXACT BOOKING
+    ========================================= */
 
     $bookingStmt = $conn->prepare("
         SELECT
@@ -166,32 +247,60 @@ try {
     ");
 
     if (!$bookingStmt) {
-        throw new Exception('Unable to verify booking record.');
+        throw new Exception(
+            'Unable to verify booking record.'
+        );
     }
 
-    $bookingStmt->bind_param('si', $razorpayOrderId, $user_id);
+    $bookingStmt->bind_param(
+        'si',
+        $razorpayOrderId,
+        $user_id
+    );
+
     $bookingStmt->execute();
 
-    $booking = $bookingStmt->get_result()->fetch_assoc();
+    $booking = $bookingStmt
+        ->get_result()
+        ->fetch_assoc();
+
+    $bookingStmt->close();
 
     if (!$booking) {
-        throw new Exception('No matching booking was found for this payment.');
+        throw new Exception(
+            'No matching booking was found for this payment.'
+        );
     }
 
     $orderId = (int)$booking['id'];
     $roomId = (int)$booking['room_id'];
     $amount = (float)$booking['amount'];
-    $expectedPaise = (int)round($amount * 100);
+
+    $expectedPaise = (int)round(
+        $amount * 100
+    );
+
+    /* =========================================
+       PAYMENT AMOUNT VALIDATION
+    ========================================= */
 
     if ((int)$payment->amount !== $expectedPaise) {
-        throw new Exception('Payment amount does not match the booking amount.');
+        throw new Exception(
+            'Payment amount does not match the booking amount.'
+        );
     }
 
-    if (strtolower($booking['booking_status']) !== 'pending') {
-        throw new Exception('This booking is no longer pending payment.');
+    if (
+        strtolower($booking['booking_status']) !== 'pending'
+    ) {
+        throw new Exception(
+            'This booking is no longer pending payment.'
+        );
     }
 
-    /* ================= LOCK ROOM ================= */
+    /* =========================================
+       LOCK ROOM
+    ========================================= */
 
     $roomLock = $conn->prepare("
         SELECT id
@@ -200,21 +309,42 @@ try {
         FOR UPDATE
     ");
 
-    $roomLock->bind_param('i', $roomId);
-    $roomLock->execute();
-
-    if (!$roomLock->get_result()->fetch_assoc()) {
-        throw new Exception('The booked room no longer exists.');
+    if (!$roomLock) {
+        throw new Exception(
+            'Unable to lock the selected room.'
+        );
     }
 
-    /* ================= FINAL AVAILABILITY CHECK ================= */
+    $roomLock->bind_param(
+        'i',
+        $roomId
+    );
 
-    /*
+    $roomLock->execute();
+
+    $roomExists = $roomLock
+        ->get_result()
+        ->fetch_assoc();
+
+    $roomLock->close();
+
+    if (!$roomExists) {
+        throw new Exception(
+            'The booked room no longer exists.'
+        );
+    }
+
+    /* =========================================
+       FINAL BOOKING AVAILABILITY CHECK
+
        Exclude this booking itself.
 
-       Another confirmed booking or an active pending hold
-       for overlapping dates prevents confirmation.
-    */
+       Other confirmed bookings and active
+       15-minute pending holds block the dates.
+
+       Check-in: inclusive
+       Check-out: exclusive
+    ========================================= */
 
     $conflictStmt = $conn->prepare("
         SELECT id
@@ -224,14 +354,21 @@ try {
           AND booking_date < ?
           AND check_out > ?
           AND (
-              LOWER(booking_status) = 'confirmed'
+              LOWER(TRIM(booking_status)) = 'confirmed'
+
               OR (
-                  LOWER(booking_status) = 'pending'
+                  LOWER(TRIM(booking_status)) = 'pending'
                   AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
               )
           )
         LIMIT 1
     ");
+
+    if (!$conflictStmt) {
+        throw new Exception(
+            'Unable to perform final booking availability check.'
+        );
+    }
 
     $conflictStmt->bind_param(
         'iiss',
@@ -243,9 +380,81 @@ try {
 
     $conflictStmt->execute();
 
-    $conflict = $conflictStmt->get_result()->fetch_assoc();
+    $conflict = $conflictStmt
+        ->get_result()
+        ->fetch_assoc();
 
-    /* ================= RECORD CAPTURED PAYMENT ================= */
+    $conflictStmt->close();
+
+    /* =========================================
+       FINAL MAINTENANCE AVAILABILITY CHECK
+
+       Includes:
+       - Room-specific maintenance
+       - Property-wide maintenance
+
+       Excludes:
+       - Completed maintenance
+       - Cancelled maintenance
+       - Requests without scheduled start
+
+       Check-out date is exclusive.
+    ========================================= */
+
+    $maintenanceStmt = $conn->prepare("
+        SELECT
+            id,
+            request_code,
+            title
+        FROM maintenance_requests
+        WHERE
+            (room_id = ? OR room_id IS NULL)
+
+            AND LOWER(TRIM(status)) NOT IN (
+                'completed',
+                'cancelled'
+            )
+
+            AND scheduled_start IS NOT NULL
+
+            AND DATE(scheduled_start) < ?
+
+            AND (
+                scheduled_end IS NULL
+                OR DATE(scheduled_end) >= ?
+            )
+
+        LIMIT 1
+        FOR UPDATE
+    ");
+
+    if (!$maintenanceStmt) {
+        throw new Exception(
+            'Unable to perform final maintenance availability check.'
+        );
+    }
+
+    $maintenanceStmt->bind_param(
+        'iss',
+        $roomId,
+        $booking['check_out'],
+        $booking['booking_date']
+    );
+
+    $maintenanceStmt->execute();
+
+    $maintenanceConflict = $maintenanceStmt
+        ->get_result()
+        ->fetch_assoc();
+
+    $maintenanceStmt->close();
+
+    /* =========================================
+       RECORD CAPTURED PAYMENT
+
+       Even if the room becomes unavailable,
+       the captured payment must be recorded.
+    ========================================= */
 
     $paymentInsert = $conn->prepare("
         INSERT INTO payments (
@@ -256,11 +465,15 @@ try {
             razorpay_payment_id,
             payment_status
         )
-        VALUES (?, ?, ?, 'razorpay', ?, 'paid')
+        VALUES (
+            ?, ?, ?, 'razorpay', ?, 'paid'
+        )
     ");
 
     if (!$paymentInsert) {
-        throw new Exception('Unable to prepare payment record.');
+        throw new Exception(
+            'Unable to prepare payment record.'
+        );
     }
 
     $paymentInsert->bind_param(
@@ -272,12 +485,21 @@ try {
     );
 
     if (!$paymentInsert->execute()) {
-        throw new Exception('Unable to save payment record.');
+        throw new Exception(
+            'Unable to save payment record.'
+        );
     }
 
-    /* ================= HANDLE ROOM CONFLICT ================= */
+    $paymentInsert->close();
 
-    if ($conflict) {
+    /* =========================================
+       HANDLE BOOKING CONFLICT OR MAINTENANCE
+
+       Payment is captured, but booking cannot
+       be confirmed. Mark for refund handling.
+    ========================================= */
+
+    if ($conflict || $maintenanceConflict) {
 
         $refundStatus = $conn->prepare("
             UPDATE orders
@@ -288,8 +510,30 @@ try {
               AND booking_status = 'pending'
         ");
 
-        $refundStatus->bind_param('ii', $orderId, $user_id);
-        $refundStatus->execute();
+        if (!$refundStatus) {
+            throw new Exception(
+                'Unable to update refund status.'
+            );
+        }
+
+        $refundStatus->bind_param(
+            'ii',
+            $orderId,
+            $user_id
+        );
+
+        if (
+            !$refundStatus->execute() ||
+            $refundStatus->affected_rows !== 1
+        ) {
+            throw new Exception(
+                'Unable to mark booking for refund.'
+            );
+        }
+
+        $refundStatus->close();
+
+        /* Commit payment and refund-required status. */
 
         $conn->commit();
         $committed = true;
@@ -303,7 +547,9 @@ try {
         ]);
     }
 
-    /* ================= CONFIRM BOOKING ================= */
+    /* =========================================
+       CONFIRM BOOKING
+    ========================================= */
 
     $confirm = $conn->prepare("
         UPDATE orders
@@ -315,6 +561,12 @@ try {
           AND booking_status = 'pending'
     ");
 
+    if (!$confirm) {
+        throw new Exception(
+            'Unable to prepare booking confirmation.'
+        );
+    }
+
     $confirm->bind_param(
         'iis',
         $orderId,
@@ -322,16 +574,25 @@ try {
         $razorpayOrderId
     );
 
-    if (!$confirm->execute() || $confirm->affected_rows !== 1) {
-        throw new Exception('Unable to confirm booking.');
+    if (
+        !$confirm->execute() ||
+        $confirm->affected_rows !== 1
+    ) {
+        throw new Exception(
+            'Unable to confirm booking.'
+        );
     }
+
+    $confirm->close();
 
     /*
        Do not update rooms.status to booked.
        Availability is calculated from date-overlapping bookings.
     */
 
-    /* ================= FETCH CONFIRMED BOOKING ================= */
+    /* =========================================
+       FETCH CONFIRMED BOOKING DETAILS
+    ========================================= */
 
     $detailsStmt = $conn->prepare("
         SELECT
@@ -343,41 +604,93 @@ try {
         LIMIT 1
     ");
 
-    $detailsStmt->bind_param('i', $orderId);
-    $detailsStmt->execute();
-
-    $order = $detailsStmt->get_result()->fetch_assoc();
-
-    if (!$order) {
-        throw new Exception('Unable to retrieve confirmed booking details.');
+    if (!$detailsStmt) {
+        throw new Exception(
+            'Unable to retrieve confirmed booking details.'
+        );
     }
 
-    /* ================= COMMIT DATABASE ================= */
+    $detailsStmt->bind_param(
+        'i',
+        $orderId
+    );
+
+    $detailsStmt->execute();
+
+    $order = $detailsStmt
+        ->get_result()
+        ->fetch_assoc();
+
+    $detailsStmt->close();
+
+    if (!$order) {
+        throw new Exception(
+            'Unable to retrieve confirmed booking details.'
+        );
+    }
+
+    /* =========================================
+       COMMIT DATABASE
+    ========================================= */
 
     $conn->commit();
     $committed = true;
 
     unset($_SESSION['booking']);
 
-    /* ================= GENERATE INVOICE ================= */
+    /* =========================================
+       GENERATE INVOICE
+    ========================================= */
 
     $invoicePath = null;
 
     try {
-        $invoicePath = generateInvoice($conn, $orderId, false);
+
+        $invoicePath = generateInvoice(
+            $conn,
+            $orderId,
+            false
+        );
+
     } catch (Throwable $invoiceError) {
-        error_log('HotelLux invoice error: ' . $invoiceError->getMessage());
+
+        error_log(
+            'HotelLux invoice error: '
+            . $invoiceError->getMessage()
+        );
     }
 
-    /* ================= SEND CONFIRMATION EMAIL ================= */
+    /* =========================================
+       SEND CONFIRMATION EMAIL
+    ========================================= */
 
     try {
 
-        $safeName = htmlspecialchars($order['user_name'] ?? 'Guest', ENT_QUOTES, 'UTF-8');
-        $safeRoom = htmlspecialchars($order['room_name'] ?? 'Room', ENT_QUOTES, 'UTF-8');
+        $safeName = htmlspecialchars(
+            $order['user_name'] ?? 'Guest',
+            ENT_QUOTES,
+            'UTF-8'
+        );
+
+        $safeRoom = htmlspecialchars(
+            $order['room_name'] ?? 'Room',
+            ENT_QUOTES,
+            'UTF-8'
+        );
+
         $safeBookingId = (int)$order['id'];
-        $safeCheckIn = htmlspecialchars($order['booking_date'], ENT_QUOTES, 'UTF-8');
-        $safeCheckOut = htmlspecialchars($order['check_out'], ENT_QUOTES, 'UTF-8');
+
+        $safeCheckIn = htmlspecialchars(
+            $order['booking_date'],
+            ENT_QUOTES,
+            'UTF-8'
+        );
+
+        $safeCheckOut = htmlspecialchars(
+            $order['check_out'],
+            ENT_QUOTES,
+            'UTF-8'
+        );
 
         $subject = 'Booking Confirmed - HotelLux';
 
@@ -429,14 +742,26 @@ We look forward to welcoming you and making your stay memorable.
 </html>';
 
         if (!empty($order['email'])) {
-            sendHotelMail($order['email'], $subject, $body, $invoicePath);
+
+            sendHotelMail(
+                $order['email'],
+                $subject,
+                $body,
+                $invoicePath
+            );
         }
 
     } catch (Throwable $mailError) {
-        error_log('HotelLux confirmation email error: ' . $mailError->getMessage());
+
+        error_log(
+            'HotelLux confirmation email error: '
+            . $mailError->getMessage()
+        );
     }
 
-    /* ================= SUCCESS ================= */
+    /* =========================================
+       SUCCESS RESPONSE
+    ========================================= */
 
     verifyResponse([
         'success' => true,
@@ -450,7 +775,10 @@ We look forward to welcoming you and making your stay memorable.
         $conn->rollback();
     }
 
-    error_log('HotelLux Razorpay signature error: ' . $e->getMessage());
+    error_log(
+        'HotelLux Razorpay signature error: '
+        . $e->getMessage()
+    );
 
     verifyResponse([
         'status' => 'error',
@@ -463,7 +791,10 @@ We look forward to welcoming you and making your stay memorable.
         $conn->rollback();
     }
 
-    error_log('HotelLux verify_payment.php: ' . $e->getMessage());
+    error_log(
+        'HotelLux verify_payment.php: '
+        . $e->getMessage()
+    );
 
     verifyResponse([
         'status' => 'error',
@@ -472,4 +803,5 @@ We look forward to welcoming you and making your stay memorable.
             : 'Payment verification failed. Please contact HotelLux if money was deducted.'
     ], 400);
 }
+
 ?>

@@ -20,13 +20,15 @@ $allowedSorts = [
 $orderBy = $allowedSorts[$sort] ?? 'r.id DESC';
 
 // ==========================================
-// FETCH ROOMS + CURRENT OCCUPANCY
+// FETCH ROOMS + OCCUPANCY + MAINTENANCE
 // Checkout date is exclusive.
 // ==========================================
 
 $query = "
     SELECT
         r.*,
+
+        /* Current room occupancy */
         EXISTS (
             SELECT 1
             FROM orders o
@@ -34,7 +36,104 @@ $query = "
               AND o.booking_status = 'confirmed'
               AND CURDATE() >= o.booking_date
               AND CURDATE() < o.check_out
-        ) AS is_booked
+        ) AS is_booked,
+
+        /* Current maintenance status */
+        EXISTS (
+            SELECT 1
+            FROM maintenance_requests mr
+            WHERE mr.room_id = r.id
+              AND mr.status NOT IN ('completed', 'cancelled')
+              AND mr.scheduled_start IS NOT NULL
+              AND mr.scheduled_start <= NOW()
+              AND (
+                    mr.scheduled_end IS NULL
+                    OR mr.scheduled_end >= NOW()
+              )
+        ) AS has_current_maintenance,
+
+        /* Current maintenance title */
+        (
+            SELECT mr.title
+            FROM maintenance_requests mr
+            WHERE mr.room_id = r.id
+              AND mr.status NOT IN ('completed', 'cancelled')
+              AND mr.scheduled_start IS NOT NULL
+              AND mr.scheduled_start <= NOW()
+              AND (
+                    mr.scheduled_end IS NULL
+                    OR mr.scheduled_end >= NOW()
+              )
+            ORDER BY mr.scheduled_start DESC
+            LIMIT 1
+        ) AS current_maintenance_title,
+
+        /* Current maintenance start */
+        (
+            SELECT mr.scheduled_start
+            FROM maintenance_requests mr
+            WHERE mr.room_id = r.id
+              AND mr.status NOT IN ('completed', 'cancelled')
+              AND mr.scheduled_start IS NOT NULL
+              AND mr.scheduled_start <= NOW()
+              AND (
+                    mr.scheduled_end IS NULL
+                    OR mr.scheduled_end >= NOW()
+              )
+            ORDER BY mr.scheduled_start DESC
+            LIMIT 1
+        ) AS current_maintenance_start,
+
+        /* Current maintenance end */
+        (
+            SELECT mr.scheduled_end
+            FROM maintenance_requests mr
+            WHERE mr.room_id = r.id
+              AND mr.status NOT IN ('completed', 'cancelled')
+              AND mr.scheduled_start IS NOT NULL
+              AND mr.scheduled_start <= NOW()
+              AND (
+                    mr.scheduled_end IS NULL
+                    OR mr.scheduled_end >= NOW()
+              )
+            ORDER BY mr.scheduled_start DESC
+            LIMIT 1
+        ) AS current_maintenance_end,
+
+        /* Next scheduled maintenance */
+        (
+            SELECT mr.title
+            FROM maintenance_requests mr
+            WHERE mr.room_id = r.id
+              AND mr.status NOT IN ('completed', 'cancelled')
+              AND mr.scheduled_start IS NOT NULL
+              AND mr.scheduled_start > NOW()
+            ORDER BY mr.scheduled_start ASC
+            LIMIT 1
+        ) AS next_maintenance_title,
+
+        (
+            SELECT mr.scheduled_start
+            FROM maintenance_requests mr
+            WHERE mr.room_id = r.id
+              AND mr.status NOT IN ('completed', 'cancelled')
+              AND mr.scheduled_start IS NOT NULL
+              AND mr.scheduled_start > NOW()
+            ORDER BY mr.scheduled_start ASC
+            LIMIT 1
+        ) AS next_maintenance_start,
+
+        (
+            SELECT mr.scheduled_end
+            FROM maintenance_requests mr
+            WHERE mr.room_id = r.id
+              AND mr.status NOT IN ('completed', 'cancelled')
+              AND mr.scheduled_start IS NOT NULL
+              AND mr.scheduled_start > NOW()
+            ORDER BY mr.scheduled_start ASC
+            LIMIT 1
+        ) AS next_maintenance_end
+
     FROM rooms r
     ORDER BY $orderBy
 ";
@@ -49,13 +148,18 @@ if ($queryFailed) {
 
 $totalRooms = $result ? $result->num_rows : 0;
 
+
 // ==========================================
 // HELPERS
 // ==========================================
 
 if (!function_exists('roomEscape')) {
     function roomEscape($value) {
-        return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+        return htmlspecialchars(
+            (string)$value,
+            ENT_QUOTES,
+            'UTF-8'
+        );
     }
 }
 
@@ -66,7 +170,7 @@ if (!function_exists('getRoomImage')) {
 
         if ($imageName !== '') {
 
-            // Prevent directory traversal and use the stored filename.
+            // Prevent directory traversal.
             $imageName = basename($imageName);
 
             $uploadPath = __DIR__ . "/uploads/rooms/" . $imageName;
@@ -82,6 +186,23 @@ if (!function_exists('getRoomImage')) {
         }
 
         return "/hotel-booking/assets/images/default.jpg";
+    }
+}
+
+if (!function_exists('roomFormatDate')) {
+    function roomFormatDate($date) {
+
+        if (empty($date)) {
+            return '';
+        }
+
+        $timestamp = strtotime($date);
+
+        if ($timestamp === false) {
+            return '';
+        }
+
+        return date('d M Y, h:i A', $timestamp);
     }
 }
 
@@ -410,6 +531,87 @@ include("includes/header.php");
     height: 1px;
     margin: 19px 0;
     background: var(--border);
+}
+
+/* =========================================
+   MAINTENANCE NOTICES
+========================================= */
+
+.room-maintenance-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    margin-top: 16px;
+    padding: 13px;
+    border: 1px solid;
+    border-radius: 7px;
+}
+
+.room-maintenance-notice.current {
+    border-color: #f0d2d2;
+    background: #fff7f7;
+}
+
+.room-maintenance-notice.upcoming {
+    border-color: #eadfca;
+    background: #fffaf1;
+}
+
+.room-maintenance-icon {
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.room-maintenance-notice.current .room-maintenance-icon {
+    background: #fbe6e6;
+    color: #a43b3b;
+}
+
+.room-maintenance-notice.upcoming .room-maintenance-icon {
+    background: #f8ecd5;
+    color: #94671f;
+}
+
+.room-maintenance-content {
+    min-width: 0;
+}
+
+.room-maintenance-title {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.room-maintenance-notice.current .room-maintenance-title {
+    color: #963939;
+}
+
+.room-maintenance-notice.upcoming .room-maintenance-title {
+    color: #875d1b;
+}
+
+.room-maintenance-description {
+    margin: 0;
+    color: #747d89;
+    font-size: 10px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+
+.room-maintenance-date {
+    display: block;
+    margin-top: 5px;
+    color: #737d8a;
+    font-size: 10px;
+    line-height: 1.6;
 }
 
 /* =========================================
@@ -770,6 +972,28 @@ include("includes/header.php");
 
                     $isBooked = !empty($room['is_booked']);
 
+                    $hasCurrentMaintenance = !empty(
+                        $room['has_current_maintenance']
+                    );
+
+                    $currentMaintenanceTitle = trim(
+                        (string)($room['current_maintenance_title'] ?? '')
+                    );
+
+                    $currentMaintenanceStart = $room['current_maintenance_start'] ?? null;
+
+                    $currentMaintenanceEnd = $room['current_maintenance_end'] ?? null;
+
+                    $nextMaintenanceTitle = trim(
+                        (string)($room['next_maintenance_title'] ?? '')
+                    );
+
+                    $nextMaintenanceStart = $room['next_maintenance_start'] ?? null;
+
+                    $nextMaintenanceEnd = $room['next_maintenance_end'] ?? null;
+
+                    $hasUpcomingMaintenance = !empty($nextMaintenanceStart);
+
                     $roomLocation = !empty($room['location'])
                         ? roomEscape($room['location'])
                         : 'Ahmedabad, India';
@@ -842,6 +1066,118 @@ include("includes/header.php");
                                 for a comfortable and relaxing stay.
                             </p>
 
+
+                            <!-- CURRENT MAINTENANCE NOTICE -->
+
+                            <?php if ($hasCurrentMaintenance): ?>
+
+                                <div class="room-maintenance-notice current">
+
+                                    <div class="room-maintenance-icon">
+                                        !
+                                    </div>
+
+                                    <div class="room-maintenance-content">
+
+                                        <strong class="room-maintenance-title">
+                                            Maintenance in Progress
+                                        </strong>
+
+                                        <p class="room-maintenance-description">
+
+                                            <?php
+                                            echo $currentMaintenanceTitle !== ''
+                                                ? roomEscape($currentMaintenanceTitle)
+                                                : 'This room is currently undergoing maintenance.';
+                                            ?>
+
+                                        </p>
+
+                                        <?php if (!empty($currentMaintenanceEnd)): ?>
+
+                                            <span class="room-maintenance-date">
+                                                Expected completion:
+                                                <?php
+                                                echo roomEscape(
+                                                    roomFormatDate($currentMaintenanceEnd)
+                                                );
+                                                ?>
+                                            </span>
+
+                                        <?php else: ?>
+
+                                            <span class="room-maintenance-date">
+                                                Completion date has not been specified.
+                                            </span>
+
+                                        <?php endif; ?>
+
+                                    </div>
+
+                                </div>
+
+                            <!-- UPCOMING MAINTENANCE NOTICE -->
+
+                            <?php elseif ($hasUpcomingMaintenance): ?>
+
+                                <div class="room-maintenance-notice upcoming">
+
+                                    <div class="room-maintenance-icon">
+                                        i
+                                    </div>
+
+                                    <div class="room-maintenance-content">
+
+                                        <strong class="room-maintenance-title">
+                                            Scheduled Maintenance
+                                        </strong>
+
+                                        <p class="room-maintenance-description">
+
+                                            <?php
+                                            echo $nextMaintenanceTitle !== ''
+                                                ? roomEscape($nextMaintenanceTitle)
+                                                : 'Maintenance is scheduled for this room.';
+                                            ?>
+
+                                        </p>
+
+                                        <span class="room-maintenance-date">
+
+                                            From:
+                                            <?php
+                                            echo roomEscape(
+                                                roomFormatDate($nextMaintenanceStart)
+                                            );
+                                            ?>
+
+                                            <?php if (!empty($nextMaintenanceEnd)): ?>
+
+                                                <br>
+
+                                                Until:
+                                                <?php
+                                                echo roomEscape(
+                                                    roomFormatDate($nextMaintenanceEnd)
+                                                );
+                                                ?>
+
+                                            <?php else: ?>
+
+                                                <br>
+                                                End date not specified.
+
+                                            <?php endif; ?>
+
+                                        </span>
+
+                                    </div>
+
+                                </div>
+
+                            <?php endif; ?>
+
+
                             <div class="room-divider"></div>
 
 
@@ -870,7 +1206,11 @@ include("includes/header.php");
                                         class="room-book-btn"
                                     >
 
-                                        <?php echo $isBooked ? 'Check Dates' : 'Book This Room'; ?>
+                                        <?php
+                                        echo $isBooked
+                                            ? 'Check Dates'
+                                            : 'Book This Room';
+                                        ?>
 
                                         <svg
                                             viewBox="0 0 24 24"
@@ -954,11 +1294,11 @@ include("includes/header.php");
 
 
 <?php
+
 if ($result) {
     $result->free();
 }
 
 include("includes/footer.php");
+
 ?>
-
-

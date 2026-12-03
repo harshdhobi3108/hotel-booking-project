@@ -1,4 +1,3 @@
-
 <?php
 
 date_default_timezone_set('Asia/Kolkata');
@@ -44,11 +43,10 @@ if (
 }
 
 $displayDate = date('d M Y', strtotime($selectedDate));
-
 $isFutureDate = $selectedDate > $today;
 
 /* =========================================
-   FETCH ROOMS AND ACTIVE BOOKINGS
+   FETCH ROOMS, BOOKINGS AND MAINTENANCE
 
    Check-in: inclusive
    Check-out: exclusive
@@ -58,6 +56,11 @@ $isFutureDate = $selectedDate > $today;
 
    Pending bookings:
    Temporary hold for 15 minutes.
+
+   Maintenance:
+   Blocks the selected date when its scheduled
+   period overlaps that date. Property-wide
+   maintenance (room_id IS NULL) blocks all rooms.
 ========================================= */
 
 $sql = "
@@ -67,6 +70,20 @@ $sql = "
         r.price,
         r.image,
         r.status AS room_status,
+
+        EXISTS (
+            SELECT 1
+            FROM maintenance_requests mr
+            WHERE
+                (mr.room_id = r.id OR mr.room_id IS NULL)
+                AND mr.status NOT IN ('completed', 'cancelled')
+                AND mr.scheduled_start IS NOT NULL
+                AND mr.scheduled_start < DATE_ADD(?, INTERVAL 1 DAY)
+                AND (
+                    mr.scheduled_end IS NULL
+                    OR mr.scheduled_end >= ?
+                )
+        ) AS maintenance_blocked,
 
         o.id AS booking_id,
         o.user_name,
@@ -82,19 +99,15 @@ $sql = "
             SELECT o2.id
             FROM orders o2
             WHERE o2.room_id = r.id
-
               AND o2.booking_date <= ?
               AND o2.check_out > ?
-
               AND (
                   LOWER(TRIM(o2.booking_status)) = 'confirmed'
-
                   OR (
                       LOWER(TRIM(o2.booking_status)) = 'pending'
                       AND o2.created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
                   )
               )
-
             ORDER BY
                 CASE
                     WHEN LOWER(TRIM(o2.booking_status)) = 'confirmed'
@@ -103,7 +116,6 @@ $sql = "
                 END,
                 o2.created_at DESC,
                 o2.id DESC
-
             LIMIT 1
         )
 
@@ -117,9 +129,19 @@ if (!$stmt) {
     exit('Unable to prepare room availability query.');
 }
 
-$stmt->bind_param('ss', $selectedDate, $selectedDate);
-$stmt->execute();
+/*
+ * Two parameters for maintenance date range,
+ * two parameters for booking date range.
+ */
+$stmt->bind_param(
+    'ssss',
+    $selectedDate,
+    $selectedDate,
+    $selectedDate,
+    $selectedDate
+);
 
+$stmt->execute();
 $result = $stmt->get_result();
 
 /* =========================================
@@ -141,9 +163,15 @@ while ($room = $result->fetch_assoc()) {
 
     $bookingStatus = strtolower(trim($room['booking_status'] ?? ''));
     $roomStatus = strtolower(trim($room['room_status'] ?? ''));
+    $maintenanceBlocked = (int)($room['maintenance_blocked'] ?? 0) === 1;
 
     /*
-     * Administrative restrictions take priority.
+     * Priority:
+     * 1. Administrative room restriction
+     * 2. Scheduled maintenance
+     * 3. Confirmed booking
+     * 4. Pending hold
+     * 5. Available
      */
 
     if (!in_array($roomStatus, ['available', 'booked'], true)) {
@@ -151,20 +179,17 @@ while ($room = $result->fetch_assoc()) {
         $room['availability'] = 'unavailable';
         $unavailableRooms++;
 
+    } elseif ($maintenanceBlocked) {
+
+        $room['availability'] = 'maintenance';
+        $unavailableRooms++;
+
     } elseif (!empty($room['booking_id']) && $bookingStatus === 'confirmed') {
 
-        /*
-         * Past and current dates = Occupied
-         * Future dates = Reserved
-         */
-
         if ($isFutureDate) {
-
             $room['availability'] = 'reserved';
             $reservedRooms++;
-
         } else {
-
             $room['availability'] = 'occupied';
             $occupiedRooms++;
         }
@@ -175,11 +200,6 @@ while ($room = $result->fetch_assoc()) {
         $pendingRooms++;
 
     } else {
-
-        /*
-         * "booked" is treated as a legacy room flag.
-         * Actual date availability is determined from orders.
-         */
 
         $room['availability'] = 'available';
         $availableRooms++;
@@ -195,10 +215,6 @@ $stmt->close();
 <?php include __DIR__ . '/../../includes/header.php'; ?>
 
 <style>
-/* =========================================
-   HOTEL LUX - ROOM AVAILABILITY
-========================================= */
-
 .availability-page {
     padding: 28px;
     color: #25243a;
@@ -228,10 +244,6 @@ $stmt->close();
     font-size: 14px;
     margin: 0;
 }
-
-/* =========================================
-   DATE FILTER
-========================================= */
 
 .date-filter {
     display: flex;
@@ -282,10 +294,6 @@ $stmt->close();
     background: #51448f;
     border-color: #51448f;
 }
-
-/* =========================================
-   STATISTICS
-========================================= */
 
 .availability-stats {
     display: grid;
@@ -387,10 +395,6 @@ $stmt->close();
 .stat-pending .stat-value { color: #6254a5; }
 .stat-unavailable .stat-value { color: #b54747; }
 
-/* =========================================
-   ROOM SECTION
-========================================= */
-
 .rooms-section {
     background: #fff;
     border: 1px solid #e9e7ef;
@@ -431,10 +435,6 @@ $stmt->close();
     font-size: 12px;
     font-weight: 650;
 }
-
-/* =========================================
-   ROOM CARDS
-========================================= */
 
 .rooms-grid {
     padding: 21px;
@@ -512,10 +512,6 @@ $stmt->close();
     margin-top: 5px;
 }
 
-/* =========================================
-   STATUS BADGES
-========================================= */
-
 .status-badge {
     display: inline-flex;
     align-items: center;
@@ -561,6 +557,11 @@ $stmt->close();
     background: #fdeaea;
 }
 
+.status-maintenance {
+    color: #9a4d13;
+    background: #fff0df;
+}
+
 .room-price {
     font-size: 17px;
     font-weight: 750;
@@ -573,10 +574,6 @@ $stmt->close();
     color: #9290a0;
     font-weight: 500;
 }
-
-/* =========================================
-   BOOKING INFORMATION
-========================================= */
 
 .booking-info {
     border-top: 1px solid #eeedf2;
@@ -641,9 +638,16 @@ $stmt->close();
     margin-top: 12px;
 }
 
-/* =========================================
-   EMPTY STATE AND LEGEND
-========================================= */
+.booking-info-maintenance {
+    color: #9a4d13;
+    font-size: 12px;
+    line-height: 1.6;
+    background: #fff6eb;
+    border: 1px solid #f6dfc3;
+    border-radius: 8px;
+    padding: 10px;
+    margin-top: 12px;
+}
 
 .empty-rooms {
     padding: 65px 20px;
@@ -682,10 +686,6 @@ $stmt->close();
     height: 8px;
     border-radius: 50%;
 }
-
-/* =========================================
-   RESPONSIVE
-========================================= */
 
 @media (max-width: 1400px) {
     .availability-stats {
@@ -740,14 +740,8 @@ $stmt->close();
         width: 100%;
     }
 
-    .date-filter label {
-        width: 100%;
-    }
-
-    .date-filter input {
-        width: 100%;
-    }
-
+    .date-filter label,
+    .date-filter input,
     .date-filter button {
         width: 100%;
     }
@@ -773,17 +767,14 @@ $stmt->close();
 
 <div class="availability-page">
 
-    <!-- PAGE HEADER -->
-
     <div class="availability-header">
 
         <div class="availability-heading">
             <h1>Room Availability</h1>
-            <p>Monitor room occupancy, reservations, temporary holds and administrative restrictions.</p>
+            <p>Monitor room occupancy, reservations, temporary holds, maintenance and administrative restrictions.</p>
         </div>
 
         <form method="GET" class="date-filter">
-
             <label for="date">Check availability for</label>
 
             <input
@@ -795,95 +786,71 @@ $stmt->close();
             >
 
             <button type="submit">Check Availability</button>
-
         </form>
 
     </div>
 
-    <!-- AVAILABILITY STATISTICS -->
-
     <div class="availability-stats">
 
         <div class="availability-stat stat-total">
-
             <div class="stat-top">
                 <div class="stat-label">Total Rooms</div>
                 <div class="stat-icon">#</div>
             </div>
-
             <div class="stat-value"><?= (int)$totalRooms ?></div>
             <div class="stat-description">Registered room inventory</div>
-
         </div>
 
         <div class="availability-stat stat-available">
-
             <div class="stat-top">
                 <div class="stat-label">Available Rooms</div>
                 <div class="stat-icon">✓</div>
             </div>
-
             <div class="stat-value"><?= (int)$availableRooms ?></div>
             <div class="stat-description">Free on the selected date</div>
-
         </div>
 
         <div class="availability-stat stat-occupied">
-
             <div class="stat-top">
                 <div class="stat-label">Occupied Rooms</div>
                 <div class="stat-icon">●</div>
             </div>
-
             <div class="stat-value"><?= (int)$occupiedRooms ?></div>
             <div class="stat-description">Confirmed stays for past or current dates</div>
-
         </div>
 
         <div class="availability-stat stat-reserved">
-
             <div class="stat-top">
                 <div class="stat-label">Reserved Rooms</div>
                 <div class="stat-icon">◆</div>
             </div>
-
             <div class="stat-value"><?= (int)$reservedRooms ?></div>
             <div class="stat-description">Confirmed future reservations</div>
-
         </div>
 
         <div class="availability-stat stat-pending">
-
             <div class="stat-top">
                 <div class="stat-label">Temporary Holds</div>
                 <div class="stat-icon">◷</div>
             </div>
-
             <div class="stat-value"><?= (int)$pendingRooms ?></div>
             <div class="stat-description">Pending bookings within 15 minutes</div>
-
         </div>
 
         <div class="availability-stat stat-unavailable">
-
             <div class="stat-top">
-                <div class="stat-label">Admin Unavailable</div>
+                <div class="stat-label">Unavailable</div>
                 <div class="stat-icon">!</div>
             </div>
-
             <div class="stat-value"><?= (int)$unavailableRooms ?></div>
             <div class="stat-description">Maintenance or restricted rooms</div>
-
         </div>
 
     </div>
 
-    <!-- ROOM OVERVIEW -->
-
     <div class="rooms-section">
 
         <div class="rooms-section-header">
-
             <div class="rooms-section-title">
                 <h2>Room Overview</h2>
                 <p>Room-by-room availability for the selected date</p>
@@ -892,7 +859,6 @@ $stmt->close();
             <div class="rooms-section-date">
                 <?= hotelLuxAvailabilityEscape($displayDate) ?>
             </div>
-
         </div>
 
         <?php if (!empty($rooms)): ?>
@@ -902,8 +868,6 @@ $stmt->close();
                 <?php foreach ($rooms as $room): ?>
 
                     <div class="room-card">
-
-                        <!-- ROOM IMAGE -->
 
                         <div class="room-card-image">
 
@@ -931,13 +895,16 @@ $stmt->close();
 
                                 <div>
                                     <h3><?= hotelLuxAvailabilityEscape($room['name']) ?></h3>
-
-                                    <div class="room-id">
-                                        Room ID: #<?= (int)$room['id'] ?>
-                                    </div>
+                                    <div class="room-id">Room ID: #<?= (int)$room['id'] ?></div>
                                 </div>
 
-                                <?php if ($room['availability'] === 'occupied'): ?>
+                                <?php if ($room['availability'] === 'maintenance'): ?>
+
+                                    <span class="status-badge status-maintenance">
+                                        Under Maintenance
+                                    </span>
+
+                                <?php elseif ($room['availability'] === 'occupied'): ?>
 
                                     <span class="status-badge status-occupied">
                                         Occupied
@@ -980,9 +947,15 @@ $stmt->close();
                                 <small>/ night</small>
                             </div>
 
-                            <!-- BOOKING INFORMATION -->
+                            <?php if ($room['availability'] === 'maintenance'): ?>
 
-                            <?php if (
+                                <div class="booking-info-maintenance">
+                                    This room is blocked due to scheduled maintenance
+                                    covering <strong><?= hotelLuxAvailabilityEscape($displayDate) ?></strong>.
+                                    It is excluded from available room counts.
+                                </div>
+
+                            <?php elseif (
                                 in_array(
                                     $room['availability'],
                                     ['occupied', 'reserved', 'pending'],
@@ -1052,8 +1025,6 @@ $stmt->close();
 
             </div>
 
-            <!-- STATUS LEGEND -->
-
             <div class="availability-legend">
 
                 <div class="legend-item">
@@ -1074,6 +1045,11 @@ $stmt->close();
                 <div class="legend-item">
                     <span class="legend-dot" style="background:#6254a5;"></span>
                     Temporary Hold
+                </div>
+
+                <div class="legend-item">
+                    <span class="legend-dot" style="background:#9a4d13;"></span>
+                    Under Maintenance
                 </div>
 
                 <div class="legend-item">

@@ -258,9 +258,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 error_log('HotelLux Room Verification Error: ' . $stmt->error);
             } else {
 
-                $roomResult = $stmt->get_result();
+                $roomCheck = $stmt->get_result();
 
-                if (!$roomResult || !$roomResult->fetch_assoc()) {
+                if (!$roomCheck || !$roomCheck->fetch_assoc()) {
                     $errors[] = 'The selected room does not exist.';
                 }
             }
@@ -317,12 +317,191 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
 
             if (!$conn->begin_transaction()) {
-                throw new Exception('Unable to start database transaction: ' . $conn->error);
+                throw new Exception(
+                    'Unable to start database transaction: ' . $conn->error
+                );
             }
 
             $transactionStarted = true;
 
-            /* Generate unique request code */
+            /* =====================================
+               CONCURRENCY PROTECTION
+
+               Booking creation also locks the room
+               row using SELECT ... FOR UPDATE.
+
+               We use the same lock here so a booking
+               and maintenance request cannot pass
+               their availability checks simultaneously.
+            ===================================== */
+
+            if ($scheduledStart !== null) {
+
+                if ($roomId !== null) {
+
+                    // Lock the selected room.
+                    $lockStmt = $conn->prepare("
+                        SELECT id
+                        FROM rooms
+                        WHERE id = ?
+                        FOR UPDATE
+                    ");
+
+                    if (!$lockStmt) {
+                        throw new Exception(
+                            'Room lock prepare failed: ' . $conn->error
+                        );
+                    }
+
+                    $lockStmt->bind_param('i', $roomId);
+
+                    if (!$lockStmt->execute()) {
+                        throw new Exception(
+                            'Unable to lock selected room: ' . $lockStmt->error
+                        );
+                    }
+
+                    $lockedRoom = $lockStmt->get_result();
+
+                    if (!$lockedRoom || !$lockedRoom->fetch_assoc()) {
+                        $lockStmt->close();
+                        throw new Exception('Selected room no longer exists.');
+                    }
+
+                    $lockStmt->close();
+
+                } else {
+
+                    /*
+                     * Property-wide maintenance affects every room.
+                     * Lock all room rows in a consistent order.
+                     */
+
+                    $lockResult = $conn->query("
+                        SELECT id
+                        FROM rooms
+                        ORDER BY id ASC
+                        FOR UPDATE
+                    ");
+
+                    if (!$lockResult) {
+                        throw new Exception(
+                            'Unable to lock property rooms: ' . $conn->error
+                        );
+                    }
+
+                    // Consume the result while retaining transaction locks.
+                    while ($lockResult->fetch_assoc()) {
+                        // Locks are held until commit or rollback.
+                    }
+
+                    $lockResult->free();
+                }
+
+                /* =====================================
+                   CHECK EXISTING BOOKING CONFLICTS
+
+                   Maintenance date range is inclusive:
+                   start date through end date.
+
+                   A booking conflicts when:
+                   - its checkout is after maintenance starts
+                   - its check-in is on/before maintenance ends
+
+                   Pending bookings are considered active
+                   only for their 15-minute hold period.
+                ===================================== */
+
+                $maintenanceStartDate = substr($scheduledStart, 0, 10);
+
+                $maintenanceEndDate = $scheduledEnd !== null
+                    ? substr($scheduledEnd, 0, 10)
+                    : null;
+
+                $conflictSql = "
+                    SELECT id
+                    FROM orders
+                    WHERE booking_status IN ('confirmed', 'pending')
+                      AND (
+                            booking_status = 'confirmed'
+                            OR created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+                      )
+                      AND check_out > ?
+                ";
+
+                if ($maintenanceEndDate !== null) {
+                    $conflictSql .= " AND booking_date <= ?";
+                }
+
+                if ($roomId !== null) {
+                    $conflictSql .= " AND room_id = ?";
+                }
+
+                $conflictSql .= " LIMIT 1";
+
+                $conflictStmt = $conn->prepare($conflictSql);
+
+                if (!$conflictStmt) {
+                    throw new Exception(
+                        'Booking conflict check prepare failed: ' . $conn->error
+                    );
+                }
+
+                if ($maintenanceEndDate !== null && $roomId !== null) {
+
+                    $conflictStmt->bind_param(
+                        'ssi',
+                        $maintenanceStartDate,
+                        $maintenanceEndDate,
+                        $roomId
+                    );
+
+                } elseif ($maintenanceEndDate !== null) {
+
+                    $conflictStmt->bind_param(
+                        'ss',
+                        $maintenanceStartDate,
+                        $maintenanceEndDate
+                    );
+
+                } elseif ($roomId !== null) {
+
+                    $conflictStmt->bind_param(
+                        'si',
+                        $maintenanceStartDate,
+                        $roomId
+                    );
+
+                } else {
+
+                    $conflictStmt->bind_param(
+                        's',
+                        $maintenanceStartDate
+                    );
+                }
+
+                if (!$conflictStmt->execute()) {
+                    throw new Exception(
+                        'Booking conflict check failed: ' . $conflictStmt->error
+                    );
+                }
+
+                $conflictResult = $conflictStmt->get_result();
+                $bookingConflict = $conflictResult && $conflictResult->fetch_assoc();
+
+                $conflictStmt->close();
+
+                if ($bookingConflict) {
+
+                    throw new Exception(
+                        'This maintenance schedule conflicts with an existing confirmed booking or active booking hold. Please choose another schedule.'
+                    );
+                }
+            }
+
+            /* =====================================
+               GENERATE UNIQUE REQUEST CODE
+            ===================================== */
 
             $requestCode = 'MNT-' . date('Ymd') . '-' .
                 strtoupper(bin2hex(random_bytes(3)));
@@ -360,23 +539,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'Maintenance request prepare failed: ' . $conn->error
                 );
             }
-
-            /*
-             * 13 placeholders:
-             * s = request code
-             * i = room ID
-             * s = title
-             * s = description
-             * s = category
-             * s = priority
-             * s = status
-             * i = reported by
-             * i = assigned to
-             * s = scheduled start
-             * s = scheduled end
-             * s = due date
-             * d = estimated cost
-             */
 
             $types = 'sisssssii' . 'sss' . 'd';
 
@@ -531,8 +693,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $e->getMessage()
             );
 
-            $errors[] =
-                'Something went wrong while creating the request. Please try again.';
+            // Show expected booking conflicts clearly.
+            if (
+                strpos(
+                    $e->getMessage(),
+                    'conflicts with an existing confirmed booking'
+                ) !== false
+            ) {
+                $errors[] = $e->getMessage();
+            } else {
+                $errors[] =
+                    'Something went wrong while creating the request. Please try again.';
+            }
         }
     }
 }

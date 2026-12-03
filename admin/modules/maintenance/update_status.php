@@ -27,15 +27,6 @@ function maintenanceStatusRedirect(int $id, string $error): void
     exit;
 }
 
-function maintenanceStatusEscape($value): string
-{
-    return htmlspecialchars(
-        (string)($value ?? ''),
-        ENT_QUOTES,
-        'UTF-8'
-    );
-}
-
 /* =========================================
    REQUEST METHOD
 ========================================= */
@@ -92,7 +83,6 @@ $allowedStatuses = [
 ];
 
 $newStatus = trim((string)($_POST['status'] ?? ''));
-
 $actualCostInput = trim((string)($_POST['actual_cost'] ?? ''));
 
 $resolutionNotes = trim(
@@ -120,13 +110,26 @@ if (
     );
 }
 
+if ($adminId <= 0) {
+    maintenanceStatusRedirect(
+        (int)$requestId,
+        'Your staff session is invalid. Please log in again.'
+    );
+}
+
 /* =========================================
    DATABASE TRANSACTION
 ========================================= */
 
-$conn->begin_transaction();
+$transactionStarted = false;
 
 try {
+
+    if (!$conn->begin_transaction()) {
+        throw new Exception('Unable to start database transaction.');
+    }
+
+    $transactionStarted = true;
 
     /* =========================================
        FETCH REQUEST WITH LOCK
@@ -136,8 +139,11 @@ try {
         SELECT
             id,
             request_code,
+            room_id,
             status,
             assigned_to,
+            scheduled_start,
+            scheduled_end,
             actual_cost,
             resolution_notes,
             completed_at
@@ -149,22 +155,38 @@ try {
     $requestStmt = $conn->prepare($requestSql);
 
     if (!$requestStmt) {
-        throw new Exception('Unable to prepare maintenance request query.');
+        throw new Exception(
+            'Maintenance request query preparation failed: ' . $conn->error
+        );
     }
 
     $requestStmt->bind_param('i', $requestId);
-    $requestStmt->execute();
+
+    if (!$requestStmt->execute()) {
+        throw new Exception(
+            'Maintenance request query failed: ' . $requestStmt->error
+        );
+    }
 
     $requestResult = $requestStmt->get_result();
-    $request = $requestResult->fetch_assoc();
+    $request = $requestResult
+        ? $requestResult->fetch_assoc()
+        : null;
 
     $requestStmt->close();
 
     if (!$request) {
-        throw new Exception('Maintenance request not found.');
+        throw new DomainException('Maintenance request not found.');
     }
 
     $oldStatus = (string)$request['status'];
+
+    $roomId = $request['room_id'] !== null
+        ? (int)$request['room_id']
+        : null;
+
+    $scheduledStart = $request['scheduled_start'];
+    $scheduledEnd = $request['scheduled_end'];
 
     /* =========================================
        ASSIGNMENT ACCESS VALIDATION
@@ -173,20 +195,20 @@ try {
     if (!$isManager) {
 
         if ((int)($request['assigned_to'] ?? 0) !== $adminId) {
-            throw new Exception(
+            throw new DomainException(
                 'You can update only maintenance requests assigned to your account.'
             );
         }
 
         if (in_array($oldStatus, ['completed', 'cancelled'], true)) {
-            throw new Exception(
+            throw new DomainException(
                 'This request is already closed. Contact your manager if further changes are required.'
             );
         }
 
         /*
-         * Housekeeping can report work progress.
-         * Assignment and reopening are manager-controlled.
+         * Housekeeping can update work progress.
+         * Assignment and reopening remain manager-controlled.
          */
 
         $housekeepingStatuses = [
@@ -196,7 +218,7 @@ try {
         ];
 
         if (!in_array($newStatus, $housekeepingStatuses, true)) {
-            throw new Exception(
+            throw new DomainException(
                 'You are not permitted to select this status.'
             );
         }
@@ -206,17 +228,14 @@ try {
        STATUS WORKFLOW VALIDATION
     ========================================= */
 
-    if ($newStatus === 'assigned') {
-
-        if (empty($request['assigned_to'])) {
-            throw new Exception(
-                'Please assign this request to a staff member before setting its status to Assigned.'
-            );
-        }
+    if ($newStatus === 'assigned' && empty($request['assigned_to'])) {
+        throw new DomainException(
+            'Please assign this request to a staff member before setting its status to Assigned.'
+        );
     }
 
     if ($newStatus === 'completed' && $resolutionNotes === '') {
-        throw new Exception(
+        throw new DomainException(
             'Resolution notes are required before completing a maintenance request.'
         );
     }
@@ -226,7 +245,7 @@ try {
         $newStatus !== $oldStatus &&
         $statusNotes === ''
     ) {
-        throw new Exception(
+        throw new DomainException(
             'Please provide a reason for putting this request on hold or cancelling it.'
         );
     }
@@ -243,7 +262,7 @@ try {
             $actualCostInput === '' ||
             !is_numeric($actualCostInput)
         ) {
-            throw new Exception(
+            throw new DomainException(
                 'Please enter a valid actual repair cost.'
             );
         }
@@ -255,7 +274,7 @@ try {
             $actualCost < 0 ||
             $actualCost > 99999999.99
         ) {
-            throw new Exception(
+            throw new DomainException(
                 'Actual repair cost must be between ₹0 and ₹99,999,999.99.'
             );
         }
@@ -270,6 +289,203 @@ try {
          */
 
         $actualCost = $oldActualCost;
+    }
+
+    /* =========================================
+       CONCURRENCY PROTECTION
+
+       Booking creation locks room rows before
+       checking maintenance availability.
+
+       Maintenance status changes use the same
+       room locks before activating or deactivating
+       a maintenance booking restriction.
+    ========================================= */
+
+    $oldStatusIsActive = !in_array(
+        $oldStatus,
+        ['completed', 'cancelled'],
+        true
+    ) && !empty($scheduledStart);
+
+    $newStatusIsActive = !in_array(
+        $newStatus,
+        ['completed', 'cancelled'],
+        true
+    ) && !empty($scheduledStart);
+
+    $blockingStateChanges = (
+        $oldStatusIsActive !== $newStatusIsActive
+    );
+
+    if ($blockingStateChanges) {
+
+        /* =====================================
+           LOCK AFFECTED ROOM ROWS
+        ===================================== */
+
+        if ($roomId !== null) {
+
+            $lockStmt = $conn->prepare("
+                SELECT id
+                FROM rooms
+                WHERE id = ?
+                FOR UPDATE
+            ");
+
+            if (!$lockStmt) {
+                throw new Exception(
+                    'Room lock preparation failed: ' . $conn->error
+                );
+            }
+
+            $lockStmt->bind_param('i', $roomId);
+
+            if (!$lockStmt->execute()) {
+                throw new Exception(
+                    'Room lock failed: ' . $lockStmt->error
+                );
+            }
+
+            $lockedRoomResult = $lockStmt->get_result();
+
+            $lockedRoom = $lockedRoomResult
+                ? $lockedRoomResult->fetch_assoc()
+                : null;
+
+            $lockStmt->close();
+
+            if (!$lockedRoom) {
+                throw new DomainException(
+                    'The room associated with this maintenance request no longer exists.'
+                );
+            }
+
+        } else {
+
+            /*
+             * Property-wide maintenance affects every room.
+             * Lock all room rows in ascending ID order.
+             */
+
+            $lockResult = $conn->query("
+                SELECT id
+                FROM rooms
+                ORDER BY id ASC
+                FOR UPDATE
+            ");
+
+            if (!$lockResult) {
+                throw new Exception(
+                    'Property room locking failed: ' . $conn->error
+                );
+            }
+
+            while ($lockResult->fetch_assoc()) {
+                // Locks remain held until commit or rollback.
+            }
+
+            $lockResult->free();
+        }
+
+        /* =====================================
+           CHECK BOOKINGS BEFORE ACTIVATING
+        ===================================== */
+
+        if ($newStatusIsActive) {
+
+            $maintenanceStartDate = substr(
+                (string)$scheduledStart,
+                0,
+                10
+            );
+
+            $maintenanceEndDate = $scheduledEnd !== null
+                ? substr((string)$scheduledEnd, 0, 10)
+                : null;
+
+            $conflictSql = "
+                SELECT id
+                FROM orders
+                WHERE booking_status IN ('confirmed', 'pending')
+                  AND (
+                        booking_status = 'confirmed'
+                        OR created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+                  )
+                  AND check_out > ?
+            ";
+
+            if ($maintenanceEndDate !== null) {
+                $conflictSql .= " AND booking_date <= ?";
+            }
+
+            if ($roomId !== null) {
+                $conflictSql .= " AND room_id = ?";
+            }
+
+            $conflictSql .= " LIMIT 1";
+
+            $conflictStmt = $conn->prepare($conflictSql);
+
+            if (!$conflictStmt) {
+                throw new Exception(
+                    'Booking conflict query preparation failed: ' . $conn->error
+                );
+            }
+
+            if ($maintenanceEndDate !== null && $roomId !== null) {
+
+                $conflictStmt->bind_param(
+                    'ssi',
+                    $maintenanceStartDate,
+                    $maintenanceEndDate,
+                    $roomId
+                );
+
+            } elseif ($maintenanceEndDate !== null) {
+
+                $conflictStmt->bind_param(
+                    'ss',
+                    $maintenanceStartDate,
+                    $maintenanceEndDate
+                );
+
+            } elseif ($roomId !== null) {
+
+                $conflictStmt->bind_param(
+                    'si',
+                    $maintenanceStartDate,
+                    $roomId
+                );
+
+            } else {
+
+                $conflictStmt->bind_param(
+                    's',
+                    $maintenanceStartDate
+                );
+            }
+
+            if (!$conflictStmt->execute()) {
+                throw new Exception(
+                    'Booking conflict query failed: ' . $conflictStmt->error
+                );
+            }
+
+            $conflictResult = $conflictStmt->get_result();
+
+            $bookingConflict = $conflictResult
+                ? $conflictResult->fetch_assoc()
+                : null;
+
+            $conflictStmt->close();
+
+            if ($bookingConflict) {
+                throw new DomainException(
+                    'This maintenance schedule conflicts with an existing confirmed booking or active booking hold. Please choose another schedule or resolve the booking first.'
+                );
+            }
+        }
     }
 
     /* =========================================
@@ -305,6 +521,13 @@ try {
         $historyNotes[] = 'Maintenance request cancelled.';
     }
 
+    if (
+        in_array($oldStatus, ['completed', 'cancelled'], true) &&
+        !in_array($newStatus, ['completed', 'cancelled'], true)
+    ) {
+        $historyNotes[] = 'Maintenance request reopened.';
+    }
+
     $historyText = !empty($historyNotes)
         ? implode("\n", $historyNotes)
         : 'Maintenance request details saved.';
@@ -330,7 +553,9 @@ try {
     $updateStmt = $conn->prepare($updateSql);
 
     if (!$updateStmt) {
-        throw new Exception('Unable to prepare maintenance update query.');
+        throw new Exception(
+            'Maintenance update preparation failed: ' . $conn->error
+        );
     }
 
     $updateStmt->bind_param(
@@ -343,7 +568,9 @@ try {
     );
 
     if (!$updateStmt->execute()) {
-        throw new Exception('Unable to update maintenance request.');
+        throw new Exception(
+            'Maintenance update failed: ' . $updateStmt->error
+        );
     }
 
     $updateStmt->close();
@@ -371,7 +598,9 @@ try {
     $historyStmt = $conn->prepare($historySql);
 
     if (!$historyStmt) {
-        throw new Exception('Unable to prepare maintenance history query.');
+        throw new Exception(
+            'Maintenance history preparation failed: ' . $conn->error
+        );
     }
 
     $historyStmt->bind_param(
@@ -385,16 +614,22 @@ try {
     );
 
     if (!$historyStmt->execute()) {
-        throw new Exception('Unable to record maintenance activity.');
+        throw new Exception(
+            'Maintenance history insert failed: ' . $historyStmt->error
+        );
     }
 
     $historyStmt->close();
 
     /* =========================================
-       COMMIT
+       COMMIT TRANSACTION
     ========================================= */
 
-    $conn->commit();
+    if (!$conn->commit()) {
+        throw new Exception('Database commit failed: ' . $conn->error);
+    }
+
+    $transactionStarted = false;
 
     header(
         'Location: view.php?id=' . $requestId .
@@ -404,15 +639,24 @@ try {
 
 } catch (Throwable $e) {
 
-    $conn->rollback();
+    if ($transactionStarted) {
+        $conn->rollback();
+    }
 
     error_log(
-        'Maintenance Status Update Error: ' .
+        'HotelLux Maintenance Status Update Error: ' .
         $e->getMessage()
     );
 
+    if ($e instanceof DomainException) {
+        maintenanceStatusRedirect(
+            (int)$requestId,
+            $e->getMessage()
+        );
+    }
+
     maintenanceStatusRedirect(
         (int)$requestId,
-        $e->getMessage()
+        'Something went wrong while updating the maintenance request. Please try again.'
     );
 }

@@ -28,6 +28,17 @@ function roomEscape($value): string
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 }
 
+function roomFormatDate($date): string
+{
+    if (empty($date)) {
+        return 'Not specified';
+    }
+
+    $timestamp = strtotime($date);
+
+    return $timestamp ? date('d M Y, h:i A', $timestamp) : 'Not specified';
+}
+
 /* =====================================================
    FLASH MESSAGES
 ===================================================== */
@@ -45,69 +56,38 @@ $today = date('Y-m-d');
 $todayDisplay = date('d M Y');
 
 /* =====================================================
-   ROOM STATISTICS
-===================================================== */
+   FETCH ROOM INVENTORY + MAINTENANCE
 
-$totalRooms = 0;
-$availableRooms = 0;
-$bookedRooms = 0;
-$upcomingRooms = 0;
+   Current maintenance:
+   - Scheduled start has passed.
+   - Scheduled end has not passed, or is NULL.
+   - Status is not completed or cancelled.
 
-$statsQuery = "
-    SELECT
-        (SELECT COUNT(*) FROM rooms) AS total_rooms,
-
-        (
-            SELECT COUNT(DISTINCT o.room_id)
-            FROM orders o
-            INNER JOIN rooms r ON r.id = o.room_id
-            WHERE LOWER(TRIM(o.booking_status)) = 'confirmed'
-              AND o.booking_date <= ?
-              AND o.check_out > ?
-        ) AS occupied_rooms,
-
-        (
-            SELECT COUNT(DISTINCT o.room_id)
-            FROM orders o
-            INNER JOIN rooms r ON r.id = o.room_id
-            WHERE LOWER(TRIM(o.booking_status)) = 'confirmed'
-              AND o.booking_date > ?
-        ) AS upcoming_rooms
-";
-
-$stmt = $conn->prepare($statsQuery);
-
-if (!$stmt) {
-    error_log("Room statistics prepare failed: " . $conn->error);
-    exit("Unable to load room statistics.");
-}
-
-$stmt->bind_param("sss", $today, $today, $today);
-
-if (!$stmt->execute()) {
-    error_log("Room statistics execution failed: " . $stmt->error);
-    exit("Unable to load room statistics.");
-}
-
-$stats = $stmt->get_result()->fetch_assoc();
-
-$totalRooms = (int)($stats['total_rooms'] ?? 0);
-$bookedRooms = (int)($stats['occupied_rooms'] ?? 0);
-$upcomingRooms = (int)($stats['upcoming_rooms'] ?? 0);
-
-$availableRooms = max(0, $totalRooms - $bookedRooms);
-
-$stmt->close();
-
-/* =====================================================
-   FETCH ROOM INVENTORY
+   Scheduled maintenance:
+   - Scheduled start is in the future.
+   - Status is not completed or cancelled.
 ===================================================== */
 
 $roomsQuery = "
     SELECT
         r.*,
 
+        cm.id AS current_maintenance_id,
+        cm.request_code AS current_maintenance_code,
+        cm.title AS current_maintenance_title,
+        cm.scheduled_start AS current_maintenance_start,
+        cm.scheduled_end AS current_maintenance_end,
+        cm.status AS current_maintenance_status,
+
+        fm.id AS future_maintenance_id,
+        fm.request_code AS future_maintenance_code,
+        fm.title AS future_maintenance_title,
+        fm.scheduled_start AS future_maintenance_start,
+        fm.scheduled_end AS future_maintenance_end,
+
         CASE
+            WHEN cm.id IS NOT NULL THEN 'maintenance'
+
             WHEN EXISTS (
                 SELECT 1
                 FROM orders o
@@ -139,6 +119,34 @@ $roomsQuery = "
         ) AS next_booking_date
 
     FROM rooms r
+
+    LEFT JOIN maintenance_requests cm
+        ON cm.id = (
+            SELECT mr.id
+            FROM maintenance_requests mr
+            WHERE mr.room_id = r.id
+              AND mr.status NOT IN ('completed', 'cancelled')
+              AND mr.scheduled_start IS NOT NULL
+              AND mr.scheduled_start <= NOW()
+              AND (
+                  mr.scheduled_end IS NULL
+                  OR mr.scheduled_end >= NOW()
+              )
+            ORDER BY mr.scheduled_start DESC, mr.id DESC
+            LIMIT 1
+        )
+
+    LEFT JOIN maintenance_requests fm
+        ON fm.id = (
+            SELECT mr2.id
+            FROM maintenance_requests mr2
+            WHERE mr2.room_id = r.id
+              AND mr2.status NOT IN ('completed', 'cancelled')
+              AND mr2.scheduled_start > NOW()
+            ORDER BY mr2.scheduled_start ASC, mr2.id DESC
+            LIMIT 1
+        )
+
     ORDER BY r.id DESC
 ";
 
@@ -160,8 +168,40 @@ $result = $stmt->get_result();
 
 $rooms = [];
 
+/* =====================================================
+   ROOM STATISTICS
+===================================================== */
+
+$totalRooms = 0;
+$availableRooms = 0;
+$bookedRooms = 0;
+$upcomingRooms = 0;
+$maintenanceRooms = 0;
+$scheduledMaintenanceRooms = 0;
+
 while ($row = $result->fetch_assoc()) {
+
     $rooms[] = $row;
+
+    $totalRooms++;
+
+    $status = $row['current_status'] ?? 'available';
+
+    if ($status === 'maintenance') {
+        $maintenanceRooms++;
+    } elseif ($status === 'booked') {
+        $bookedRooms++;
+    } elseif ($status === 'available') {
+        $availableRooms++;
+    }
+
+    if (!empty($row['next_booking_date'])) {
+        $upcomingRooms++;
+    }
+
+    if (!empty($row['future_maintenance_id'])) {
+        $scheduledMaintenanceRooms++;
+    }
 }
 
 $stmt->close();
@@ -187,8 +227,6 @@ $stmt->close();
     box-sizing: border-box;
 }
 
-/* HEADER */
-
 .rooms-header {
     display: flex;
     justify-content: space-between;
@@ -202,6 +240,7 @@ $stmt->close();
     font-weight: 800;
     letter-spacing: -0.8px;
     color: #20243a;
+    margin: 0;
 }
 
 .rooms-heading p {
@@ -266,7 +305,7 @@ $stmt->close();
 
 .room-stats {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 15px;
     margin-bottom: 25px;
 }
@@ -320,25 +359,12 @@ $stmt->close();
     font-size: 17px;
 }
 
-.icon-total {
-    background: #efedff;
-    color: #6957c8;
-}
-
-.icon-available {
-    background: #e7f8ef;
-    color: #17965e;
-}
-
-.icon-booked {
-    background: #fff1e7;
-    color: #d97732;
-}
-
-.icon-upcoming {
-    background: #eaf2ff;
-    color: #3974c6;
-}
+.icon-total { background: #efedff; color: #6957c8; }
+.icon-available { background: #e7f8ef; color: #17965e; }
+.icon-booked { background: #fff1e7; color: #d97732; }
+.icon-upcoming { background: #eaf2ff; color: #3974c6; }
+.icon-maintenance { background: #fff0df; color: #b96b1c; }
+.icon-scheduled { background: #f0edff; color: #6957c8; }
 
 /* INVENTORY CARD */
 
@@ -362,6 +388,7 @@ $stmt->close();
     font-size: 14px;
     font-weight: 800;
     color: #292e42;
+    margin: 0;
 }
 
 .rooms-card-title p {
@@ -432,7 +459,7 @@ $stmt->close();
 .rooms-table {
     width: 100%;
     border-collapse: collapse;
-    min-width: 850px;
+    min-width: 900px;
 }
 
 .rooms-table th {
@@ -530,6 +557,7 @@ $stmt->close();
     width: 6px;
     height: 6px;
     border-radius: 50%;
+    background: currentColor;
 }
 
 .status-available {
@@ -537,17 +565,9 @@ $stmt->close();
     color: #168453;
 }
 
-.status-available::before {
-    background: #20a66a;
-}
-
 .status-booked {
     background: #fff0e9;
     color: #c66a32;
-}
-
-.status-booked::before {
-    background: #e58b4e;
 }
 
 .status-reserved {
@@ -555,16 +575,44 @@ $stmt->close();
     color: #3974c6;
 }
 
-.status-reserved::before {
-    background: #4c83d2;
+.status-maintenance {
+    background: #fff0df;
+    color: #a65b16;
+}
+
+.status-scheduled {
+    background: #f0edff;
+    color: #6957c8;
+}
+
+.next-booking,
+.maintenance-detail {
+    display: block;
+    margin-top: 7px;
+    font-size: 9px;
+    line-height: 1.6;
+    white-space: normal;
+    max-width: 220px;
 }
 
 .next-booking {
-    display: block;
-    margin-top: 6px;
     color: #9299aa;
-    font-size: 9px;
-    white-space: nowrap;
+}
+
+.maintenance-detail {
+    color: #9a641f;
+}
+
+.maintenance-detail a {
+    display: inline-block;
+    color: #6857c8;
+    font-weight: 700;
+    text-decoration: none;
+    margin-top: 3px;
+}
+
+.maintenance-detail a:hover {
+    text-decoration: underline;
 }
 
 /* ACTIONS */
@@ -740,7 +788,7 @@ $stmt->close();
 
         <div class="rooms-heading">
             <h1>Room Management</h1>
-            <p>Manage room inventory, pricing, occupancy and upcoming reservations.</p>
+            <p>Manage room inventory, pricing, occupancy, maintenance and upcoming reservations.</p>
         </div>
 
         <a href="add.php" class="add-room-btn">
@@ -785,7 +833,7 @@ $stmt->close();
             <div>
                 <div class="room-stat-label">Available Today</div>
                 <div class="room-stat-value"><?= $availableRooms ?></div>
-                <div class="room-stat-note">Not currently occupied</div>
+                <div class="room-stat-note">Not occupied or under maintenance</div>
             </div>
             <div class="room-stat-icon icon-available">
                 <i class="fa-solid fa-circle-check"></i>
@@ -814,6 +862,28 @@ $stmt->close();
             </div>
         </div>
 
+        <div class="room-stat">
+            <div>
+                <div class="room-stat-label">Under Maintenance</div>
+                <div class="room-stat-value"><?= $maintenanceRooms ?></div>
+                <div class="room-stat-note">Currently in a scheduled maintenance period</div>
+            </div>
+            <div class="room-stat-icon icon-maintenance">
+                <i class="fa-solid fa-screwdriver-wrench"></i>
+            </div>
+        </div>
+
+        <div class="room-stat">
+            <div>
+                <div class="room-stat-label">Scheduled Maintenance</div>
+                <div class="room-stat-value"><?= $scheduledMaintenanceRooms ?></div>
+                <div class="room-stat-note">Rooms with upcoming maintenance</div>
+            </div>
+            <div class="room-stat-icon icon-scheduled">
+                <i class="fa-solid fa-calendar-plus"></i>
+            </div>
+        </div>
+
     </div>
 
     <!-- ROOM INVENTORY -->
@@ -824,7 +894,7 @@ $stmt->close();
 
             <div class="rooms-card-title">
                 <h2>Room Inventory</h2>
-                <p>All registered rooms, current occupancy and upcoming reservations</p>
+                <p>All registered rooms, current occupancy, maintenance and upcoming reservations</p>
             </div>
 
             <div class="rooms-controls">
@@ -845,6 +915,8 @@ $stmt->close();
                     <option value="available">Available</option>
                     <option value="booked">Occupied</option>
                     <option value="reserved">Reserved</option>
+                    <option value="maintenance">Under Maintenance</option>
+                    <option value="scheduled">Scheduled Maintenance</option>
                 </select>
 
             </div>
@@ -872,12 +944,21 @@ $stmt->close();
                     <?php foreach ($rooms as $row): ?>
 
                         <?php
+
                         $roomId = (int)$row['id'];
                         $roomName = $row['name'] ?? 'Unnamed Room';
                         $roomPrice = (float)$row['price'];
 
                         $status = $row['current_status'] ?? 'available';
+
                         $nextBookingDate = $row['next_booking_date'] ?? null;
+
+                        $hasCurrentMaintenance = !empty($row['current_maintenance_id']);
+                        $hasFutureMaintenance = !empty($row['future_maintenance_id']);
+
+                        $maintenanceFilter = $hasCurrentMaintenance
+                            ? 'maintenance'
+                            : ($hasFutureMaintenance ? 'scheduled' : 'none');
 
                         $imagePath = trim($row['image'] ?? '');
                         $imageUrl = '';
@@ -904,7 +985,10 @@ $stmt->close();
                             $statusLabel = 'Occupied';
                         } elseif ($status === 'reserved') {
                             $statusLabel = 'Reserved';
+                        } elseif ($status === 'maintenance') {
+                            $statusLabel = 'Under Maintenance';
                         }
+
                         ?>
 
                         <tr
@@ -912,6 +996,7 @@ $stmt->close();
                             data-name="<?= roomEscape(strtolower($roomName)) ?>"
                             data-id="<?= $roomId ?>"
                             data-status="<?= roomEscape($status) ?>"
+                            data-maintenance="<?= roomEscape($maintenanceFilter) ?>"
                         >
 
                             <td>
@@ -961,15 +1046,65 @@ $stmt->close();
 
                             <td>
 
-                                <span class="room-status status-<?= roomEscape($status) ?>">
-                                    <?= roomEscape($statusLabel) ?>
-                                </span>
+                                <?php if ($status === 'maintenance'): ?>
 
-                                <?php if ($status === 'reserved' && !empty($nextBookingDate)): ?>
-                                    <span class="next-booking">
-                                        <i class="fa-regular fa-calendar"></i>
-                                        Next: <?= date('d M Y', strtotime($nextBookingDate)) ?>
+                                    <span class="room-status status-maintenance">
+                                        Under Maintenance
                                     </span>
+
+                                    <span class="maintenance-detail">
+                                        <?= roomEscape($row['current_maintenance_title'] ?? 'Active maintenance') ?>
+                                        <br>
+                                        Until: <?= roomEscape(roomFormatDate($row['current_maintenance_end'])) ?>
+
+                                        <a href="../maintenance/view.php?id=<?= (int)$row['current_maintenance_id'] ?>">
+                                            View Maintenance
+                                        </a>
+                                    </span>
+
+                                <?php elseif ($status === 'booked'): ?>
+
+                                    <span class="room-status status-booked">
+                                        Occupied
+                                    </span>
+
+                                <?php elseif ($status === 'reserved'): ?>
+
+                                    <span class="room-status status-reserved">
+                                        Reserved
+                                    </span>
+
+                                    <?php if (!empty($nextBookingDate)): ?>
+                                        <span class="next-booking">
+                                            <i class="fa-regular fa-calendar"></i>
+                                            Next: <?= roomEscape(date('d M Y', strtotime($nextBookingDate))) ?>
+                                        </span>
+                                    <?php endif; ?>
+
+                                <?php else: ?>
+
+                                    <span class="room-status status-available">
+                                        Available
+                                    </span>
+
+                                <?php endif; ?>
+
+                                <?php if ($hasFutureMaintenance): ?>
+
+                                    <span class="maintenance-detail">
+                                        <span class="room-status status-scheduled">
+                                            Scheduled Maintenance
+                                        </span>
+                                        <br>
+                                        <?= roomEscape($row['future_maintenance_title'] ?? 'Maintenance scheduled') ?>
+                                        <br>
+                                        Starts: <?= roomEscape(roomFormatDate($row['future_maintenance_start'])) ?>
+
+                                        <a href="../maintenance/view.php?id=<?= (int)$row['future_maintenance_id'] ?>">
+                                            View Request
+                                        </a>
+                                    </span>
+
                                 <?php endif; ?>
 
                             </td>
@@ -1093,14 +1228,23 @@ document.addEventListener('DOMContentLoaded', function () {
             const name = row.dataset.name || '';
             const id = row.dataset.id || '';
             const status = row.dataset.status || '';
+            const maintenance = row.dataset.maintenance || 'none';
 
             const matchesSearch =
                 name.includes(searchValue) ||
                 id.includes(searchValue);
 
-            const matchesStatus =
-                filterValue === 'all' ||
-                status === filterValue;
+            let matchesStatus = false;
+
+            if (filterValue === 'all') {
+                matchesStatus = true;
+            } else if (filterValue === 'scheduled') {
+                matchesStatus = maintenance === 'scheduled';
+            } else if (filterValue === 'maintenance') {
+                matchesStatus = status === 'maintenance';
+            } else {
+                matchesStatus = status === filterValue;
+            }
 
             if (matchesSearch && matchesStatus) {
                 row.style.display = '';
