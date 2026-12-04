@@ -1,4 +1,3 @@
-
 <?php
 require_once(__DIR__ . "/config.php");
 
@@ -64,24 +63,16 @@ $escape = function ($value) {
 
 $currentPage = basename($_SERVER['PHP_SELF'] ?? '');
 
+/* =========================================
+   MAIN NAVIGATION
+========================================= */
+
 $navItems = [
     ['label' => 'Home', 'url' => '/hotel-booking/', 'page' => 'index.php'],
     ['label' => 'Rooms', 'url' => '/hotel-booking/rooms.php', 'page' => 'rooms.php'],
     ['label' => 'About Us', 'url' => '/hotel-booking/about.php', 'page' => 'about.php'],
     ['label' => 'Contact', 'url' => '/hotel-booking/contact.php', 'page' => 'contact.php'],
 ];
-
-/* =========================================
-   GUEST SERVICES - LOGGED-IN CUSTOMERS ONLY
-========================================= */
-
-if ($isLoggedIn) {
-    $navItems[] = [
-        'label' => 'Guest Services',
-        'url'   => '/hotel-booking/guest-services.php',
-        'page'  => 'guest-services.php'
-    ];
-}
 ?>
 
 <!DOCTYPE html>
@@ -408,7 +399,8 @@ if ($isLoggedIn) {
             transition: background 0.2s, color 0.2s;
         }
 
-        .hl-dropdown-link:hover {
+        .hl-dropdown-link:hover,
+        .hl-dropdown-link.active {
             background: var(--hl-purple-light);
             color: var(--hl-purple);
         }
@@ -663,7 +655,8 @@ if ($isLoggedIn) {
                 text-decoration: none;
             }
 
-            .hl-mobile-auth a:hover {
+            .hl-mobile-auth a:hover,
+            .hl-mobile-auth a.active {
                 background: var(--hl-purple-light);
                 color: var(--hl-purple);
             }
@@ -737,7 +730,7 @@ if ($isLoggedIn) {
 
         </a>
 
-        <!-- NAVIGATION -->
+        <!-- MAIN NAVIGATION -->
         <nav class="hl-nav-menu" id="hlNavMenu" aria-label="Main navigation">
 
             <ul class="hl-nav-links">
@@ -777,19 +770,26 @@ if ($isLoggedIn) {
 
                     </div>
 
-                    <a href="/hotel-booking/profile.php">
+                    <!-- MY PROFILE -->
+                    <a
+                        href="/hotel-booking/profile.php"
+                        class="<?php echo ($currentPage === 'profile.php') ? 'active' : ''; ?>"
+                    >
                         My Profile
                     </a>
 
                     <!-- MY BOOKINGS -->
-                    <a href="/hotel-booking/my-bookings.php">
+                    <a
+                        href="/hotel-booking/my-bookings.php"
+                        class="<?php echo ($currentPage === 'my-bookings.php') ? 'active' : ''; ?>"
+                    >
                         My Bookings
                     </a>
 
                     <!-- MY MESSAGES -->
                     <a
                         href="/hotel-booking/my-messages.php"
-                        class="hl-mobile-message-link"
+                        class="hl-mobile-message-link <?php echo ($currentPage === 'my-messages.php') ? 'active' : ''; ?>"
                     >
                         <span>My Messages</span>
 
@@ -800,6 +800,15 @@ if ($isLoggedIn) {
                         <?php endif; ?>
                     </a>
 
+                    <!-- GUEST SERVICES -->
+                    <a
+                        href="/hotel-booking/guest-services.php"
+                        class="<?php echo ($currentPage === 'guest-services.php') ? 'active' : ''; ?>"
+                    >
+                        Guest Services
+                    </a>
+
+                    <!-- LOGOUT -->
                     <a
                         href="/hotel-booking/auth/logout.php"
                         class="hl-mobile-logout"
@@ -887,7 +896,7 @@ if ($isLoggedIn) {
                         <!-- MY PROFILE -->
                         <a
                             href="/hotel-booking/profile.php"
-                            class="hl-dropdown-link"
+                            class="hl-dropdown-link <?php echo ($currentPage === 'profile.php') ? 'active' : ''; ?>"
                         >
 
                             <svg viewBox="0 0 24 24" fill="none"
@@ -905,7 +914,7 @@ if ($isLoggedIn) {
                         <!-- MY BOOKINGS -->
                         <a
                             href="/hotel-booking/my-bookings.php"
-                            class="hl-dropdown-link"
+                            class="hl-dropdown-link <?php echo ($currentPage === 'my-bookings.php') ? 'active' : ''; ?>"
                         >
 
                             <svg viewBox="0 0 24 24" fill="none"
@@ -924,7 +933,7 @@ if ($isLoggedIn) {
                         <!-- MY MESSAGES -->
                         <a
                             href="/hotel-booking/my-messages.php"
-                            class="hl-dropdown-link"
+                            class="hl-dropdown-link <?php echo ($currentPage === 'my-messages.php') ? 'active' : ''; ?>"
                         >
 
                             <svg viewBox="0 0 24 24" fill="none"
@@ -942,6 +951,27 @@ if ($isLoggedIn) {
                                     <?php echo $escape($unreadBadgeLabel); ?>
                                 </span>
                             <?php endif; ?>
+
+                        </a>
+
+                        <!-- GUEST SERVICES -->
+                        <a
+                            href="/hotel-booking/guest-services.php"
+                            class="hl-dropdown-link <?php echo ($currentPage === 'guest-services.php') ? 'active' : ''; ?>"
+                        >
+
+                            <svg viewBox="0 0 24 24" fill="none"
+                                 stroke="currentColor" stroke-width="1.8"
+                                 stroke-linecap="round" stroke-linejoin="round"
+                                 aria-hidden="true">
+                                <path d="M3 21h18"/>
+                                <path d="M5 21V7l8-4v18"/>
+                                <path d="M19 21V11l-6-4"/>
+                                <path d="M9 9v.01M9 13v.01M9 17v.01"/>
+                                <path d="M16 13v.01M16 17v.01"/>
+                            </svg>
+
+                            Guest Services
 
                         </a>
 

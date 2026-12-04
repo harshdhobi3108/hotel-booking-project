@@ -73,13 +73,6 @@
 
                 <ul>
                     <li>
-                        <a href="/hotel-booking/guest-services.php"
-                           class="footer-highlight-link">
-                            Guest Service Center
-                        </a>
-                    </li>
-
-                    <li>
                         <a href="/hotel-booking/faq.php">
                             Frequently Asked Questions
                         </a>
