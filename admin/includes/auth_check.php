@@ -40,13 +40,11 @@ $allowedRoles = [
 ========================================================= */
 
 $roleLabels = [
-
     'admin'        => 'Administrator',
     'manager'      => 'Hotel Manager',
     'receptionist' => 'Receptionist',
     'housekeeping' => 'Housekeeping Staff',
     'accountant'   => 'Accountant'
-
 ];
 
 /* =========================================================
@@ -57,7 +55,6 @@ $hotelLuxPermissions = [
 
     /* ADMIN - FULL ACCESS */
     'admin' => [
-
         'dashboard',
         'rooms',
         'availability',
@@ -66,6 +63,7 @@ $hotelLuxPermissions = [
         'customers',
 
         'maintenance',
+        'maintenance_create',
         'maintenance_manage',
         'maintenance_update',
 
@@ -75,12 +73,10 @@ $hotelLuxPermissions = [
 
         'revenue',
         'staff'
-
     ],
 
     /* MANAGER - HOTEL OPERATIONS & FINANCE */
     'manager' => [
-
         'dashboard',
         'rooms',
         'availability',
@@ -89,6 +85,7 @@ $hotelLuxPermissions = [
         'customers',
 
         'maintenance',
+        'maintenance_create',
         'maintenance_manage',
         'maintenance_update',
 
@@ -97,41 +94,38 @@ $hotelLuxPermissions = [
         'expenses_delete',
 
         'revenue'
-
     ],
 
-    /* RECEPTIONIST - FRONT DESK */
+    /* RECEPTIONIST - FRONT DESK & MAINTENANCE REPORTING */
     'receptionist' => [
-
         'dashboard',
         'availability',
         'bookings',
         'calendar',
-        'customers'
+        'customers',
 
+        // Can report maintenance issues only
+        'maintenance',
+        'maintenance_create'
     ],
 
     /* HOUSEKEEPING - ROOM & MAINTENANCE OPERATIONS */
     'housekeeping' => [
-
         'dashboard',
         'availability',
 
         'maintenance',
         'maintenance_update'
-
     ],
 
     /* ACCOUNTANT - FINANCIAL MANAGEMENT */
     'accountant' => [
-
         'dashboard',
 
         'expenses',
         'expenses_manage',
 
         'revenue'
-
     ]
 
 ];
@@ -165,7 +159,6 @@ if (!function_exists('hotelLuxRequirePermission')) {
 
     function hotelLuxRequirePermission($permission)
     {
-
         if (!hotelLuxCanAccess($permission)) {
 
             http_response_code(403);
@@ -304,9 +297,7 @@ if (!function_exists('hotelLuxRequirePermission')) {
             </html>';
 
             exit();
-
         }
-
     }
 
 }
@@ -319,7 +310,6 @@ if (!function_exists('hotelLuxDestroyAdminSession')) {
 
     function hotelLuxDestroyAdminSession()
     {
-
         $_SESSION = [];
 
         if (ini_get("session.use_cookies")) {
@@ -342,7 +332,6 @@ if (!function_exists('hotelLuxDestroyAdminSession')) {
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_destroy();
         }
-
     }
 
 }

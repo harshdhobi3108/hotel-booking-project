@@ -55,7 +55,10 @@ $sidebarPermissions = [
         'availability',
         'bookings',
         'calendar',
-        'customers'
+        'customers',
+
+        // Maintenance reporting only
+        'maintenance'
     ],
 
     'housekeeping' => [
@@ -290,11 +293,25 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
                 <?php endif; ?>
 
 
-                <!-- MAINTENANCE MANAGEMENT -->
+                <!-- MAINTENANCE -->
                 <?php if (sidebarCanAccess('maintenance')): ?>
 
+                    <?php
+                    $maintenanceUrl = (
+                        $adminRole === 'receptionist'
+                    )
+                        ? '/hotel-booking/admin/modules/maintenance/add.php'
+                        : '/hotel-booking/admin/modules/maintenance/index.php';
+
+                    $maintenanceLabel = (
+                        $adminRole === 'receptionist'
+                    )
+                        ? 'Report Maintenance'
+                        : 'Maintenance Management';
+                    ?>
+
                     <a
-                        href="/hotel-booking/admin/modules/maintenance/index.php"
+                        href="<?= htmlspecialchars($maintenanceUrl, ENT_QUOTES, 'UTF-8') ?>"
                         class="nav-link <?= (
                             strpos($currentPath, '/admin/modules/maintenance/') !== false &&
                             $currentPage !== 'history.php'
@@ -305,27 +322,35 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
                             <i class="fa-solid fa-screwdriver-wrench"></i>
                         </span>
 
-                        <span class="nav-label">Maintenance Management</span>
-
-                    </a>
-
-
-                    <!-- MAINTENANCE HISTORY -->
-                    <a
-                        href="/hotel-booking/admin/modules/maintenance/history.php"
-                        class="nav-link <?= (
-                            $currentPage === 'history.php' &&
-                            strpos($currentPath, '/admin/modules/maintenance/') !== false
-                        ) ? 'active' : '' ?>"
-                    >
-
-                        <span class="nav-icon">
-                            <i class="fa-solid fa-clock-rotate-left"></i>
+                        <span class="nav-label">
+                            <?= htmlspecialchars($maintenanceLabel, ENT_QUOTES, 'UTF-8') ?>
                         </span>
 
-                        <span class="nav-label">Maintenance History</span>
-
                     </a>
+
+
+                    <!-- MAINTENANCE HISTORY: ADMIN / MANAGER / HOUSEKEEPING -->
+                    <?php if (
+                        in_array($adminRole, ['admin', 'manager', 'housekeeping'], true)
+                    ): ?>
+
+                        <a
+                            href="/hotel-booking/admin/modules/maintenance/history.php"
+                            class="nav-link <?= (
+                                $currentPage === 'history.php' &&
+                                strpos($currentPath, '/admin/modules/maintenance/') !== false
+                            ) ? 'active' : '' ?>"
+                        >
+
+                            <span class="nav-icon">
+                                <i class="fa-solid fa-clock-rotate-left"></i>
+                            </span>
+
+                            <span class="nav-label">Maintenance History</span>
+
+                        </a>
+
+                    <?php endif; ?>
 
                 <?php endif; ?>
 

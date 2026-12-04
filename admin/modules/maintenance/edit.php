@@ -1,3 +1,4 @@
+
 <?php
 date_default_timezone_set('Asia/Kolkata');
 
@@ -53,6 +54,160 @@ function maintenanceEditMoney($value): string
 {
     return '₹' . number_format((float)$value, 2);
 }
+
+function maintenanceEditHistoryValue($value): string
+{
+    if ($value === null || $value === '') {
+        return '—';
+    }
+
+    return (string)$value;
+}
+
+function maintenanceEditHistoryDate($value): string
+{
+    if (empty($value) || $value === '0000-00-00 00:00:00') {
+        return 'Not scheduled';
+    }
+
+    try {
+        return (new DateTime($value))->format('d M Y, h:i A');
+    } catch (Throwable $e) {
+        return 'Not specified';
+    }
+}
+
+/**
+ * Normalize category values to database keys.
+ */
+function maintenanceEditNormalizeCategory($value): string
+{
+    $value = strtolower(trim((string)$value));
+    $value = preg_replace('/[\s-]+/', '_', $value) ?? $value;
+
+    return $value;
+}
+
+/**
+ * Get a staff member's display name and role.
+ */
+function maintenanceEditGetStaffLabel(mysqli $conn, ?int $staffId): string
+{
+    if (!$staffId || $staffId <= 0) {
+        return 'Unassigned';
+    }
+
+    $stmt = $conn->prepare("
+        SELECT name, role
+        FROM admins
+        WHERE id = ?
+        LIMIT 1
+    ");
+
+    if (!$stmt) {
+        return 'Staff member unavailable';
+    }
+
+    $stmt->bind_param('i', $staffId);
+
+    if (!$stmt->execute()) {
+        $stmt->close();
+        return 'Staff member unavailable';
+    }
+
+    $result = $stmt->get_result();
+    $staff = $result ? $result->fetch_assoc() : null;
+    $stmt->close();
+
+    if (!$staff) {
+        return 'Staff member unavailable';
+    }
+
+    $name = trim((string)($staff['name'] ?? 'Staff member'));
+    $role = trim((string)($staff['role'] ?? ''));
+
+    return $role !== ''
+        ? $name . ' — ' . ucfirst($role)
+        : $name;
+}
+
+/**
+ * Get a room's display name.
+ */
+function maintenanceEditGetRoomLabel(mysqli $conn, ?int $roomId): string
+{
+    if (!$roomId || $roomId <= 0) {
+        return 'Property-wide / Common Area';
+    }
+
+    $stmt = $conn->prepare("
+        SELECT name
+        FROM rooms
+        WHERE id = ?
+        LIMIT 1
+    ");
+
+    if (!$stmt) {
+        return 'Room unavailable';
+    }
+
+    $stmt->bind_param('i', $roomId);
+
+    if (!$stmt->execute()) {
+        $stmt->close();
+        return 'Room unavailable';
+    }
+
+    $result = $stmt->get_result();
+    $room = $result ? $result->fetch_assoc() : null;
+    $stmt->close();
+
+    return $room
+        ? (string)$room['name']
+        : 'Room unavailable';
+}
+
+/**
+ * Add a field change to the structured history.
+ */
+function maintenanceEditAddHistoryChange(
+    array &$changes,
+    string $label,
+    $oldValue,
+    $newValue
+): void {
+    $oldValue = (string)$oldValue;
+    $newValue = (string)$newValue;
+
+    if ($oldValue === $newValue) {
+        return;
+    }
+
+    $changes[] = [
+        'label' => $label,
+        'old'   => maintenanceEditHistoryValue($oldValue),
+        'new'   => maintenanceEditHistoryValue($newValue)
+    ];
+}
+
+/* =========================================
+   CATEGORY CONFIGURATION
+========================================= */
+
+$categories = [
+    'plumbing'          => 'Plumbing',
+    'electrical'        => 'Electrical',
+    'air_conditioning'  => 'Air Conditioning',
+    'furniture'         => 'Furniture',
+    'housekeeping'      => 'Housekeeping',
+    'appliance'         => 'Appliance',
+    'internet_network'  => 'Internet & Network',
+    'safety_security'   => 'Safety & Security',
+    'civil_structural'  => 'Civil & Structural',
+    'other'             => 'Other'
+];
+
+$allowedCategories = array_keys($categories);
 
 /* =========================================
    REQUEST ID
@@ -115,11 +270,15 @@ $warning = '';
    FORM DEFAULTS
 ========================================= */
 
+$existingCategory = maintenanceEditNormalizeCategory(
+    $request['category'] ?? 'other'
+);
+
 $form = [
     'title'            => $request['title'],
     'description'      => $request['description'],
     'room_id'          => $request['room_id'],
-    'category'         => $request['category'],
+    'category'         => $existingCategory,
     'priority'         => $request['priority'],
     'assigned_to'      => $request['assigned_to'],
     'scheduled_start'  => maintenanceEditDateInput($request['scheduled_start']),
@@ -178,8 +337,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $title = trim($form['title']);
         $description = trim($form['description']);
-        $category = trim($form['category']);
+        $category = maintenanceEditNormalizeCategory($form['category']);
         $priority = $form['priority'];
+
+        $form['category'] = $category;
 
         if ($title === '') {
             throw new Exception('Maintenance title is required.');
@@ -193,12 +354,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception('Description cannot exceed 10,000 characters.');
         }
 
-        if ($category === '') {
-            throw new Exception('Please enter a maintenance category.');
-        }
+        /*
+         * Only allow configured categories.
+         * An existing legacy category may remain unchanged,
+         * but arbitrary new categories are not accepted.
+         */
 
-        if (mb_strlen($category) > 80) {
-            throw new Exception('Category cannot exceed 80 characters.');
+        $isAllowedCategory = in_array(
+            $category,
+            $allowedCategories,
+            true
+        );
+
+        $isExistingLegacyCategory = (
+            $category === $existingCategory &&
+            !in_array($existingCategory, $allowedCategories, true)
+        );
+
+        if (!$isAllowedCategory && !$isExistingLegacyCategory) {
+            throw new Exception('Please select a valid maintenance category.');
         }
 
         if (!in_array($priority, ['low', 'medium', 'high', 'urgent'], true)) {
@@ -545,11 +719,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         /* =====================================
            BOOKING CONFLICT CHECK
-
-           IMPORTANT:
-           Use the NEW status here.
-           Reopened requests must also be checked
-           against existing bookings.
         ===================================== */
 
         $maintenanceBlocksBookings = (
@@ -652,69 +821,179 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        /* TRACK CHANGES */
+        /* =====================================
+           PREPARE FIELD-BY-FIELD HISTORY
+        ===================================== */
 
         $changes = [];
 
-        $changeMap = [
-            'Title' => [
-                (string)$lockedRequest['title'],
-                $title
-            ],
-            'Description' => [
-                (string)($lockedRequest['description'] ?? ''),
-                $description
-            ],
-            'Room' => [
-                (string)($lockedRequest['room_id'] ?? ''),
-                (string)($roomId ?? '')
-            ],
-            'Category' => [
-                (string)$lockedRequest['category'],
-                $category
-            ],
-            'Priority' => [
-                (string)$lockedRequest['priority'],
-                $priority
-            ],
-            'Assigned staff' => [
-                (string)($oldAssignedTo ?? ''),
-                (string)($assignedTo ?? '')
-            ],
-            'Scheduled start' => [
-                (string)($lockedRequest['scheduled_start'] ?? ''),
-                (string)($scheduledStart ?? '')
-            ],
-            'Scheduled end' => [
-                (string)($lockedRequest['scheduled_end'] ?? ''),
-                (string)($scheduledEnd ?? '')
-            ],
-            'Due date' => [
-                (string)($lockedRequest['due_at'] ?? ''),
-                (string)($dueAt ?? '')
-            ],
-            'Estimated cost' => [
-                number_format((float)$lockedRequest['estimated_cost'], 2, '.', ''),
-                number_format($estimatedCost, 2, '.', '')
-            ],
-            'Actual cost' => [
-                number_format((float)($lockedRequest['actual_cost'] ?? 0), 2, '.', ''),
-                number_format($actualCost, 2, '.', '')
-            ],
-            'Resolution notes' => [
-                (string)($lockedRequest['resolution_notes'] ?? ''),
-                $resolutionNotes
-            ]
-        ];
+        maintenanceEditAddHistoryChange(
+            $changes,
+            'Title',
+            $lockedRequest['title'],
+            $title
+        );
 
-        foreach ($changeMap as $label => $values) {
-            if ($values[0] !== $values[1]) {
-                $changes[] = $label;
-            }
+        maintenanceEditAddHistoryChange(
+            $changes,
+            'Description',
+            $lockedRequest['description'] ?? '',
+            $description
+        );
+
+        if ($oldRoomId !== $roomId) {
+
+            $oldRoomLabel = maintenanceEditGetRoomLabel(
+                $conn,
+                $oldRoomId
+            );
+
+            $newRoomLabel = maintenanceEditGetRoomLabel(
+                $conn,
+                $roomId
+            );
+
+            maintenanceEditAddHistoryChange(
+                $changes,
+                'Location',
+                $oldRoomLabel,
+                $newRoomLabel
+            );
         }
 
+        maintenanceEditAddHistoryChange(
+            $changes,
+            'Category',
+            $lockedRequest['category'],
+            $category
+        );
+
+        $oldPriorityLabel = ucfirst(
+            (string)$lockedRequest['priority']
+        );
+
+        $newPriorityLabel = ucfirst($priority);
+
+        maintenanceEditAddHistoryChange(
+            $changes,
+            'Priority',
+            $oldPriorityLabel,
+            $newPriorityLabel
+        );
+
+        if ($assignmentChanged) {
+
+            $oldStaffLabel = maintenanceEditGetStaffLabel(
+                $conn,
+                $oldAssignedTo
+            );
+
+            $newStaffLabel = maintenanceEditGetStaffLabel(
+                $conn,
+                $assignedTo
+            );
+
+            maintenanceEditAddHistoryChange(
+                $changes,
+                'Assigned staff',
+                $oldStaffLabel,
+                $newStaffLabel
+            );
+        }
+
+        maintenanceEditAddHistoryChange(
+            $changes,
+            'Scheduled start',
+            maintenanceEditHistoryDate(
+                $lockedRequest['scheduled_start'] ?? null
+            ),
+            maintenanceEditHistoryDate($scheduledStart)
+        );
+
+        maintenanceEditAddHistoryChange(
+            $changes,
+            'Scheduled end',
+            maintenanceEditHistoryDate(
+                $lockedRequest['scheduled_end'] ?? null
+            ),
+            maintenanceEditHistoryDate($scheduledEnd)
+        );
+
+        maintenanceEditAddHistoryChange(
+            $changes,
+            'Due date',
+            maintenanceEditHistoryDate(
+                $lockedRequest['due_at'] ?? null
+            ),
+            maintenanceEditHistoryDate($dueAt)
+        );
+
+        $oldEstimatedCost = number_format(
+            (float)$lockedRequest['estimated_cost'],
+            2,
+            '.',
+            ''
+        );
+
+        $newEstimatedCost = number_format(
+            $estimatedCost,
+            2,
+            '.',
+            ''
+        );
+
+        maintenanceEditAddHistoryChange(
+            $changes,
+            'Estimated cost',
+            '₹' . $oldEstimatedCost,
+            '₹' . $newEstimatedCost
+        );
+
+        $oldActualCost = number_format(
+            (float)($lockedRequest['actual_cost'] ?? 0),
+            2,
+            '.',
+            ''
+        );
+
+        $newActualCost = number_format(
+            $actualCost,
+            2,
+            '.',
+            ''
+        );
+
+        maintenanceEditAddHistoryChange(
+            $changes,
+            'Actual cost',
+            '₹' . $oldActualCost,
+            '₹' . $newActualCost
+        );
+
+        maintenanceEditAddHistoryChange(
+            $changes,
+            'Resolution notes',
+            $lockedRequest['resolution_notes'] ?? '',
+            $resolutionNotes
+        );
+
         if ($statusChanged) {
-            $changes[] = 'Status (Open → Assigned)';
+
+            $statusLabels = [
+                'open'        => 'Open',
+                'assigned'    => 'Assigned',
+                'in_progress' => 'In Progress',
+                'on_hold'     => 'On Hold',
+                'completed'   => 'Completed',
+                'cancelled'   => 'Cancelled'
+            ];
+
+            maintenanceEditAddHistoryChange(
+                $changes,
+                'Status',
+                $statusLabels[$oldStatus] ?? ucfirst($oldStatus),
+                $statusLabels[$newStatus] ?? ucfirst($newStatus)
+            );
         }
 
         if (empty($changes)) {
@@ -782,7 +1061,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $updateStmt->close();
 
-        /* VERIFY ALL SAVED VALUES */
+        /* =====================================
+           VERIFY SAVED VALUES
+        ===================================== */
 
         $verifyStmt = $conn->prepare("
             SELECT
@@ -836,10 +1117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($savedAssignedTo !== $assignedTo) {
             throw new Exception(
-                'Staff assignment verification failed. Expected staff ID: ' .
-                ($assignedTo ?? 'Unassigned') .
-                ', saved staff ID: ' .
-                ($savedAssignedTo ?? 'Unassigned')
+                'Staff assignment verification failed.'
             );
         }
 
@@ -856,11 +1134,107 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         /* =====================================
-           COMMIT MAIN REQUEST UPDATE
+           PREPARE STRUCTURED ACTIVITY HISTORY
+        ===================================== */
 
-           History insertion is intentionally
-           handled separately so a history-table
-           problem cannot roll back the request.
+        $historyMessage = 'Maintenance request details updated.';
+
+        if ($statusChanged) {
+            $historyMessage =
+                'Maintenance request automatically changed from Open to Assigned after assigning it to Housekeeping.';
+        } elseif ($assignmentChanged) {
+            $historyMessage = 'Maintenance staff assignment updated.';
+        }
+
+        $historyPayload = [
+            'version' => 1,
+            'message' => $historyMessage,
+            'changes' => $changes
+        ];
+
+        $historyNotes = json_encode(
+            $historyPayload,
+            JSON_UNESCAPED_UNICODE |
+            JSON_INVALID_UTF8_SUBSTITUTE
+        );
+
+        if ($historyNotes === false) {
+            throw new Exception(
+                'Unable to encode maintenance activity history.'
+            );
+        }
+
+        if ($statusChanged) {
+            $historyActionType = 'status_updated';
+            $historyAction = 'Maintenance status updated';
+        } elseif ($assignmentChanged) {
+            $historyActionType = 'assignment_updated';
+            $historyAction = 'Maintenance assignment updated';
+        } else {
+            $historyActionType = 'request_updated';
+            $historyAction = 'Maintenance request updated';
+        }
+
+        $historyOldStatus = $statusChanged ? $oldStatus : null;
+        $historyNewStatus = $statusChanged ? $newStatus : null;
+
+        /* =====================================
+           INSERT ACTIVITY HISTORY
+        ===================================== */
+
+        $historyStmt = $conn->prepare("
+            INSERT INTO maintenance_history (
+                maintenance_request_id,
+                performed_by,
+                action_type,
+                old_status,
+                new_status,
+                notes,
+                action
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        ");
+
+        if (!$historyStmt) {
+            throw new Exception(
+                'Unable to prepare maintenance activity history: ' .
+                $conn->error
+            );
+        }
+
+        if (!$historyStmt->bind_param(
+            'iisssss',
+            $requestId,
+            $adminId,
+            $historyActionType,
+            $historyOldStatus,
+            $historyNewStatus,
+            $historyNotes,
+            $historyAction
+        )) {
+            $historyError = $historyStmt->error;
+            $historyStmt->close();
+
+            throw new Exception(
+                'Unable to bind maintenance activity history: ' .
+                $historyError
+            );
+        }
+
+        if (!$historyStmt->execute()) {
+            $historyError = $historyStmt->error;
+            $historyStmt->close();
+
+            throw new Exception(
+                'Unable to save maintenance activity history: ' .
+                $historyError
+            );
+        }
+
+        $historyStmt->close();
+
+        /* =====================================
+           COMMIT BOTH OPERATIONS
         ===================================== */
 
         if (!$conn->commit()) {
@@ -871,140 +1245,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $transactionStarted = false;
 
-        /* =====================================
-           ACTIVITY HISTORY
-
-           A history failure will not undo the
-           already-saved maintenance request.
-        ===================================== */
-
-        $historyAction = 'Maintenance request updated';
-
-        $historyNotes = 'Updated fields: ' . implode(', ', $changes);
-
-        if ($assignmentChanged) {
-            $historyNotes .=
-                '. Assignment changed from staff ID ' .
-                ($oldAssignedTo ?? 'Unassigned') .
-                ' to staff ID ' .
-                ($assignedTo ?? 'Unassigned') . '.';
-        }
-
-        $historyOldStatus = $statusChanged ? $oldStatus : null;
-        $historyNewStatus = $statusChanged ? $newStatus : null;
-
-        if ($statusChanged) {
-            $historyAction = 'Maintenance request assigned';
-
-            $historyNotes .=
-                '. Status automatically changed from Open to Assigned after assigning to Housekeeping.';
-        }
-
-        $historyStmt = $conn->prepare("
-            INSERT INTO maintenance_history (
-                maintenance_request_id,
-                performed_by,
-                action,
-                old_status,
-                new_status,
-                notes
-            )
-            VALUES (?, ?, ?, ?, ?, ?)
-        ");
-
-        if (!$historyStmt) {
-
-            $historyError = $conn->error;
-
-            $warning =
-                'Maintenance details were saved successfully, but the activity timeline could not be prepared. Database error: ' .
-                $historyError;
-
-            error_log(
-                'HotelLux Maintenance History Prepare Error: ' .
-                $historyError
-            );
-
-        } else {
-
-            $historyStmt->bind_param(
-                'iissss',
-                $requestId,
-                $adminId,
-                $historyAction,
-                $historyOldStatus,
-                $historyNewStatus,
-                $historyNotes
-            );
-
-            if (!$historyStmt->execute()) {
-
-                $historyError = $historyStmt->error;
-
-                $warning =
-                    'Maintenance details were saved successfully, but the activity timeline could not be updated. Database error: ' .
-                    $historyError;
-
-                error_log(
-                    'HotelLux Maintenance History Insert Error: ' .
-                    $historyError
-                );
-            }
-
-            $historyStmt->close();
-        }
-
-        /* REFRESH CSRF TOKEN */
-
         $_SESSION['maintenance_edit_csrf'] = bin2hex(random_bytes(32));
 
-        /* RELOAD SAVED REQUEST */
-
-        $reloadStmt = $conn->prepare("
-            SELECT *
-            FROM maintenance_requests
-            WHERE id = ?
-            LIMIT 1
-        ");
-
-        if ($reloadStmt) {
-            $reloadStmt->bind_param('i', $requestId);
-
-            if ($reloadStmt->execute()) {
-                $reloadResult = $reloadStmt->get_result();
-                $reloadedRequest = $reloadResult
-                    ? $reloadResult->fetch_assoc()
-                    : null;
-
-                if ($reloadedRequest) {
-                    $request = $reloadedRequest;
-
-                    $form = [
-                        'title'            => $request['title'],
-                        'description'      => $request['description'],
-                        'room_id'          => $request['room_id'],
-                        'category'         => $request['category'],
-                        'priority'         => $request['priority'],
-                        'assigned_to'      => $request['assigned_to'],
-                        'scheduled_start'  => maintenanceEditDateInput($request['scheduled_start']),
-                        'scheduled_end'    => maintenanceEditDateInput($request['scheduled_end']),
-                        'due_at'           => maintenanceEditDateInput($request['due_at']),
-                        'estimated_cost'   => $request['estimated_cost'],
-                        'actual_cost'      => $request['actual_cost'],
-                        'resolution_notes' => $request['resolution_notes']
-                    ];
-                }
-            }
-
-            $reloadStmt->close();
-        }
-
-        if ($warning === '') {
-            header(
-                'Location: view.php?id=' . $requestId . '&updated=1'
-            );
-            exit;
-        }
+        header(
+            'Location: view.php?id=' . $requestId . '&status_updated=1'
+        );
+        exit;
 
     } catch (Throwable $e) {
 
@@ -1077,102 +1323,324 @@ require_once __DIR__ . '/../../includes/header.php';
     padding: 24px;
     color: #272940;
 }
+
 .me-header {
-    display:flex;justify-content:space-between;align-items:center;
-    gap:15px;flex-wrap:wrap;margin-bottom:22px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:15px;
+    flex-wrap:wrap;
+    margin-bottom:22px;
 }
+
 .me-heading h1 {
-    margin:0 0 6px;font-size:26px;font-weight:750;color:#25263c;
+    margin:0 0 6px;
+    font-size:26px;
+    font-weight:750;
+    color:#25263c;
 }
-.me-heading p {margin:0;color:#9093a3;font-size:13px;}
-.me-actions {display:flex;gap:9px;}
+
+.me-heading p {
+    margin:0;
+    color:#9093a3;
+    font-size:13px;
+}
+
+.me-actions {
+    display:flex;
+    gap:9px;
+}
+
 .me-btn {
-    display:inline-flex;align-items:center;justify-content:center;
-    padding:10px 16px;border-radius:9px;text-decoration:none;
-    font-size:13px;font-weight:700;border:1px solid #e6e6ef;
-    cursor:pointer;transition:.2s ease;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    padding:10px 16px;
+    border-radius:9px;
+    text-decoration:none;
+    font-size:13px;
+    font-weight:700;
+    border:1px solid #e6e6ef;
+    cursor:pointer;
+    transition:.2s ease;
 }
-.me-btn:hover {transform:translateY(-1px);}
-.me-btn-back {background:#fff;color:#55586c;}
-.me-btn-save {background:#5b4bdb;border-color:#5b4bdb;color:#fff;}
-.me-btn-save:hover {background:#4939c6;color:#fff;}
+
+.me-btn:hover {
+    transform:translateY(-1px);
+}
+
+.me-btn-back {
+    background:#fff;
+    color:#55586c;
+}
+
+.me-btn-save {
+    background:#5b4bdb;
+    border-color:#5b4bdb;
+    color:#fff;
+}
+
+.me-btn-save:hover {
+    background:#4939c6;
+    color:#fff;
+}
+
 .me-request-banner {
     background:linear-gradient(115deg,#282442,#44386f);
-    padding:19px 23px;border-radius:13px;color:#fff;margin-bottom:20px;
+    padding:19px 23px;
+    border-radius:13px;
+    color:#fff;
+    margin-bottom:20px;
 }
+
 .me-request-label {
-    color:#c9c5e8;font-size:10px;font-weight:750;
-    letter-spacing:1px;text-transform:uppercase;margin-bottom:6px;
+    color:#c9c5e8;
+    font-size:10px;
+    font-weight:750;
+    letter-spacing:1px;
+    text-transform:uppercase;
+    margin-bottom:6px;
 }
-.me-request-title {color:#fff;font-size:18px;font-weight:750;margin-bottom:5px;}
-.me-request-code {color:#d3cfeb;font-size:12px;}
+
+.me-request-title {
+    color:#fff;
+    font-size:18px;
+    font-weight:750;
+    margin-bottom:5px;
+}
+
+.me-request-code {
+    color:#d3cfeb;
+    font-size:12px;
+}
+
 .me-alert {
-    padding:13px 16px;border-radius:9px;font-size:13px;
-    margin-bottom:18px;line-height:1.6;
+    padding:13px 16px;
+    border-radius:9px;
+    font-size:13px;
+    margin-bottom:18px;
+    line-height:1.6;
 }
-.me-alert-error {background:#fff1f0;border:1px solid #ffd7d3;color:#b83e36;}
-.me-alert-info {background:#f0f3ff;border:1px solid #dfe5ff;color:#5365a6;}
-.me-alert-warning {background:#fff8e8;border:1px solid #f4dfaa;color:#88651b;}
+
+.me-alert-error {
+    background:#fff1f0;
+    border:1px solid #ffd7d3;
+    color:#b83e36;
+}
+
+.me-alert-info {
+    background:#f0f3ff;
+    border:1px solid #dfe5ff;
+    color:#5365a6;
+}
+
+.me-alert-warning {
+    background:#fff8e8;
+    border:1px solid #f4dfaa;
+    color:#88651b;
+}
+
 .me-form-layout {
-    display:grid;grid-template-columns:minmax(0,1fr) 290px;
-    gap:20px;align-items:start;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 290px;
+    gap:20px;
+    align-items:start;
 }
-.me-main {display:flex;flex-direction:column;gap:18px;min-width:0;}
-.me-side {position:sticky;top:20px;}
+
+.me-main {
+    display:flex;
+    flex-direction:column;
+    gap:18px;
+    min-width:0;
+}
+
+.me-side {
+    position:sticky;
+    top:20px;
+}
+
 .me-card {
-    background:#fff;border:1px solid #ececf3;border-radius:13px;
-    padding:22px;box-shadow:0 4px 15px rgba(25,25,60,.035);
+    background:#fff;
+    border:1px solid #ececf3;
+    border-radius:13px;
+    padding:22px;
+    box-shadow:0 4px 15px rgba(25,25,60,.035);
 }
-.me-card-heading {margin-bottom:20px;}
-.me-card-heading h3 {margin:0 0 5px;font-size:15px;font-weight:750;color:#292b43;}
-.me-card-heading p {margin:0;font-size:11px;color:#999cac;}
+
+.me-card-heading {
+    margin-bottom:20px;
+}
+
+.me-card-heading h3 {
+    margin:0 0 5px;
+    font-size:15px;
+    font-weight:750;
+    color:#292b43;
+}
+
+.me-card-heading p {
+    margin:0;
+    font-size:11px;
+    color:#999cac;
+}
+
 .me-fields {
-    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
     gap:17px 20px;
 }
-.me-field {min-width:0;}
-.me-field.full {grid-column:1/-1;}
-.me-field label {display:block;margin-bottom:7px;font-size:12px;font-weight:700;color:#55586d;}
-.me-field label span {color:#df5555;}
-.me-field input,.me-field select,.me-field textarea {
-    width:100%;box-sizing:border-box;padding:11px 12px;
-    border:1px solid #e3e4ed;border-radius:8px;background:#fff;
-    color:#303349;font-size:13px;outline:none;
-    transition:border .2s,box-shadow .2s;font-family:inherit;
+
+.me-field {
+    min-width:0;
 }
-.me-field input:focus,.me-field select:focus,.me-field textarea:focus {
-    border-color:#7769df;box-shadow:0 0 0 3px rgba(103,87,216,.10);
+
+.me-field.full {
+    grid-column:1/-1;
 }
-.me-field textarea {min-height:105px;resize:vertical;line-height:1.6;}
-.me-field small {display:block;margin-top:6px;color:#999cac;font-size:10px;line-height:1.5;}
-.me-field input[type="datetime-local"] {min-height:41px;}
-.me-side .me-card {margin-bottom:17px;}
+
+.me-field label {
+    display:block;
+    margin-bottom:7px;
+    font-size:12px;
+    font-weight:700;
+    color:#55586d;
+}
+
+.me-field label span {
+    color:#df5555;
+}
+
+.me-field input,
+.me-field select,
+.me-field textarea {
+    width:100%;
+    box-sizing:border-box;
+    padding:11px 12px;
+    border:1px solid #e3e4ed;
+    border-radius:8px;
+    background:#fff;
+    color:#303349;
+    font-size:13px;
+    outline:none;
+    transition:border .2s,box-shadow .2s;
+    font-family:inherit;
+}
+
+.me-field input:focus,
+.me-field select:focus,
+.me-field textarea:focus {
+    border-color:#7769df;
+    box-shadow:0 0 0 3px rgba(103,87,216,.10);
+}
+
+.me-field textarea {
+    min-height:105px;
+    resize:vertical;
+    line-height:1.6;
+}
+
+.me-field small {
+    display:block;
+    margin-top:6px;
+    color:#999cac;
+    font-size:10px;
+    line-height:1.5;
+}
+
+.me-field input[type="datetime-local"] {
+    min-height:41px;
+}
+
+.me-side .me-card {
+    margin-bottom:17px;
+}
+
 .me-summary-row {
-    display:flex;justify-content:space-between;gap:10px;
-    padding:11px 0;border-bottom:1px solid #f0f0f5;font-size:11px;
+    display:flex;
+    justify-content:space-between;
+    gap:10px;
+    padding:11px 0;
+    border-bottom:1px solid #f0f0f5;
+    font-size:11px;
 }
-.me-summary-row:last-child {border-bottom:0;}
-.me-summary-label {color:#9699a8;}
-.me-summary-value {color:#33354a;font-weight:750;text-align:right;}
+
+.me-summary-row:last-child {
+    border-bottom:0;
+}
+
+.me-summary-label {
+    color:#9699a8;
+}
+
+.me-summary-value {
+    color:#33354a;
+    font-weight:750;
+    text-align:right;
+}
+
 .me-status-note {
-    background:#f7f7fc;border-radius:9px;padding:13px;
-    font-size:11px;color:#777b8e;line-height:1.7;
+    background:#f7f7fc;
+    border-radius:9px;
+    padding:13px;
+    font-size:11px;
+    color:#777b8e;
+    line-height:1.7;
 }
-.me-form-footer {display:flex;justify-content:flex-end;gap:10px;padding-top:5px;}
+
+.me-form-footer {
+    display:flex;
+    justify-content:flex-end;
+    gap:10px;
+    padding-top:5px;
+}
+
 @media(max-width:950px) {
-    .me-form-layout {grid-template-columns:1fr;}
-    .me-side {position:static;}
+    .me-form-layout {
+        grid-template-columns:1fr;
+    }
+
+    .me-side {
+        position:static;
+    }
 }
+
 @media(max-width:600px) {
-    .maintenance-edit {padding:14px;}
-    .me-heading h1 {font-size:22px;}
-    .me-card {padding:17px;}
-    .me-fields {grid-template-columns:1fr;}
-    .me-field.full {grid-column:auto;}
-    .me-actions {width:100%;}
-    .me-actions .me-btn {flex:1;}
-    .me-form-footer {flex-direction:column-reverse;}
-    .me-form-footer .me-btn {width:100%;box-sizing:border-box;}
+    .maintenance-edit {
+        padding:14px;
+    }
+
+    .me-heading h1 {
+        font-size:22px;
+    }
+
+    .me-card {
+        padding:17px;
+    }
+
+    .me-fields {
+        grid-template-columns:1fr;
+    }
+
+    .me-field.full {
+        grid-column:auto;
+    }
+
+    .me-actions {
+        width:100%;
+    }
+
+    .me-actions .me-btn {
+        flex:1;
+    }
+
+    .me-form-footer {
+        flex-direction:column-reverse;
+    }
+
+    .me-form-footer .me-btn {
+        width:100%;
+        box-sizing:border-box;
+    }
 }
 </style>
 
@@ -1193,9 +1661,11 @@ require_once __DIR__ . '/../../includes/header.php';
 
     <div class="me-request-banner">
         <div class="me-request-label">Currently Editing</div>
+
         <div class="me-request-title">
             <?= maintenanceEditEscape($request['title']) ?>
         </div>
+
         <div class="me-request-code">
             <?= maintenanceEditEscape($request['request_code']) ?>
             &nbsp;·&nbsp;
@@ -1226,13 +1696,20 @@ require_once __DIR__ . '/../../includes/header.php';
 
     <form method="POST" action="edit.php?id=<?= (int)$requestId ?>" autocomplete="off">
 
-        <input type="hidden" name="csrf_token" value="<?= maintenanceEditEscape($csrfToken) ?>">
+        <input
+            type="hidden"
+            name="csrf_token"
+            value="<?= maintenanceEditEscape($csrfToken) ?>"
+        >
 
         <div class="me-form-layout">
 
             <div class="me-main">
 
+                <!-- REQUEST INFORMATION -->
+
                 <section class="me-card">
+
                     <div class="me-card-heading">
                         <h3>Request Information</h3>
                         <p>Update the maintenance issue and its location.</p>
@@ -1241,72 +1718,144 @@ require_once __DIR__ . '/../../includes/header.php';
                     <div class="me-fields">
 
                         <div class="me-field full">
-                            <label for="title">Maintenance Title <span>*</span></label>
-                            <input type="text" id="title" name="title" maxlength="200" required
+                            <label for="title">
+                                Maintenance Title <span>*</span>
+                            </label>
+
+                            <input
+                                type="text"
+                                id="title"
+                                name="title"
+                                maxlength="200"
+                                required
                                 value="<?= maintenanceEditEscape($form['title']) ?>"
-                                placeholder="e.g. Air conditioning not working">
+                                placeholder="e.g. Air conditioning not working"
+                            >
                         </div>
 
                         <div class="me-field">
-                            <label for="category">Category <span>*</span></label>
-                            <input type="text" id="category" name="category" maxlength="80" required
-                                value="<?= maintenanceEditEscape($form['category']) ?>"
-                                placeholder="e.g. Electrical, Plumbing">
-                        </div>
+                            <label for="category">
+                                Category <span>*</span>
+                            </label>
 
-                        <div class="me-field">
-                            <label for="priority">Priority <span>*</span></label>
-                            <select id="priority" name="priority" required>
-                                <?php foreach (['low'=>'Low','medium'=>'Medium','high'=>'High','urgent'=>'Urgent'] as $value=>$label): ?>
-                                    <option value="<?= $value ?>" <?= $form['priority'] === $value ? 'selected' : '' ?>>
-                                        <?= $label ?>
+                            <select id="category" name="category" required>
+                                <option value="">Select category</option>
+
+                                <?php foreach ($categories as $value => $label): ?>
+                                    <option
+                                        value="<?= maintenanceEditEscape($value) ?>"
+                                        <?= $form['category'] === $value ? 'selected' : '' ?>
+                                    >
+                                        <?= maintenanceEditEscape($label) ?>
                                     </option>
+                                <?php endforeach; ?>
+
+                                <?php if (
+                                    !in_array($form['category'], $allowedCategories, true) &&
+                                    $form['category'] !== ''
+                                ): ?>
+                                    <option
+                                        value="<?= maintenanceEditEscape($form['category']) ?>"
+                                        selected
+                                    >
+                                        <?= maintenanceEditEscape(
+                                            ucwords(str_replace('_', ' ', $form['category']))
+                                        ) ?>
+                                        (Existing category)
+                                    </option>
+                                <?php endif; ?>
+                            </select>
+
+                            <small>
+                                Select the maintenance department that best matches this issue.
+                            </small>
+                        </div>
+
+                        <div class="me-field">
+                            <label for="priority">
+                                Priority <span>*</span>
+                            </label>
+
+                            <select id="priority" name="priority" required>
+                                <?php foreach ([
+                                    'low' => 'Low',
+                                    'medium' => 'Medium',
+                                    'high' => 'High',
+                                    'urgent' => 'Urgent'
+                                ] as $value => $label): ?>
+
+                                    <option
+                                        value="<?= maintenanceEditEscape($value) ?>"
+                                        <?= $form['priority'] === $value ? 'selected' : '' ?>
+                                    >
+                                        <?= maintenanceEditEscape($label) ?>
+                                    </option>
+
                                 <?php endforeach; ?>
                             </select>
                         </div>
 
                         <div class="me-field full">
                             <label for="room_id">Maintenance Location</label>
+
                             <select id="room_id" name="room_id">
                                 <option value="">Property-wide / Common Area</option>
 
                                 <?php foreach ($rooms as $room): ?>
-                                    <option value="<?= (int)$room['id'] ?>"
-                                        <?= (string)$form['room_id'] === (string)$room['id'] ? 'selected' : '' ?>>
+                                    <option
+                                        value="<?= (int)$room['id'] ?>"
+                                        <?= (string)$form['room_id'] === (string)$room['id'] ? 'selected' : '' ?>
+                                    >
                                         <?= maintenanceEditEscape($room['name']) ?>
+
                                         <?php if (!empty($room['status'])): ?>
                                             (<?= maintenanceEditEscape(ucfirst($room['status'])) ?>)
                                         <?php endif; ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
-                            <small>Select a room or leave it as property-wide maintenance.</small>
+
+                            <small>
+                                Select a room or leave it as property-wide maintenance.
+                            </small>
                         </div>
 
                         <div class="me-field full">
                             <label for="description">Issue Description</label>
-                            <textarea id="description" name="description" maxlength="10000"
-                                placeholder="Describe the problem, required repair or additional details..."><?= maintenanceEditEscape($form['description']) ?></textarea>
+
+                            <textarea
+                                id="description"
+                                name="description"
+                                maxlength="10000"
+                                placeholder="Describe the problem, required repair or additional details..."
+                            ><?= maintenanceEditEscape($form['description']) ?></textarea>
                         </div>
 
                     </div>
                 </section>
 
+                <!-- STAFF ASSIGNMENT -->
+
                 <section class="me-card">
+
                     <div class="me-card-heading">
                         <h3>Staff Assignment</h3>
                         <p>Assign the maintenance request to an active staff member.</p>
                     </div>
 
                     <div class="me-fields">
+
                         <div class="me-field full">
                             <label for="assigned_to">Assigned Staff Member</label>
+
                             <select id="assigned_to" name="assigned_to">
                                 <option value="">Unassigned</option>
 
                                 <?php foreach ($staff as $member): ?>
-                                    <option value="<?= (int)$member['id'] ?>"
-                                        <?= (string)$form['assigned_to'] === (string)$member['id'] ? 'selected' : '' ?>>
+                                    <option
+                                        value="<?= (int)$member['id'] ?>"
+                                        <?= (string)$form['assigned_to'] === (string)$member['id'] ? 'selected' : '' ?>
+                                    >
                                         <?= maintenanceEditEscape($member['name']) ?>
                                         — <?= maintenanceEditEscape(ucfirst($member['role'])) ?>
                                     </option>
@@ -1318,85 +1867,157 @@ require_once __DIR__ . '/../../includes/header.php';
                                 Assigning an Open request to Housekeeping automatically changes its status to Assigned.
                             </small>
                         </div>
+
                     </div>
                 </section>
 
+                <!-- SCHEDULE -->
+
                 <section class="me-card">
+
                     <div class="me-card-heading">
                         <h3>Schedule & Deadline</h3>
                         <p>Set the planned work period and expected completion deadline.</p>
                     </div>
 
                     <div class="me-fields">
+
                         <div class="me-field">
                             <label for="scheduled_start">Scheduled Start</label>
-                            <input type="datetime-local" id="scheduled_start" name="scheduled_start"
-                                value="<?= maintenanceEditEscape($form['scheduled_start']) ?>">
+
+                            <input
+                                type="datetime-local"
+                                id="scheduled_start"
+                                name="scheduled_start"
+                                value="<?= maintenanceEditEscape($form['scheduled_start']) ?>"
+                            >
                         </div>
 
                         <div class="me-field">
                             <label for="scheduled_end">Scheduled End</label>
-                            <input type="datetime-local" id="scheduled_end" name="scheduled_end"
-                                value="<?= maintenanceEditEscape($form['scheduled_end']) ?>">
+
+                            <input
+                                type="datetime-local"
+                                id="scheduled_end"
+                                name="scheduled_end"
+                                value="<?= maintenanceEditEscape($form['scheduled_end']) ?>"
+                            >
                         </div>
 
                         <div class="me-field full">
                             <label for="due_at">Due Date & Time</label>
-                            <input type="datetime-local" id="due_at" name="due_at"
-                                value="<?= maintenanceEditEscape($form['due_at']) ?>">
-                            <small>Requests past this deadline will be marked overdue until completed or cancelled.</small>
+
+                            <input
+                                type="datetime-local"
+                                id="due_at"
+                                name="due_at"
+                                value="<?= maintenanceEditEscape($form['due_at']) ?>"
+                            >
+
+                            <small>
+                                Requests past this deadline will be marked overdue until completed or cancelled.
+                            </small>
                         </div>
+
                     </div>
                 </section>
 
+                <!-- COST INFORMATION -->
+
                 <section class="me-card">
+
                     <div class="me-card-heading">
                         <h3>Cost Information</h3>
                         <p>Update the planned repair budget and actual maintenance expense.</p>
                     </div>
 
                     <div class="me-fields">
+
                         <div class="me-field">
                             <label for="estimated_cost">Estimated Cost (₹)</label>
-                            <input type="number" id="estimated_cost" name="estimated_cost"
-                                min="0" max="99999999.99" step="0.01" required
-                                value="<?= maintenanceEditEscape($form['estimated_cost']) ?>">
+
+                            <input
+                                type="number"
+                                id="estimated_cost"
+                                name="estimated_cost"
+                                min="0"
+                                max="99999999.99"
+                                step="0.01"
+                                required
+                                value="<?= maintenanceEditEscape($form['estimated_cost']) ?>"
+                            >
                         </div>
 
                         <div class="me-field">
                             <label for="actual_cost">Actual Cost (₹)</label>
-                            <input type="number" id="actual_cost" name="actual_cost"
-                                min="0" max="99999999.99" step="0.01" required
-                                value="<?= maintenanceEditEscape($form['actual_cost']) ?>">
+
+                            <input
+                                type="number"
+                                id="actual_cost"
+                                name="actual_cost"
+                                min="0"
+                                max="99999999.99"
+                                step="0.01"
+                                required
+                                value="<?= maintenanceEditEscape($form['actual_cost']) ?>"
+                            >
                         </div>
+
                     </div>
                 </section>
 
+                <!-- RESOLUTION NOTES -->
+
                 <section class="me-card">
+
                     <div class="me-card-heading">
                         <h3>Resolution Notes</h3>
                         <p>Record repair findings, work performed and completion details.</p>
                     </div>
 
                     <div class="me-fields">
+
                         <div class="me-field full">
-                            <label for="resolution_notes">Repair / Resolution Notes</label>
-                            <textarea id="resolution_notes" name="resolution_notes" maxlength="10000"
-                                placeholder="Enter repair details, replaced parts, work performed or final observations..."><?= maintenanceEditEscape($form['resolution_notes']) ?></textarea>
+                            <label for="resolution_notes">
+                                Repair / Resolution Notes
+                            </label>
+
+                            <textarea
+                                id="resolution_notes"
+                                name="resolution_notes"
+                                maxlength="10000"
+                                placeholder="Enter repair details, replaced parts, work performed or final observations..."
+                            ><?= maintenanceEditEscape($form['resolution_notes']) ?></textarea>
                         </div>
+
                     </div>
                 </section>
 
+                <!-- FORM ACTIONS -->
+
                 <div class="me-form-footer">
-                    <a href="view.php?id=<?= (int)$requestId ?>" class="me-btn me-btn-back">Cancel</a>
-                    <button type="submit" class="me-btn me-btn-save">Save Changes</button>
+
+                    <a
+                        href="view.php?id=<?= (int)$requestId ?>"
+                        class="me-btn me-btn-back"
+                    >
+                        Cancel
+                    </a>
+
+                    <button type="submit" class="me-btn me-btn-save">
+                        Save Changes
+                    </button>
+
                 </div>
 
             </div>
 
+            <!-- SIDEBAR -->
+
             <aside class="me-side">
 
                 <section class="me-card">
+
                     <div class="me-card-heading">
                         <h3>Request Summary</h3>
                         <p>Current request information.</p>
@@ -1404,39 +2025,54 @@ require_once __DIR__ . '/../../includes/header.php';
 
                     <div class="me-summary-row">
                         <span class="me-summary-label">Request ID</span>
-                        <span class="me-summary-value"><?= maintenanceEditEscape($request['request_code']) ?></span>
+                        <span class="me-summary-value">
+                            <?= maintenanceEditEscape($request['request_code']) ?>
+                        </span>
                     </div>
 
                     <div class="me-summary-row">
                         <span class="me-summary-label">Current Status</span>
-                        <span class="me-summary-value"><?= maintenanceEditEscape(ucwords(str_replace('_', ' ', $request['status']))) ?></span>
+                        <span class="me-summary-value">
+                            <?= maintenanceEditEscape(
+                                ucwords(str_replace('_', ' ', $request['status']))
+                            ) ?>
+                        </span>
                     </div>
 
                     <div class="me-summary-row">
                         <span class="me-summary-label">Reported On</span>
                         <span class="me-summary-value">
-                            <?= !empty($request['reported_at']) ? maintenanceEditEscape(date('d M Y', strtotime($request['reported_at']))) : '—' ?>
+                            <?= !empty($request['reported_at'])
+                                ? maintenanceEditEscape(date('d M Y', strtotime($request['reported_at'])))
+                                : '—' ?>
                         </span>
                     </div>
 
                     <div class="me-summary-row">
                         <span class="me-summary-label">Estimated Cost</span>
-                        <span class="me-summary-value"><?= maintenanceEditMoney($request['estimated_cost']) ?></span>
+                        <span class="me-summary-value">
+                            <?= maintenanceEditMoney($request['estimated_cost']) ?>
+                        </span>
                     </div>
 
                     <div class="me-summary-row">
                         <span class="me-summary-label">Actual Cost</span>
-                        <span class="me-summary-value"><?= maintenanceEditMoney($request['actual_cost']) ?></span>
+                        <span class="me-summary-value">
+                            <?= maintenanceEditMoney($request['actual_cost']) ?>
+                        </span>
                     </div>
+
                 </section>
 
                 <section class="me-card">
+
                     <div class="me-card-heading">
                         <h3>Important Information</h3>
                         <p>Before saving your changes.</p>
                     </div>
 
                     <div class="me-status-note">
+
                         <strong>Request status:</strong>
                         Assigning an Open request to Housekeeping automatically changes its status to Assigned.
                         Other statuses remain unchanged.
@@ -1444,7 +2080,7 @@ require_once __DIR__ . '/../../includes/header.php';
                         <br><br>
 
                         <strong>Activity tracking:</strong>
-                        Changed fields and automatic status transitions will be recorded in the request's activity timeline.
+                        Each changed field is recorded with its previous and updated value.
 
                         <br><br>
 
@@ -1455,10 +2091,13 @@ require_once __DIR__ . '/../../includes/header.php';
 
                         <strong>Booking protection:</strong>
                         Scheduled maintenance cannot overlap existing confirmed bookings or active booking holds.
+
                     </div>
+
                 </section>
 
             </aside>
+
         </div>
     </form>
 </div>

@@ -5,7 +5,15 @@ date_default_timezone_set('Asia/Kolkata');
 require_once __DIR__ . '/../../includes/auth_check.php';
 require_once __DIR__ . '/../../includes/db.php';
 
-hotelLuxRequirePermission('maintenance_manage');
+/*
+|--------------------------------------------------------------------------
+| ACCESS CONTROL
+|--------------------------------------------------------------------------
+| Admin, Manager and Receptionist can create maintenance requests.
+| The maintenance_create permission must also be added to auth_check.php.
+*/
+
+hotelLuxRequirePermission('maintenance_create');
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -18,34 +26,63 @@ function maintenanceAddEscape($value): string
     return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
 }
 
+/*
+|--------------------------------------------------------------------------
+| CATEGORY OPTIONS
+|--------------------------------------------------------------------------
+*/
+
+$categories = [
+    'plumbing'          => 'Plumbing',
+    'electrical'        => 'Electrical',
+    'air_conditioning'  => 'Air Conditioning',
+    'furniture'         => 'Furniture',
+    'housekeeping'      => 'Housekeeping',
+    'appliance'         => 'Appliance',
+    'internet_network'  => 'Internet & Network',
+    'safety_security'   => 'Safety & Security',
+    'civil_structural'  => 'Civil & Structural',
+    'other'             => 'Other'
+];
+
+$allowedCategories = array_keys($categories);
+$allowedPriorities = ['low', 'medium', 'high', 'urgent'];
+
 $errors = [];
 
 $old = [
-    'title' => '',
-    'description' => '',
-    'room_id' => '',
-    'category' => '',
-    'priority' => 'medium',
-    'assigned_to' => '',
-    'scheduled_start' => '',
-    'scheduled_end' => '',
-    'due_at' => '',
-    'estimated_cost' => '0.00'
+    'title'            => '',
+    'description'      => '',
+    'room_id'          => '',
+    'category'         => '',
+    'priority'         => 'medium',
+    'assigned_to'      => '',
+    'scheduled_start'  => '',
+    'scheduled_end'    => '',
+    'due_at'           => '',
+    'estimated_cost'   => '0.00'
 ];
 
-/* =========================================
-   CSRF PROTECTION
-========================================= */
+/*
+|--------------------------------------------------------------------------
+| CSRF PROTECTION
+|--------------------------------------------------------------------------
+*/
 
-if (empty($_SESSION['maintenance_csrf'])) {
+if (
+    empty($_SESSION['maintenance_csrf']) ||
+    !is_string($_SESSION['maintenance_csrf'])
+) {
     $_SESSION['maintenance_csrf'] = bin2hex(random_bytes(32));
 }
 
 $csrfToken = $_SESSION['maintenance_csrf'];
 
-/* =========================================
-   LOAD ROOMS
-========================================= */
+/*
+|--------------------------------------------------------------------------
+| LOAD ROOMS
+|--------------------------------------------------------------------------
+*/
 
 $rooms = [];
 
@@ -61,9 +98,11 @@ if ($roomResult) {
     }
 }
 
-/* =========================================
-   LOAD ACTIVE STAFF
-========================================= */
+/*
+|--------------------------------------------------------------------------
+| LOAD ACTIVE STAFF
+|--------------------------------------------------------------------------
+*/
 
 $staff = [];
 
@@ -80,9 +119,11 @@ if ($staffResult) {
     }
 }
 
-/* =========================================
-   FORM SUBMISSION
-========================================= */
+/*
+|--------------------------------------------------------------------------
+| FORM SUBMISSION
+|--------------------------------------------------------------------------
+*/
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
@@ -105,40 +146,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ? null
         : filter_var($old['room_id'], FILTER_VALIDATE_INT);
 
-    $category = $old['category'];
+    $category = strtolower(trim($old['category']));
+    $category = preg_replace('/[\s-]+/', '_', $category) ?? $category;
+    $old['category'] = $category;
+
     $priority = $old['priority'];
 
     $assignedTo = $old['assigned_to'] === ''
         ? null
         : filter_var($old['assigned_to'], FILTER_VALIDATE_INT);
 
-    $allowedCategories = [
-        'Electrical',
-        'Plumbing',
-        'Air Conditioning',
-        'Furniture',
-        'Housekeeping',
-        'Appliance',
-        'Internet & Network',
-        'Safety & Security',
-        'Civil & Structural',
-        'Other'
-    ];
-
-    $allowedPriorities = ['low', 'medium', 'high', 'urgent'];
-
-    /* =====================================
-       BASIC VALIDATION
-    ===================================== */
+    /*
+    |--------------------------------------------------------------------------
+    | BASIC VALIDATION
+    |--------------------------------------------------------------------------
+    */
 
     if ($adminId <= 0) {
         $errors[] = 'Invalid staff session. Please log in again.';
     }
 
+    // Database title column is varchar(180).
     if ($title === '') {
         $errors[] = 'Please enter a maintenance request title.';
-    } elseif (mb_strlen($title) > 200) {
-        $errors[] = 'The request title cannot exceed 200 characters.';
+    } elseif (mb_strlen($title) > 180) {
+        $errors[] = 'The request title cannot exceed 180 characters.';
     }
 
     if (!in_array($category, $allowedCategories, true)) {
@@ -157,7 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Please select a valid staff member.';
     }
 
-    if ($description !== '' && mb_strlen($description) > 10000) {
+    if (mb_strlen($description) > 10000) {
         $errors[] = 'The description is too long.';
     }
 
@@ -174,9 +206,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Please enter a valid estimated cost.';
     }
 
-    /* =====================================
-       DATE VALIDATION
-    ===================================== */
+    /*
+    |--------------------------------------------------------------------------
+    | DATE VALIDATION
+    |--------------------------------------------------------------------------
+    */
 
     $scheduledStart = null;
     $scheduledEnd = null;
@@ -233,9 +267,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'The due date cannot be earlier than the scheduled start.';
     }
 
-    /* =====================================
-       VERIFY ROOM
-    ===================================== */
+    /*
+    |--------------------------------------------------------------------------
+    | VERIFY ROOM
+    |--------------------------------------------------------------------------
+    */
 
     if (!$errors && $roomId !== null) {
 
@@ -269,9 +305,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    /* =====================================
-       VERIFY ASSIGNED STAFF
-    ===================================== */
+    /*
+    |--------------------------------------------------------------------------
+    | VERIFY ASSIGNED STAFF
+    |--------------------------------------------------------------------------
+    */
 
     if (!$errors && $assignedTo !== null) {
 
@@ -306,9 +344,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    /* =====================================
-       SAVE REQUEST
-    ===================================== */
+    /*
+    |--------------------------------------------------------------------------
+    | DETERMINE REQUEST SCOPE
+    |--------------------------------------------------------------------------
+    | A selected room means room-level maintenance.
+    | No selected room means property-wide maintenance.
+    */
+
+    $scope = ($roomId !== null) ? 'room' : 'property';
+
+    /*
+    |--------------------------------------------------------------------------
+    | SAVE REQUEST
+    |--------------------------------------------------------------------------
+    */
 
     if (!$errors) {
 
@@ -324,22 +374,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $transactionStarted = true;
 
-            /* =====================================
-               CONCURRENCY PROTECTION
-
-               Booking creation also locks the room
-               row using SELECT ... FOR UPDATE.
-
-               We use the same lock here so a booking
-               and maintenance request cannot pass
-               their availability checks simultaneously.
-            ===================================== */
+            /*
+            |--------------------------------------------------------------------------
+            | CONCURRENCY PROTECTION
+            |--------------------------------------------------------------------------
+            */
 
             if ($scheduledStart !== null) {
 
                 if ($roomId !== null) {
 
-                    // Lock the selected room.
                     $lockStmt = $conn->prepare("
                         SELECT id
                         FROM rooms
@@ -372,11 +416,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 } else {
 
-                    /*
-                     * Property-wide maintenance affects every room.
-                     * Lock all room rows in a consistent order.
-                     */
-
                     $lockResult = $conn->query("
                         SELECT id
                         FROM rooms
@@ -390,27 +429,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         );
                     }
 
-                    // Consume the result while retaining transaction locks.
                     while ($lockResult->fetch_assoc()) {
-                        // Locks are held until commit or rollback.
+                        // Locks remain until transaction completion.
                     }
 
                     $lockResult->free();
                 }
 
-                /* =====================================
-                   CHECK EXISTING BOOKING CONFLICTS
-
-                   Maintenance date range is inclusive:
-                   start date through end date.
-
-                   A booking conflicts when:
-                   - its checkout is after maintenance starts
-                   - its check-in is on/before maintenance ends
-
-                   Pending bookings are considered active
-                   only for their 15-minute hold period.
-                ===================================== */
+                /*
+                |--------------------------------------------------------------------------
+                | CHECK EXISTING BOOKING CONFLICTS
+                |--------------------------------------------------------------------------
+                */
 
                 $maintenanceStartDate = substr($scheduledStart, 0, 10);
 
@@ -492,16 +522,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $conflictStmt->close();
 
                 if ($bookingConflict) {
-
                     throw new Exception(
                         'This maintenance schedule conflicts with an existing confirmed booking or active booking hold. Please choose another schedule.'
                     );
                 }
             }
 
-            /* =====================================
-               GENERATE UNIQUE REQUEST CODE
-            ===================================== */
+            /*
+            |--------------------------------------------------------------------------
+            | GENERATE UNIQUE REQUEST CODE
+            |--------------------------------------------------------------------------
+            */
 
             $requestCode = 'MNT-' . date('Ymd') . '-' .
                 strtoupper(bin2hex(random_bytes(3)));
@@ -510,13 +541,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ? 'assigned'
                 : 'open';
 
-            /* =====================================
-               INSERT MAINTENANCE REQUEST
-            ===================================== */
+            /*
+            |--------------------------------------------------------------------------
+            | INSERT MAINTENANCE REQUEST
+            |--------------------------------------------------------------------------
+            */
 
             $stmt = $conn->prepare("
                 INSERT INTO maintenance_requests (
                     request_code,
+                    scope,
                     room_id,
                     title,
                     description,
@@ -531,7 +565,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     due_at,
                     estimated_cost
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?)
             ");
 
             if (!$stmt) {
@@ -540,11 +574,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
             }
 
-            $types = 'sisssssii' . 'sss' . 'd';
+            $types = 'ssisssssii' . 'sss' . 'd';
 
             $stmt->bind_param(
                 $types,
                 $requestCode,
+                $scope,
                 $roomId,
                 $title,
                 $description,
@@ -566,18 +601,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $requestId = (int)$conn->insert_id;
-
             $stmt->close();
 
             if ($requestId <= 0) {
                 throw new Exception('Maintenance request ID was not generated.');
             }
 
-            /* =====================================
-               INSERT CREATION HISTORY
-            ===================================== */
+            /*
+            |--------------------------------------------------------------------------
+            | INSERT CREATION HISTORY
+            |--------------------------------------------------------------------------
+            */
 
             $historyAction = 'Request Created';
+            $historyActionType = 'created';
 
             $historyNotes = 'Maintenance request created by ' .
                 ($_SESSION['admin_name'] ?? 'Staff');
@@ -586,12 +623,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 INSERT INTO maintenance_history (
                     maintenance_request_id,
                     performed_by,
+                    action_type,
                     action,
                     old_status,
                     new_status,
                     notes
                 )
-                VALUES (?, ?, ?, NULL, ?, ?)
+                VALUES (?, ?, ?, ?, NULL, ?, ?)
             ");
 
             if (!$historyStmt) {
@@ -601,9 +639,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $historyStmt->bind_param(
-                'iisss',
+                'iissss',
                 $requestId,
                 $adminId,
+                $historyActionType,
                 $historyAction,
                 $initialStatus,
                 $historyNotes
@@ -617,13 +656,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $historyStmt->close();
 
-            /* =====================================
-               INSERT STAFF ASSIGNMENT HISTORY
-            ===================================== */
+            /*
+            |--------------------------------------------------------------------------
+            | INSERT STAFF ASSIGNMENT HISTORY
+            |--------------------------------------------------------------------------
+            */
 
             if ($assignedTo !== null) {
 
                 $assignmentAction = 'Staff Assigned';
+                $assignmentActionType = 'assigned';
 
                 $assignmentNotes =
                     'Maintenance request assigned to staff ID ' . $assignedTo;
@@ -632,12 +674,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     INSERT INTO maintenance_history (
                         maintenance_request_id,
                         performed_by,
+                        action_type,
                         action,
                         old_status,
                         new_status,
                         notes
                     )
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                 ");
 
                 if (!$historyStmt) {
@@ -647,9 +690,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 $historyStmt->bind_param(
-                    'iissss',
+                    'iisssss',
                     $requestId,
                     $adminId,
+                    $assignmentActionType,
                     $assignmentAction,
                     $initialStatus,
                     $initialStatus,
@@ -665,9 +709,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $historyStmt->close();
             }
 
-            /* =====================================
-               COMMIT TRANSACTION
-            ===================================== */
+            /*
+            |--------------------------------------------------------------------------
+            | COMMIT TRANSACTION
+            |--------------------------------------------------------------------------
+            */
 
             if (!$conn->commit()) {
                 throw new Exception('Database commit failed: ' . $conn->error);
@@ -693,7 +739,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $e->getMessage()
             );
 
-            // Show expected booking conflicts clearly.
             if (
                 strpos(
                     $e->getMessage(),
@@ -716,467 +761,766 @@ include __DIR__ . '/../../includes/header.php';
 
 <style>
 .maintenance-form-page {
-    padding: 24px;
-    color: #252940;
+    --mf-ink: #20243a;
+    --mf-muted: #777d91;
+    --mf-border: #e8e9f1;
+    --mf-purple: #5b4cc4;
+    --mf-purple-dark: #45379f;
+    --mf-surface: #ffffff;
+    --mf-soft: #f7f7fc;
+
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 28px;
+    color: var(--mf-ink);
 }
 
-.maintenance-form-header {
+.mf-page-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 20px;
     flex-wrap: wrap;
-    gap: 15px;
-    margin-bottom: 22px;
+    margin-bottom: 25px;
 }
 
-.maintenance-form-header h1 {
-    font-size: 24px;
-    font-weight: 750;
-    margin: 0 0 6px;
+.mf-eyebrow {
+    color: var(--mf-purple);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    margin-bottom: 9px;
 }
 
-.maintenance-form-header p {
-    font-size: 13px;
-    color: #85899a;
+.mf-page-header h1 {
+    margin: 0 0 7px;
+    color: var(--mf-ink);
+    font-size: clamp(23px, 2.3vw, 30px);
+    line-height: 1.2;
+    font-weight: 800;
+    letter-spacing: -.7px;
+}
+
+.mf-page-header p {
     margin: 0;
+    color: var(--mf-muted);
+    font-size: 13px;
+    line-height: 1.6;
 }
 
-.maintenance-back {
+.mf-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.mf-back {
     display: inline-flex;
-    padding: 10px 15px;
-    border: 1px solid #e5e2ee;
-    border-radius: 8px;
-    color: #574794;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 0 15px;
+    border: 1px solid var(--mf-border);
+    border-radius: 10px;
+    color: #4d5268;
     background: #fff;
     text-decoration: none;
     font-size: 12px;
     font-weight: 700;
+    transition: background .18s ease, border-color .18s ease, transform .18s ease;
 }
 
-.maintenance-form-card {
-    max-width: 1050px;
-    background: #fff;
-    border: 1px solid #e9e8f0;
-    border-radius: 13px;
+.mf-back:hover {
+    color: var(--mf-ink);
+    background: #fafaff;
+    border-color: #d7d5e8;
+    transform: translateY(-1px);
+}
+
+.mf-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 22px;
+    align-items: start;
+}
+
+.mf-form-card {
+    min-width: 0;
     overflow: hidden;
-    box-shadow: 0 3px 12px rgba(32,36,58,.035);
+    background: var(--mf-surface);
+    border: 1px solid var(--mf-border);
+    border-radius: 16px;
+    box-shadow: 0 8px 28px rgba(28, 30, 65, .045);
 }
 
-.maintenance-form-section {
-    padding: 23px;
-    border-bottom: 1px solid #efedf4;
+.mf-section {
+    padding: 26px;
+    border-bottom: 1px solid #eff0f5;
 }
 
-.maintenance-form-section:last-child {
+.mf-section:last-of-type {
     border-bottom: 0;
 }
 
-.maintenance-form-section h2 {
+.mf-section-heading {
+    display: flex;
+    align-items: flex-start;
+    gap: 13px;
+    margin-bottom: 23px;
+}
+
+.mf-section-number {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    border-radius: 10px;
+    background: #f0efff;
+    color: var(--mf-purple);
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.mf-section-heading h2 {
+    margin: 1px 0 5px;
+    color: #292d43;
     font-size: 15px;
-    font-weight: 750;
-    margin: 0 0 5px;
+    font-weight: 800;
+    letter-spacing: -.2px;
 }
 
-.maintenance-form-section > p {
-    font-size: 12px;
-    color: #898c9b;
-    margin: 0 0 20px;
+.mf-section-heading p {
+    margin: 0;
+    color: #858a9c;
+    font-size: 11px;
+    line-height: 1.6;
 }
 
-.maintenance-form-grid {
+.mf-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
+    gap: 19px 20px;
 }
 
-.maintenance-field.full {
+.mf-field {
+    min-width: 0;
+}
+
+.mf-field-full {
     grid-column: 1 / -1;
 }
 
-.maintenance-field label {
-    display: block;
-    font-size: 12px;
-    font-weight: 700;
-    color: #45495e;
+.mf-field label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     margin-bottom: 8px;
+    color: #4b5065;
+    font-size: 11px;
+    font-weight: 750;
 }
 
-.maintenance-field label span {
-    color: #d34f58;
+.mf-required {
+    color: #c84c58;
 }
 
-.maintenance-field input,
-.maintenance-field select,
-.maintenance-field textarea {
-    width: 100%;
-    border: 1px solid #e3e3ec;
-    border-radius: 8px;
-    padding: 11px 12px;
-    color: #30344b;
-    background: #fff;
-    font-family: inherit;
-    font-size: 13px;
-    outline: none;
-    transition: .2s;
-}
-
-.maintenance-field input:focus,
-.maintenance-field select:focus,
-.maintenance-field textarea:focus {
-    border-color: #7766ba;
-    box-shadow: 0 0 0 3px rgba(101,83,170,.09);
-}
-
-.maintenance-field textarea {
-    resize: vertical;
-    min-height: 115px;
-}
-
-.maintenance-field small {
+.mf-field input,
+.mf-field select,
+.mf-field textarea {
     display: block;
-    margin-top: 6px;
-    color: #9699a6;
-    font-size: 10px;
-}
-
-.maintenance-errors {
-    max-width: 1050px;
-    padding: 14px 17px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 43px;
+    padding: 11px 12px;
+    border: 1px solid #dfe1eb;
     border-radius: 9px;
-    background: #fff1f1;
-    border: 1px solid #f4d3d3;
-    color: #b43e46;
-    margin-bottom: 18px;
+    background: #fff;
+    color: #30344b;
+    font: inherit;
     font-size: 12px;
+    outline: none;
+    transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
 }
 
-.maintenance-errors ul {
-    margin: 7px 0 0;
-    padding-left: 19px;
+.mf-field input:hover,
+.mf-field select:hover,
+.mf-field textarea:hover {
+    border-color: #c9c9dc;
 }
 
-.maintenance-form-footer {
+.mf-field input:focus,
+.mf-field select:focus,
+.mf-field textarea:focus {
+    border-color: #796bd0;
+    box-shadow: 0 0 0 3px rgba(104, 89, 199, .11);
+}
+
+.mf-field input::placeholder,
+.mf-field textarea::placeholder {
+    color: #a0a4b3;
+}
+
+.mf-field textarea {
+    min-height: 116px;
+    resize: vertical;
+    line-height: 1.7;
+}
+
+.mf-field small {
+    display: block;
+    margin-top: 7px;
+    color: #8b90a1;
+    font-size: 10px;
+    line-height: 1.55;
+}
+
+.mf-field select {
+    cursor: pointer;
+}
+
+.mf-errors {
+    display: flex;
+    gap: 12px;
+    max-width: 100%;
+    margin-bottom: 20px;
+    padding: 15px 17px;
+    border: 1px solid #f2d5d5;
+    border-radius: 11px;
+    background: #fff7f6;
+    color: #a73c43;
+    font-size: 12px;
+    line-height: 1.65;
+}
+
+.mf-error-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 23px;
+    height: 23px;
+    flex: 0 0 23px;
+    border-radius: 50%;
+    background: #ffe5e3;
+    color: #b43d45;
+    font-weight: 800;
+}
+
+.mf-errors strong {
+    display: block;
+    margin-bottom: 3px;
+    font-weight: 800;
+}
+
+.mf-errors ul {
+    margin: 5px 0 0;
+    padding-left: 18px;
+}
+
+.mf-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.mf-side-card {
+    padding: 19px;
+    border: 1px solid var(--mf-border);
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 5px 18px rgba(28, 30, 65, .035);
+}
+
+.mf-side-card h3 {
+    margin: 0 0 10px;
+    color: #30344b;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.mf-side-card p {
+    margin: 0;
+    color: #777d91;
+    font-size: 11px;
+    line-height: 1.75;
+}
+
+.mf-side-mark {
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 14px;
+    border-radius: 10px;
+    background: #f0efff;
+    color: var(--mf-purple);
+    font-size: 14px;
+    font-weight: 800;
+}
+
+.mf-side-list {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    margin: 13px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mf-side-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    color: #62687d;
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.mf-side-list li::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: 0 0 6px;
+    margin-top: 5px;
+    border-radius: 50%;
+    background: #8c80d9;
+}
+
+.mf-form-footer {
     display: flex;
     justify-content: flex-end;
     align-items: center;
     gap: 11px;
-    padding: 19px 23px;
-    background: #fbfaff;
-    border-top: 1px solid #efedf4;
+    padding: 20px 26px;
+    background: #fafaff;
+    border-top: 1px solid #eff0f5;
 }
 
-.maintenance-submit {
-    border: 0;
-    border-radius: 8px;
-    padding: 12px 20px;
-    background: #51439a;
-    color: #fff;
-    font-size: 12px;
-    font-weight: 750;
-    cursor: pointer;
-}
-
-.maintenance-submit:hover {
-    background: #403477;
-}
-
-.maintenance-cancel {
-    padding: 11px 17px;
-    border: 1px solid #e5e2ee;
-    border-radius: 8px;
+.mf-cancel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    padding: 0 17px;
+    border: 1px solid #e2e3ed;
+    border-radius: 9px;
     background: #fff;
-    color: #696d80;
+    color: #656b7f;
     text-decoration: none;
     font-size: 12px;
     font-weight: 700;
+    transition: background .18s ease, border-color .18s ease;
 }
 
-@media(max-width:650px) {
+.mf-cancel:hover {
+    background: #f7f7fc;
+    border-color: #d1d2e0;
+    color: #363b52;
+}
+
+.mf-submit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 43px;
+    padding: 0 20px;
+    border: 1px solid var(--mf-purple);
+    border-radius: 9px;
+    background: var(--mf-purple);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(91, 76, 196, .16);
+    transition: background .18s ease, border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+
+.mf-submit:hover {
+    background: var(--mf-purple-dark);
+    border-color: var(--mf-purple-dark);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px rgba(91, 76, 196, .22);
+}
+
+.mf-submit:focus-visible,
+.mf-cancel:focus-visible,
+.mf-back:focus-visible {
+    outline: 3px solid rgba(104, 89, 199, .25);
+    outline-offset: 2px;
+}
+
+@media (max-width: 1100px) {
+    .mf-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .mf-sidebar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 680px) {
     .maintenance-form-page {
-        padding: 15px;
+        padding: 16px;
     }
 
-    .maintenance-form-grid {
-        grid-template-columns: 1fr;
+    .mf-section {
+        padding: 19px;
     }
 
-    .maintenance-field.full {
+    .mf-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 17px;
+    }
+
+    .mf-field-full {
         grid-column: auto;
     }
 
-    .maintenance-form-section {
-        padding: 17px;
+    .mf-sidebar {
+        grid-template-columns: minmax(0, 1fr);
     }
 
-    .maintenance-form-footer {
-        padding: 15px;
+    .mf-form-footer {
+        padding: 16px 19px;
+        flex-wrap: wrap;
+    }
+
+    .mf-form-footer > a,
+    .mf-form-footer > button {
+        flex: 1 1 auto;
+    }
+}
+
+@media (max-width: 420px) {
+    .mf-page-header {
+        align-items: flex-start;
+    }
+
+    .mf-header-actions,
+    .mf-back {
+        width: 100%;
+    }
+
+    .mf-form-footer {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
+
+    .mf-form-footer > a,
+    .mf-form-footer > button {
+        width: 100%;
+        box-sizing: border-box;
     }
 }
 </style>
 
 <div class="maintenance-form-page">
 
-    <div class="maintenance-form-header">
+    <header class="mf-page-header">
         <div>
+            <div class="mf-eyebrow">HotelLux / Maintenance</div>
             <h1>Create Maintenance Request</h1>
             <p>Record a repair, service issue or property maintenance task.</p>
         </div>
 
-        <a href="index.php" class="maintenance-back">
-            &larr; Back to Dashboard
-        </a>
-    </div>
+        <div class="mf-header-actions">
+            <a href="index.php" class="mf-back">
+                <span aria-hidden="true">&larr;</span>
+                Back to Dashboard
+            </a>
+        </div>
+    </header>
 
     <?php if (!empty($errors)): ?>
-        <div class="maintenance-errors">
-            <strong>Please correct the following:</strong>
+        <div class="mf-errors" role="alert">
+            <div class="mf-error-icon" aria-hidden="true">!</div>
 
-            <ul>
-                <?php foreach ($errors as $error): ?>
-                    <li><?= maintenanceAddEscape($error) ?></li>
-                <?php endforeach; ?>
-            </ul>
+            <div>
+                <strong>Please correct the following:</strong>
+
+                <ul>
+                    <?php foreach ($errors as $error): ?>
+                        <li><?= maintenanceAddEscape($error) ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
         </div>
     <?php endif; ?>
 
-    <form method="POST" class="maintenance-form-card">
+    <div class="mf-layout">
 
-        <input
-            type="hidden"
-            name="csrf_token"
-            value="<?= maintenanceAddEscape($csrfToken) ?>"
-        >
+        <form method="POST" class="mf-form-card">
 
-        <div class="maintenance-form-section">
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="<?= maintenanceAddEscape($csrfToken) ?>"
+            >
 
-            <h2>Request Information</h2>
-            <p>Describe the issue that requires attention.</p>
+            <section class="mf-section">
 
-            <div class="maintenance-form-grid">
+                <div class="mf-section-heading">
+                    <div class="mf-section-number">01</div>
 
-                <div class="maintenance-field full">
-                    <label>Request Title <span>*</span></label>
-
-                    <input
-                        type="text"
-                        name="title"
-                        maxlength="200"
-                        value="<?= maintenanceAddEscape($old['title']) ?>"
-                        placeholder="e.g. Air conditioner not cooling"
-                        required
-                    >
+                    <div>
+                        <h2>Request Information</h2>
+                        <p>Describe the issue that requires attention.</p>
+                    </div>
                 </div>
 
-                <div class="maintenance-field">
+                <div class="mf-grid">
 
-                    <label>Maintenance Category <span>*</span></label>
+                    <div class="mf-field mf-field-full">
+                        <label for="maintenance_title">
+                            Request Title <span class="mf-required">*</span>
+                        </label>
 
-                    <select name="category" required>
-                        <option value="">Select category</option>
+                        <input
+                            type="text"
+                            id="maintenance_title"
+                            name="title"
+                            maxlength="180"
+                            value="<?= maintenanceAddEscape($old['title']) ?>"
+                            placeholder="e.g. Air conditioner not cooling"
+                            required
+                        >
+                    </div>
 
-                        <?php
-                        $categories = [
-                            'Electrical',
-                            'Plumbing',
-                            'Air Conditioning',
-                            'Furniture',
-                            'Housekeeping',
-                            'Appliance',
-                            'Internet & Network',
-                            'Safety & Security',
-                            'Civil & Structural',
-                            'Other'
-                        ];
+                    <div class="mf-field">
+                        <label for="maintenance_category">
+                            Maintenance Category <span class="mf-required">*</span>
+                        </label>
 
-                        foreach ($categories as $categoryOption):
-                        ?>
+                        <select
+                            name="category"
+                            id="maintenance_category"
+                            required
+                        >
+                            <option value="">Select category</option>
 
-                            <option
-                                value="<?= maintenanceAddEscape($categoryOption) ?>"
-                                <?= $old['category'] === $categoryOption ? 'selected' : '' ?>
-                            >
-                                <?= maintenanceAddEscape($categoryOption) ?>
-                            </option>
+                            <?php foreach ($categories as $categoryValue => $categoryLabel): ?>
+                                <option
+                                    value="<?= maintenanceAddEscape($categoryValue) ?>"
+                                    <?= $old['category'] === $categoryValue ? 'selected' : '' ?>
+                                >
+                                    <?= maintenanceAddEscape($categoryLabel) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
 
-                        <?php endforeach; ?>
+                    <div class="mf-field">
+                        <label for="maintenance_priority">
+                            Priority <span class="mf-required">*</span>
+                        </label>
 
-                    </select>
-                </div>
+                        <select
+                            name="priority"
+                            id="maintenance_priority"
+                            required
+                        >
+                            <?php foreach ($allowedPriorities as $priorityOption): ?>
+                                <option
+                                    value="<?= maintenanceAddEscape($priorityOption) ?>"
+                                    <?= $old['priority'] === $priorityOption ? 'selected' : '' ?>
+                                >
+                                    <?= maintenanceAddEscape(ucfirst($priorityOption)) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
 
-                <div class="maintenance-field">
+                    <div class="mf-field mf-field-full">
+                        <label for="maintenance_description">Description</label>
 
-                    <label>Priority <span>*</span></label>
+                        <textarea
+                            name="description"
+                            id="maintenance_description"
+                            maxlength="10000"
+                            placeholder="Describe the problem, symptoms and any relevant details..."
+                        ><?= maintenanceAddEscape($old['description']) ?></textarea>
 
-                    <select name="priority" required>
+                        <small>
+                            Include useful details so the assigned staff member can understand the issue.
+                        </small>
+                    </div>
 
-                        <?php foreach (['low', 'medium', 'high', 'urgent'] as $priorityOption): ?>
+                    <div class="mf-field mf-field-full">
+                        <label for="maintenance_room">Location / Room</label>
 
-                            <option
-                                value="<?= $priorityOption ?>"
-                                <?= $old['priority'] === $priorityOption ? 'selected' : '' ?>
-                            >
-                                <?= ucfirst($priorityOption) ?>
-                            </option>
+                        <select name="room_id" id="maintenance_room">
+                            <option value="">Property-wide / Common Area</option>
 
-                        <?php endforeach; ?>
+                            <?php foreach ($rooms as $room): ?>
+                                <option
+                                    value="<?= (int)$room['id'] ?>"
+                                    <?= (string)$old['room_id'] === (string)$room['id'] ? 'selected' : '' ?>
+                                >
+                                    <?= maintenanceAddEscape($room['name']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
 
-                    </select>
-                </div>
-
-                <div class="maintenance-field full">
-
-                    <label>Description</label>
-
-                    <textarea
-                        name="description"
-                        maxlength="10000"
-                        placeholder="Describe the problem, symptoms and any relevant details..."
-                    ><?= maintenanceAddEscape($old['description']) ?></textarea>
-
-                </div>
-
-                <div class="maintenance-field">
-
-                    <label>Location / Room</label>
-
-                    <select name="room_id">
-
-                        <option value="">Property-wide / Common Area</option>
-
-                        <?php foreach ($rooms as $room): ?>
-
-                            <option
-                                value="<?= (int)$room['id'] ?>"
-                                <?= (string)$old['room_id'] === (string)$room['id'] ? 'selected' : '' ?>
-                            >
-                                <?= maintenanceAddEscape($room['name']) ?>
-                            </option>
-
-                        <?php endforeach; ?>
-
-                    </select>
-
-                    <small>
-                        Leave blank for common-area or property-wide maintenance.
-                    </small>
-
-                </div>
-
-            </div>
-        </div>
-
-        <div class="maintenance-form-section">
-
-            <h2>Staff Assignment</h2>
-            <p>Assign the maintenance request to an active staff account.</p>
-
-            <div class="maintenance-form-grid">
-
-                <div class="maintenance-field">
-
-                    <label>Assign To</label>
-
-                    <select name="assigned_to">
-
-                        <option value="">Leave unassigned</option>
-
-                        <?php foreach ($staff as $member): ?>
-
-                            <option
-                                value="<?= (int)$member['id'] ?>"
-                                <?= (string)$old['assigned_to'] === (string)$member['id'] ? 'selected' : '' ?>
-                            >
-                                <?= maintenanceAddEscape($member['name']) ?>
-                                (<?= maintenanceAddEscape(ucfirst($member['role'])) ?>)
-                            </option>
-
-                        <?php endforeach; ?>
-
-                    </select>
-
-                    <small>
-                        Only active staff accounts can be assigned.
-                    </small>
+                        <small>
+                            Leave blank for common-area or property-wide maintenance.
+                        </small>
+                    </div>
 
                 </div>
+            </section>
 
-            </div>
-        </div>
+            <section class="mf-section">
 
-        <div class="maintenance-form-section">
+                <div class="mf-section-heading">
+                    <div class="mf-section-number">02</div>
 
-            <h2>Schedule & Cost</h2>
-            <p>Set the planned work period, deadline and estimated expense.</p>
-
-            <div class="maintenance-form-grid">
-
-                <div class="maintenance-field">
-
-                    <label>Scheduled Start</label>
-
-                    <input
-                        type="datetime-local"
-                        name="scheduled_start"
-                        value="<?= maintenanceAddEscape($old['scheduled_start']) ?>"
-                    >
-
+                    <div>
+                        <h2>Staff Assignment</h2>
+                        <p>Assign the request to an active staff account.</p>
+                    </div>
                 </div>
 
-                <div class="maintenance-field">
+                <div class="mf-grid">
 
-                    <label>Scheduled End</label>
+                    <div class="mf-field mf-field-full">
+                        <label for="maintenance_assigned_to">Assign To</label>
 
-                    <input
-                        type="datetime-local"
-                        name="scheduled_end"
-                        value="<?= maintenanceAddEscape($old['scheduled_end']) ?>"
-                    >
+                        <select
+                            name="assigned_to"
+                            id="maintenance_assigned_to"
+                        >
+                            <option value="">Leave unassigned</option>
 
-                </div>
+                            <?php foreach ($staff as $member): ?>
+                                <option
+                                    value="<?= (int)$member['id'] ?>"
+                                    <?= (string)$old['assigned_to'] === (string)$member['id'] ? 'selected' : '' ?>
+                                >
+                                    <?= maintenanceAddEscape($member['name']) ?>
+                                    (<?= maintenanceAddEscape(ucfirst($member['role'])) ?>)
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
 
-                <div class="maintenance-field">
-
-                    <label>Due Date</label>
-
-                    <input
-                        type="datetime-local"
-                        name="due_at"
-                        value="<?= maintenanceAddEscape($old['due_at']) ?>"
-                    >
-
-                </div>
-
-                <div class="maintenance-field">
-
-                    <label>Estimated Cost (₹)</label>
-
-                    <input
-                        type="number"
-                        name="estimated_cost"
-                        min="0"
-                        max="99999999.99"
-                        step="0.01"
-                        value="<?= maintenanceAddEscape($old['estimated_cost']) ?>"
-                    >
+                        <small>
+                            Only active staff accounts can be assigned.
+                        </small>
+                    </div>
 
                 </div>
+            </section>
 
-            </div>
-        </div>
+            <section class="mf-section">
 
-        <div class="maintenance-form-footer">
+                <div class="mf-section-heading">
+                    <div class="mf-section-number">03</div>
 
-            <a href="index.php" class="maintenance-cancel">
-                Cancel
-            </a>
+                    <div>
+                        <h2>Schedule & Cost</h2>
+                        <p>Set the planned work period, deadline and estimated expense.</p>
+                    </div>
+                </div>
 
-            <button type="submit" class="maintenance-submit">
-                Create Maintenance Request
-            </button>
+                <div class="mf-grid">
 
-        </div>
+                    <div class="mf-field">
+                        <label for="maintenance_scheduled_start">Scheduled Start</label>
 
-    </form>
+                        <input
+                            type="datetime-local"
+                            name="scheduled_start"
+                            id="maintenance_scheduled_start"
+                            value="<?= maintenanceAddEscape($old['scheduled_start']) ?>"
+                        >
+                    </div>
+
+                    <div class="mf-field">
+                        <label for="maintenance_scheduled_end">Scheduled End</label>
+
+                        <input
+                            type="datetime-local"
+                            name="scheduled_end"
+                            id="maintenance_scheduled_end"
+                            value="<?= maintenanceAddEscape($old['scheduled_end']) ?>"
+                        >
+                    </div>
+
+                    <div class="mf-field">
+                        <label for="maintenance_due_at">Due Date</label>
+
+                        <input
+                            type="datetime-local"
+                            name="due_at"
+                            id="maintenance_due_at"
+                            value="<?= maintenanceAddEscape($old['due_at']) ?>"
+                        >
+                    </div>
+
+                    <div class="mf-field">
+                        <label for="maintenance_estimated_cost">Estimated Cost (₹)</label>
+
+                        <input
+                            type="number"
+                            name="estimated_cost"
+                            id="maintenance_estimated_cost"
+                            min="0"
+                            max="99999999.99"
+                            step="0.01"
+                            value="<?= maintenanceAddEscape($old['estimated_cost']) ?>"
+                        >
+
+                        <small>Enter the expected maintenance expense.</small>
+                    </div>
+
+                </div>
+            </section>
+
+            <footer class="mf-form-footer">
+                <a href="index.php" class="mf-cancel">Cancel</a>
+
+                <button type="submit" class="mf-submit">
+                    Create Maintenance Request
+                    <span aria-hidden="true">&rarr;</span>
+                </button>
+            </footer>
+
+        </form>
+
+        <aside class="mf-sidebar">
+
+            <section class="mf-side-card">
+                <div class="mf-side-mark" aria-hidden="true">i</div>
+                <h3>Before You Create</h3>
+                <p>
+                    Provide clear information so the maintenance team can prioritize and resolve the issue efficiently.
+                </p>
+
+                <ul class="mf-side-list">
+                    <li>Choose the category that best matches the issue.</li>
+                    <li>Set a priority based on urgency and operational impact.</li>
+                    <li>Use a room location when the issue is room-specific.</li>
+                    <li>Check the planned dates against existing bookings.</li>
+                </ul>
+            </section>
+
+            <section class="mf-side-card">
+                <div class="mf-side-mark" aria-hidden="true">&#10003;</div>
+                <h3>Scheduling Note</h3>
+                <p>
+                    If you enter a scheduled start date, the system checks for overlapping confirmed bookings and active booking holds before creating the request.
+                </p>
+            </section>
+
+        </aside>
+
+    </div>
 
 </div>
 

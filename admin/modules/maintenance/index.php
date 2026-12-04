@@ -1,4 +1,3 @@
-
 <?php
 date_default_timezone_set('Asia/Kolkata');
 
@@ -66,10 +65,14 @@ $sql = "
             AND due_at < NOW()
             AND status NOT IN ('completed', 'cancelled')
         ), 0) AS overdue_count,
-        COALESCE(SUM(assigned_to IS NULL
-            AND status NOT IN ('completed', 'cancelled')), 0) AS unassigned_count,
-        COALESCE(SUM(priority = 'urgent'
-            AND status NOT IN ('completed', 'cancelled')), 0) AS urgent_count
+        COALESCE(SUM(
+            assigned_to IS NULL
+            AND status NOT IN ('completed', 'cancelled')
+        ), 0) AS unassigned_count,
+        COALESCE(SUM(
+            priority = 'urgent'
+            AND status NOT IN ('completed', 'cancelled')
+        ), 0) AS urgent_count
     FROM maintenance_requests
     $condition
 ";
@@ -105,6 +108,8 @@ if ($stmt) {
 
 $recentRequests = [];
 
+$recentCondition = $isHousekeeping ? 'WHERE m.assigned_to = ?' : '';
+
 $recentSql = "
     SELECT
         m.id,
@@ -120,7 +125,7 @@ $recentSql = "
     FROM maintenance_requests m
     LEFT JOIN rooms r ON r.id = m.room_id
     LEFT JOIN admins a ON a.id = m.assigned_to
-    $condition
+    $recentCondition
     ORDER BY
         CASE
             WHEN m.status = 'open' THEN 1
@@ -167,173 +172,294 @@ include __DIR__ . '/../../includes/header.php';
 
 <style>
 .maintenance-page {
-    padding: 24px;
-    color: #20243a;
+    --maintenance-ink: #20243a;
+    --maintenance-muted: #777d91;
+    --maintenance-line: #e9eaf1;
+    --maintenance-purple: #5b4aa5;
+    --maintenance-purple-dark: #443681;
+    padding: 26px;
+    color: var(--maintenance-ink);
 }
 
-.maintenance-heading {
+.maintenance-page * {
+    box-sizing: border-box;
+}
+
+.maintenance-hero {
+    position: relative;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 16px;
-    margin-bottom: 26px;
+    gap: 24px;
+    padding: 28px 30px;
+    margin-bottom: 27px;
+    overflow: hidden;
+    border: 1px solid #e6e1f4;
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 90% 10%, rgba(255,255,255,.65), transparent 27%),
+        linear-gradient(120deg, #f5f2ff 0%, #fbfaff 58%, #f0edfc 100%);
 }
 
-.maintenance-heading h1 {
-    font-size: 25px;
-    font-weight: 750;
-    margin: 0 0 6px;
-    color: #20243a;
+.maintenance-hero::after {
+    content: "";
+    position: absolute;
+    width: 210px;
+    height: 210px;
+    right: 13%;
+    bottom: -145px;
+    border: 1px solid rgba(91,74,165,.12);
+    border-radius: 50%;
+    pointer-events: none;
 }
 
-.maintenance-heading p {
+.maintenance-hero-content {
+    position: relative;
+    z-index: 1;
+}
+
+.maintenance-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 11px;
+    color: var(--maintenance-purple);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.25px;
+    text-transform: uppercase;
+}
+
+.maintenance-eyebrow::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #8c7bd0;
+    box-shadow: 0 0 0 4px rgba(140,123,208,.13);
+}
+
+.maintenance-hero h1 {
+    margin: 0 0 9px;
+    color: #25223f;
+    font-size: clamp(23px, 2.3vw, 30px);
+    font-weight: 800;
+    letter-spacing: -.7px;
+    line-height: 1.2;
+}
+
+.maintenance-hero p {
+    max-width: 650px;
     margin: 0;
-    color: #777b8d;
-    font-size: 14px;
+    color: #77758f;
+    font-size: 13px;
+    line-height: 1.7;
 }
 
 .maintenance-actions {
+    position: relative;
+    z-index: 1;
     display: flex;
-    gap: 10px;
     flex-wrap: wrap;
+    gap: 10px;
 }
 
 .maintenance-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    padding: 11px 17px;
-    border-radius: 9px;
+    gap: 9px;
+    min-height: 42px;
+    padding: 11px 16px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 750;
+    line-height: 1.2;
     text-decoration: none;
-    font-size: 13px;
-    font-weight: 650;
-    transition: .2s ease;
+    white-space: nowrap;
+    transition: background .18s ease, border-color .18s ease, transform .18s ease, box-shadow .18s ease;
 }
 
 .maintenance-btn-primary {
-    background: #51439a;
     color: #fff;
+    background: var(--maintenance-purple);
+    box-shadow: 0 5px 13px rgba(91,74,165,.18);
 }
 
 .maintenance-btn-primary:hover {
-    background: #403477;
     color: #fff;
+    background: var(--maintenance-purple-dark);
+    box-shadow: 0 7px 17px rgba(91,74,165,.23);
     transform: translateY(-1px);
 }
 
 .maintenance-btn-secondary {
-    background: #fff;
-    color: #51439a;
-    border: 1px solid #e3e0ef;
+    color: #554691;
+    background: rgba(255,255,255,.82);
+    border-color: #ded9ef;
 }
 
 .maintenance-btn-secondary:hover {
-    background: #f5f3fc;
     color: #403477;
+    background: #fff;
+    border-color: #c9c0e7;
 }
 
-.maintenance-overview {
-    margin-bottom: 22px;
-}
-
-.maintenance-section-title {
-    font-size: 15px;
-    font-weight: 750;
+.maintenance-section-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 15px;
     margin: 0 0 15px;
-    color: #30344b;
+}
+
+.maintenance-section-heading h2 {
+    margin: 0;
+    color: #30334a;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: -.2px;
+}
+
+.maintenance-section-heading p {
+    margin: 5px 0 0;
+    color: #9296a6;
+    font-size: 11px;
 }
 
 .maintenance-stats {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 16px;
+    gap: 15px;
+    margin-bottom: 27px;
 }
 
 .maintenance-stat {
+    position: relative;
+    min-width: 0;
+    padding: 19px 20px 18px;
+    overflow: hidden;
+    border: 1px solid var(--maintenance-line);
+    border-radius: 14px;
     background: #fff;
-    border: 1px solid #e9e8f0;
-    border-radius: 13px;
-    padding: 19px;
-    min-height: 125px;
-    box-shadow: 0 3px 12px rgba(32, 36, 58, .035);
+    box-shadow: 0 4px 15px rgba(32,36,58,.025);
+    transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.maintenance-stat:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(32,36,58,.055);
 }
 
 .maintenance-stat-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 15px;
+    gap: 12px;
+    margin-bottom: 17px;
 }
 
 .maintenance-stat-label {
-    color: #777b8d;
-    font-size: 12px;
-    font-weight: 650;
+    color: #777d91;
+    font-size: 11px;
+    font-weight: 700;
 }
 
 .maintenance-stat-icon {
-    width: 35px;
-    height: 35px;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 10px;
-    font-size: 15px;
-    font-weight: 750;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    font-size: 13px;
+    font-weight: 800;
 }
 
 .stat-purple { background: #f0edfc; color: #6553b0; }
 .stat-blue { background: #eaf2ff; color: #3776c5; }
-.stat-orange { background: #fff2e5; color: #d78335; }
+.stat-orange { background: #fff2e5; color: #c77b31; }
 .stat-green { background: #e9f7ef; color: #329a61; }
 .stat-red { background: #fff0f0; color: #d44e55; }
 
 .maintenance-stat-value {
-    font-size: 27px;
-    font-weight: 800;
     color: #252940;
+    font-size: 29px;
+    font-weight: 850;
+    letter-spacing: -.8px;
     line-height: 1;
+    font-variant-numeric: tabular-nums;
 }
 
 .maintenance-stat-note {
-    color: #9295a4;
-    font-size: 11px;
     margin-top: 9px;
+    color: #969aaa;
+    font-size: 10px;
+    line-height: 1.45;
 }
 
 .maintenance-panel {
-    background: #fff;
-    border: 1px solid #e9e8f0;
-    border-radius: 13px;
-    box-shadow: 0 3px 12px rgba(32, 36, 58, .035);
     overflow: hidden;
+    border: 1px solid var(--maintenance-line);
+    border-radius: 15px;
+    background: #fff;
+    box-shadow: 0 4px 15px rgba(32,36,58,.025);
 }
 
 .maintenance-panel-header {
-    padding: 19px 21px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 12px;
-    border-bottom: 1px solid #eeedf3;
+    gap: 13px;
+    padding: 20px 22px;
+    border-bottom: 1px solid #eeeff4;
+}
+
+.maintenance-panel-heading {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+}
+
+.maintenance-panel-heading-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    color: #6553aa;
+    background: #f1effb;
+    font-size: 13px;
+    font-weight: 800;
 }
 
 .maintenance-panel-header h2 {
-    font-size: 15px;
-    font-weight: 750;
     margin: 0;
     color: #30344b;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+.maintenance-panel-header p {
+    margin: 4px 0 0;
+    color: #9296a6;
+    font-size: 10px;
 }
 
 .maintenance-panel-header a {
     color: #6252aa;
+    font-size: 11px;
+    font-weight: 750;
     text-decoration: none;
-    font-size: 12px;
-    font-weight: 700;
+}
+
+.maintenance-panel-header a:hover {
+    color: #403477;
+    text-decoration: underline;
 }
 
 .maintenance-table-wrap {
@@ -342,28 +468,33 @@ include __DIR__ . '/../../includes/header.php';
 
 .maintenance-table {
     width: 100%;
-    border-collapse: collapse;
-    min-width: 760px;
+    min-width: 790px;
+    border-collapse: separate;
+    border-spacing: 0;
 }
 
 .maintenance-table th {
     padding: 13px 17px;
-    background: #faf9fc;
-    color: #85899a;
+    background: #fafafd;
+    color: #858a9c;
     text-align: left;
-    font-size: 10px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .7px;
     text-transform: uppercase;
-    letter-spacing: .55px;
-    font-weight: 750;
     white-space: nowrap;
 }
 
 .maintenance-table td {
     padding: 15px 17px;
-    border-top: 1px solid #f0eff4;
-    font-size: 12px;
-    color: #50546a;
+    border-top: 1px solid #f0f1f5;
+    color: #555a70;
+    font-size: 11px;
     vertical-align: middle;
+}
+
+.maintenance-table tbody tr {
+    transition: background .15s ease;
 }
 
 .maintenance-table tbody tr:hover {
@@ -372,31 +503,36 @@ include __DIR__ . '/../../includes/header.php';
 
 .maintenance-request-code {
     display: block;
-    color: #6553aa;
-    font-weight: 750;
-    font-size: 11px;
     margin-bottom: 5px;
+    color: #6553aa;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .15px;
 }
 
 .maintenance-request-title {
     display: block;
+    max-width: 260px;
+    margin-bottom: 4px;
     color: #30344b;
-    font-weight: 700;
     font-size: 12px;
+    font-weight: 750;
+    line-height: 1.45;
 }
 
 .maintenance-muted {
-    color: #9699a7;
-    font-size: 11px;
+    color: #969aaa;
+    font-size: 10px;
 }
 
 .maintenance-badge {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     padding: 5px 9px;
     border-radius: 20px;
-    font-size: 10px;
-    font-weight: 750;
+    font-size: 9px;
+    font-weight: 800;
     white-space: nowrap;
 }
 
@@ -413,72 +549,77 @@ include __DIR__ . '/../../includes/header.php';
 .priority-urgent { background: #ffebeb; color: #cb4149; }
 
 .maintenance-view-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     color: #5e4da5;
-    font-weight: 750;
+    font-size: 10px;
+    font-weight: 800;
     text-decoration: none;
     white-space: nowrap;
 }
 
 .maintenance-view-link:hover {
+    color: #403477;
     text-decoration: underline;
 }
 
 .maintenance-empty {
-    padding: 48px 20px;
+    padding: 54px 20px;
     text-align: center;
 }
 
-.maintenance-empty h3 {
-    color: #30344b;
-    font-size: 15px;
-    margin: 12px 0 6px;
-}
-
-.maintenance-empty p {
-    color: #8a8d9b;
-    font-size: 12px;
-    margin: 0 0 17px;
-}
-
 .maintenance-empty-icon {
-    width: 48px;
-    height: 48px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 14px;
-    background: #f1effb;
+    width: 52px;
+    height: 52px;
+    border: 1px solid #e8e3f7;
+    border-radius: 15px;
+    background: #f4f1fc;
     color: #6553aa;
-    font-size: 20px;
+    font-size: 18px;
+    font-weight: 850;
+}
+
+.maintenance-empty h3 {
+    margin: 15px 0 7px;
+    color: #30344b;
+    font-size: 15px;
     font-weight: 800;
 }
 
-@media(max-width: 1100px) {
+.maintenance-empty p {
+    max-width: 430px;
+    margin: 0 auto 19px;
+    color: #8a8e9f;
+    font-size: 11px;
+    line-height: 1.7;
+}
+
+@media (max-width: 1100px) {
     .maintenance-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+
+    .maintenance-hero {
+        align-items: flex-start;
+        flex-direction: column;
+    }
 }
 
-@media(max-width: 600px) {
+@media (max-width: 600px) {
     .maintenance-page {
         padding: 15px;
     }
 
-    .maintenance-heading h1 {
-        font-size: 21px;
+    .maintenance-hero {
+        padding: 22px 20px;
+        border-radius: 15px;
     }
 
-    .maintenance-stats {
-        grid-template-columns: 1fr 1fr;
-        gap: 10px;
-    }
-
-    .maintenance-stat {
-        padding: 14px;
-        min-height: 112px;
-    }
-
-    .maintenance-stat-value {
+    .maintenance-hero h1 {
         font-size: 23px;
     }
 
@@ -489,36 +630,87 @@ include __DIR__ . '/../../includes/header.php';
     .maintenance-btn {
         flex: 1;
     }
+
+    .maintenance-stats {
+        gap: 10px;
+    }
+
+    .maintenance-stat {
+        padding: 14px;
+    }
+
+    .maintenance-stat-top {
+        align-items: flex-start;
+        margin-bottom: 14px;
+    }
+
+    .maintenance-stat-label {
+        font-size: 10px;
+    }
+
+    .maintenance-stat-icon {
+        flex-basis: 31px;
+        width: 31px;
+        height: 31px;
+        border-radius: 9px;
+    }
+
+    .maintenance-stat-value {
+        font-size: 24px;
+    }
+
+    .maintenance-stat-note {
+        font-size: 9px;
+    }
+
+    .maintenance-panel-header {
+        padding: 16px;
+    }
+
+    .maintenance-section-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
 }
 </style>
 
 <div class="maintenance-page">
 
-    <div class="maintenance-heading">
-        <div>
+    <section class="maintenance-hero">
+        <div class="maintenance-hero-content">
+            <div class="maintenance-eyebrow">HotelLux Operations</div>
+
             <h1>Maintenance Management</h1>
+
             <p>
                 <?= $isHousekeeping
-                    ? 'Manage and track your assigned maintenance work.'
-                    : 'Monitor maintenance operations, assignments and property repairs.' ?>
+                    ? 'Review your assigned work, monitor priorities, and keep maintenance tasks moving.'
+                    : 'Oversee maintenance operations, track property repairs, and coordinate staff assignments.' ?>
             </p>
         </div>
 
         <div class="maintenance-actions">
             <?php if ($isManager): ?>
                 <a href="add.php" class="maintenance-btn maintenance-btn-primary">
-                    + Create Request
+                    <span aria-hidden="true">+</span>
+                    Create Request
                 </a>
             <?php endif; ?>
 
             <a href="list.php" class="maintenance-btn maintenance-btn-secondary">
                 View All Requests
+                <span aria-hidden="true">→</span>
             </a>
         </div>
-    </div>
+    </section>
 
-    <div class="maintenance-overview">
-        <h2 class="maintenance-section-title">Maintenance Overview</h2>
+    <section class="maintenance-overview">
+        <div class="maintenance-section-heading">
+            <div>
+                <h2>Maintenance Overview</h2>
+                <p>Current request status at a glance</p>
+            </div>
+        </div>
 
         <div class="maintenance-stats">
 
@@ -527,55 +719,45 @@ include __DIR__ . '/../../includes/header.php';
                     <span class="maintenance-stat-label">
                         <?= $isHousekeeping ? 'My Requests' : 'Total Requests' ?>
                     </span>
-                    <span class="maintenance-stat-icon stat-purple">T</span>
+                    <span class="maintenance-stat-icon stat-purple" aria-hidden="true">T</span>
                 </div>
-                <div class="maintenance-stat-value">
-                    <?= number_format($stats['total']) ?>
-                </div>
+                <div class="maintenance-stat-value"><?= number_format($stats['total']) ?></div>
                 <div class="maintenance-stat-note">Recorded maintenance requests</div>
             </div>
 
             <div class="maintenance-stat">
                 <div class="maintenance-stat-top">
                     <span class="maintenance-stat-label">Open Requests</span>
-                    <span class="maintenance-stat-icon stat-orange">O</span>
+                    <span class="maintenance-stat-icon stat-orange" aria-hidden="true">O</span>
                 </div>
-                <div class="maintenance-stat-value">
-                    <?= number_format($stats['open']) ?>
-                </div>
-                <div class="maintenance-stat-note">Open and awaiting work</div>
+                <div class="maintenance-stat-value"><?= number_format($stats['open']) ?></div>
+                <div class="maintenance-stat-note">Open or awaiting work</div>
             </div>
 
             <div class="maintenance-stat">
                 <div class="maintenance-stat-top">
                     <span class="maintenance-stat-label">In Progress</span>
-                    <span class="maintenance-stat-icon stat-blue">P</span>
+                    <span class="maintenance-stat-icon stat-blue" aria-hidden="true">P</span>
                 </div>
-                <div class="maintenance-stat-value">
-                    <?= number_format($stats['in_progress']) ?>
-                </div>
+                <div class="maintenance-stat-value"><?= number_format($stats['in_progress']) ?></div>
                 <div class="maintenance-stat-note">Currently being worked on</div>
             </div>
 
             <div class="maintenance-stat">
                 <div class="maintenance-stat-top">
                     <span class="maintenance-stat-label">Completed</span>
-                    <span class="maintenance-stat-icon stat-green">C</span>
+                    <span class="maintenance-stat-icon stat-green" aria-hidden="true">C</span>
                 </div>
-                <div class="maintenance-stat-value">
-                    <?= number_format($stats['completed']) ?>
-                </div>
+                <div class="maintenance-stat-value"><?= number_format($stats['completed']) ?></div>
                 <div class="maintenance-stat-note">Successfully completed</div>
             </div>
 
             <div class="maintenance-stat">
                 <div class="maintenance-stat-top">
                     <span class="maintenance-stat-label">Overdue</span>
-                    <span class="maintenance-stat-icon stat-red">!</span>
+                    <span class="maintenance-stat-icon stat-red" aria-hidden="true">!</span>
                 </div>
-                <div class="maintenance-stat-value">
-                    <?= number_format($stats['overdue']) ?>
-                </div>
+                <div class="maintenance-stat-value"><?= number_format($stats['overdue']) ?></div>
                 <div class="maintenance-stat-note">Past their due date</div>
             </div>
 
@@ -583,11 +765,9 @@ include __DIR__ . '/../../includes/header.php';
                 <div class="maintenance-stat">
                     <div class="maintenance-stat-top">
                         <span class="maintenance-stat-label">Unassigned</span>
-                        <span class="maintenance-stat-icon stat-orange">U</span>
+                        <span class="maintenance-stat-icon stat-orange" aria-hidden="true">U</span>
                     </div>
-                    <div class="maintenance-stat-value">
-                        <?= number_format($stats['unassigned']) ?>
-                    </div>
+                    <div class="maintenance-stat-value"><?= number_format($stats['unassigned']) ?></div>
                     <div class="maintenance-stat-note">Awaiting staff assignment</div>
                 </div>
             <?php endif; ?>
@@ -595,23 +775,27 @@ include __DIR__ . '/../../includes/header.php';
             <div class="maintenance-stat">
                 <div class="maintenance-stat-top">
                     <span class="maintenance-stat-label">Urgent Requests</span>
-                    <span class="maintenance-stat-icon stat-red">!</span>
+                    <span class="maintenance-stat-icon stat-red" aria-hidden="true">!</span>
                 </div>
-                <div class="maintenance-stat-value">
-                    <?= number_format($stats['urgent']) ?>
-                </div>
+                <div class="maintenance-stat-value"><?= number_format($stats['urgent']) ?></div>
                 <div class="maintenance-stat-note">Urgent unresolved issues</div>
             </div>
 
         </div>
-    </div>
+    </section>
 
-    <div class="maintenance-panel">
+    <section class="maintenance-panel">
 
         <div class="maintenance-panel-header">
-            <h2><?= $isHousekeeping ? 'My Recent Assignments' : 'Recent Maintenance Requests' ?></h2>
+            <div class="maintenance-panel-heading">
+                <span class="maintenance-panel-heading-mark" aria-hidden="true">M</span>
+                <div>
+                    <h2><?= $isHousekeeping ? 'My Recent Assignments' : 'Recent Maintenance Requests' ?></h2>
+                    <p>Requests prioritized by status, urgency, and creation date</p>
+                </div>
+            </div>
 
-            <a href="list.php">View all requests &rarr;</a>
+            <a href="list.php">View all requests <span aria-hidden="true">→</span></a>
         </div>
 
         <?php if (!empty($recentRequests)): ?>
@@ -668,14 +852,14 @@ include __DIR__ . '/../../includes/header.php';
                             </td>
 
                             <td>
-                                <span class="maintenance-badge <?= $priorityClass ?>">
-                                    <?= maintenancePriorityLabel($request['priority']) ?>
+                                <span class="maintenance-badge <?= maintenanceEscape($priorityClass) ?>">
+                                    <?= maintenanceEscape(maintenancePriorityLabel($request['priority'])) ?>
                                 </span>
                             </td>
 
                             <td>
-                                <span class="maintenance-badge <?= $statusClass ?>">
-                                    <?= maintenanceStatusLabel($request['status']) ?>
+                                <span class="maintenance-badge <?= maintenanceEscape($statusClass) ?>">
+                                    <?= maintenanceEscape(maintenanceStatusLabel($request['status'])) ?>
                                 </span>
                             </td>
 
@@ -688,18 +872,21 @@ include __DIR__ . '/../../includes/header.php';
                             <?php endif; ?>
 
                             <td>
-                                <span style="<?= $isOverdue ? 'color:#cb4149;font-weight:750;' : '' ?>">
+                                <span style="<?= $isOverdue ? 'color:#cb4149;font-weight:800;' : '' ?>">
                                     <?= maintenanceEscape($dueDate) ?>
                                 </span>
+
                                 <?php if ($isOverdue): ?>
                                     <div class="maintenance-muted" style="color:#cb4149;">Overdue</div>
                                 <?php endif; ?>
                             </td>
 
                             <td>
-                                <a class="maintenance-view-link"
-                                   href="view.php?id=<?= (int)$request['id'] ?>">
-                                    View Details &rarr;
+                                <a
+                                    class="maintenance-view-link"
+                                    href="view.php?id=<?= (int)$request['id'] ?>"
+                                >
+                                    View Details <span aria-hidden="true">→</span>
                                 </a>
                             </td>
                         </tr>
@@ -712,8 +899,10 @@ include __DIR__ . '/../../includes/header.php';
         <?php else: ?>
 
             <div class="maintenance-empty">
-                <div class="maintenance-empty-icon">M</div>
+                <div class="maintenance-empty-icon" aria-hidden="true">M</div>
+
                 <h3>No maintenance requests yet</h3>
+
                 <p>
                     <?= $isHousekeeping
                         ? 'There are currently no maintenance requests assigned to you.'
@@ -722,14 +911,15 @@ include __DIR__ . '/../../includes/header.php';
 
                 <?php if ($isManager): ?>
                     <a href="add.php" class="maintenance-btn maintenance-btn-primary">
-                        + Create First Request
+                        <span aria-hidden="true">+</span>
+                        Create First Request
                     </a>
                 <?php endif; ?>
             </div>
 
         <?php endif; ?>
 
-    </div>
+    </section>
 
 </div>
 

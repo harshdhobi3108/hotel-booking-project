@@ -1,4 +1,3 @@
-
 <?php
 date_default_timezone_set('Asia/Kolkata');
 
@@ -67,11 +66,6 @@ function maintenanceListPriorityLabel($priority): string
     return $labels[$priority] ?? ucfirst((string)$priority);
 }
 
-/*
- * Safely bind dynamic parameters by reference.
- * This avoids issues with mysqli_stmt::bind_param()
- * when using dynamically generated parameter arrays.
- */
 function maintenanceListBindParams(mysqli_stmt $stmt, string $types, array &$params): bool
 {
     if ($types === '' || empty($params)) {
@@ -127,11 +121,6 @@ if (!in_array($priorityFilter, $validPriorities, true)) {
     $priorityFilter = '';
 }
 
-/*
- * Assigned filter:
- * 0 = Unassigned
- * Positive integer = Specific staff member
- */
 if (
     $assignedFilter !== '' &&
     $assignedFilter !== '0' &&
@@ -142,6 +131,10 @@ if (
 
 if (!in_array($overdueFilter, ['yes', 'no'], true)) {
     $overdueFilter = '';
+}
+
+if (!$isManager) {
+    $assignedFilter = '';
 }
 
 /* =========================================================
@@ -158,7 +151,6 @@ $page = max(1, (int)($_GET['page'] ?? 1));
 $staffList = [];
 
 if ($isManager) {
-
     $staffResult = $conn->query("
         SELECT id, name, role
         FROM admins
@@ -181,20 +173,13 @@ $where = [];
 $params = [];
 $types = '';
 
-/*
- * Housekeeping and other non-manager maintenance users
- * can only see their own assigned requests.
- */
 if (!$isManager) {
     $where[] = 'mr.assigned_to = ?';
     $params[] = $adminId;
     $types .= 'i';
 }
 
-/* SEARCH */
-
 if ($search !== '') {
-
     $where[] = "(
         mr.request_code LIKE ?
         OR mr.title LIKE ?
@@ -213,54 +198,35 @@ if ($search !== '') {
     }
 }
 
-/* STATUS */
-
 if ($statusFilter !== '') {
-
     $where[] = 'mr.status = ?';
-
     $params[] = $statusFilter;
     $types .= 's';
 }
 
-/* PRIORITY */
-
 if ($priorityFilter !== '') {
-
     $where[] = 'mr.priority = ?';
-
     $params[] = $priorityFilter;
     $types .= 's';
 }
 
-/* ASSIGNED STAFF */
-
 if ($isManager && $assignedFilter !== '') {
-
     if ($assignedFilter === '0') {
-
         $where[] = 'mr.assigned_to IS NULL';
-
     } else {
-
         $where[] = 'mr.assigned_to = ?';
-
         $params[] = (int)$assignedFilter;
         $types .= 'i';
     }
 }
 
-/* OVERDUE */
-
 if ($overdueFilter === 'yes') {
-
     $where[] = "
-        mr.due_at < NOW()
+        mr.due_at IS NOT NULL
+        AND mr.due_at < NOW()
         AND mr.status NOT IN ('completed', 'cancelled')
     ";
-
 } elseif ($overdueFilter === 'no') {
-
     $where[] = "(
         mr.due_at IS NULL
         OR mr.due_at >= NOW()
@@ -273,47 +239,36 @@ $whereSql = !empty($where)
     : '';
 
 /* =========================================================
-   FETCH SUMMARY COUNTS
+   SUMMARY COUNTS
 ========================================================= */
 
 $summarySql = "
     SELECT
         COUNT(*) AS total_requests,
 
-        SUM(
-            CASE
-                WHEN mr.status IN ('open', 'assigned')
-                THEN 1 ELSE 0
-            END
-        ) AS pending_requests,
+        COALESCE(SUM(
+            status IN ('open', 'assigned')
+        ), 0) AS pending_requests,
 
-        SUM(
-            CASE
-                WHEN mr.status = 'in_progress'
-                THEN 1 ELSE 0
-            END
-        ) AS in_progress_requests,
+        COALESCE(SUM(
+            status = 'in_progress'
+        ), 0) AS in_progress_requests,
 
-        SUM(
-            CASE
-                WHEN mr.status = 'completed'
-                THEN 1 ELSE 0
-            END
-        ) AS completed_requests,
+        COALESCE(SUM(
+            status = 'completed'
+        ), 0) AS completed_requests,
 
-        SUM(
-            CASE
-                WHEN mr.due_at < NOW()
-                AND mr.status NOT IN ('completed', 'cancelled')
-                THEN 1 ELSE 0
-            END
-        ) AS overdue_requests
+        COALESCE(SUM(
+            due_at IS NOT NULL
+            AND due_at < NOW()
+            AND status NOT IN ('completed', 'cancelled')
+        ), 0) AS overdue_requests
 
-    FROM maintenance_requests mr
+    FROM maintenance_requests
 ";
 
 if (!$isManager) {
-    $summarySql .= ' WHERE mr.assigned_to = ?';
+    $summarySql .= ' WHERE assigned_to = ?';
 }
 
 $summaryStmt = $conn->prepare($summarySql);
@@ -340,7 +295,6 @@ $summaryStmt->close();
 
 $countSql = "
     SELECT COUNT(*) AS total
-
     FROM maintenance_requests mr
 
     LEFT JOIN rooms r
@@ -391,11 +345,8 @@ $offset = ($page - 1) * $perPage;
 $listSql = "
     SELECT
         mr.*,
-
         r.name AS room_name,
-
         reporter.name AS reporter_name,
-
         assignee.name AS assignee_name
 
     FROM maintenance_requests mr
@@ -412,10 +363,9 @@ $listSql = "
     $whereSql
 
     ORDER BY
-
         CASE
-
             WHEN mr.status NOT IN ('completed', 'cancelled')
+            AND mr.due_at IS NOT NULL
             AND mr.due_at < NOW()
             THEN 0
 
@@ -428,7 +378,6 @@ $listSql = "
             THEN 2
 
             ELSE 3
-
         END,
 
         mr.created_at DESC
@@ -480,51 +429,95 @@ if (!empty($queryParams)) {
 }
 
 /* =========================================================
-   LOAD ADMIN HEADER
+   LOAD HEADER
 ========================================================= */
 
-require_once __DIR__ . '/../../includes/header.php';
+$pageTitle = 'Maintenance Requests';
 
+require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <style>
-
-/* =========================================================
-   MAINTENANCE LIST - MAIN LAYOUT
-========================================================= */
-
 .maintenance-list {
-    padding: 24px;
-    max-width: 1600px;
+    --ml-ink: #24263e;
+    --ml-muted: #85899b;
+    --ml-line: #e9eaf1;
+    --ml-purple: #5b4aa5;
+    --ml-purple-dark: #443681;
+    padding: 26px;
+    max-width: 1650px;
     margin: auto;
-    color: #25263d;
+    color: var(--ml-ink);
 }
 
-.ml-header {
+.maintenance-list * {
+    box-sizing: border-box;
+}
+
+/* HEADER */
+
+.ml-hero {
+    position: relative;
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    gap: 16px;
-    flex-wrap: wrap;
-    margin-bottom: 24px;
+    justify-content: space-between;
+    gap: 22px;
+    padding: 27px 29px;
+    margin-bottom: 23px;
+    overflow: hidden;
+    border: 1px solid #e6e1f4;
+    border-radius: 17px;
+    background:
+        radial-gradient(circle at 90% 5%, rgba(255,255,255,.75), transparent 28%),
+        linear-gradient(120deg, #f5f2ff, #fbfaff 60%, #f0edfc);
+}
+
+.ml-hero-content {
+    position: relative;
+    z-index: 1;
+}
+
+.ml-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    color: var(--ml-purple);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+}
+
+.ml-eyebrow::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #8c7bd0;
+    box-shadow: 0 0 0 4px rgba(140,123,208,.13);
 }
 
 .ml-heading h1 {
-    font-size: 26px;
-    font-weight: 800;
-    margin: 0 0 6px;
-    color: #25263d;
+    margin: 0 0 8px;
+    color: #25223f;
+    font-size: clamp(23px, 2.2vw, 29px);
+    font-weight: 850;
+    letter-spacing: -.6px;
 }
 
 .ml-heading p {
-    font-size: 13px;
-    color: #85899a;
     margin: 0;
+    color: #77758f;
+    font-size: 12px;
+    line-height: 1.7;
 }
 
 .ml-header-actions {
+    position: relative;
+    z-index: 1;
     display: flex;
-    gap: 10px;
+    gap: 9px;
     flex-wrap: wrap;
 }
 
@@ -532,13 +525,14 @@ require_once __DIR__ . '/../../includes/header.php';
     display: inline-flex;
     justify-content: center;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
+    min-height: 41px;
     padding: 10px 15px;
     border-radius: 9px;
     text-decoration: none;
-    font-size: 12px;
-    font-weight: 700;
-    border: 1px solid #e7e7f0;
+    font-size: 11px;
+    font-weight: 750;
+    border: 1px solid #e2e0ec;
     background: #fff;
     color: #55586c;
     cursor: pointer;
@@ -550,52 +544,111 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .ml-btn-primary {
-    background: #5b4bdb;
+    background: var(--ml-purple);
     color: #fff;
-    border-color: #5b4bdb;
+    border-color: var(--ml-purple);
+    box-shadow: 0 5px 13px rgba(91,74,165,.16);
 }
 
 .ml-btn-primary:hover {
-    background: #4939c6;
+    background: var(--ml-purple-dark);
+    border-color: var(--ml-purple-dark);
     color: #fff;
 }
 
-/* =========================================================
-   SUMMARY CARDS
-========================================================= */
+.ml-btn-secondary:hover,
+.ml-btn:hover:not(.ml-btn-primary) {
+    background: #f6f4fc;
+    border-color: #d9d3ef;
+    color: var(--ml-purple-dark);
+}
+
+/* SUMMARY */
+
+.ml-section-heading {
+    margin-bottom: 14px;
+}
+
+.ml-section-heading h2 {
+    margin: 0;
+    color: #30334a;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.ml-section-heading p {
+    margin: 5px 0 0;
+    color: #9296a6;
+    font-size: 10px;
+}
 
 .ml-stats {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 14px;
-    margin-bottom: 22px;
+    margin-bottom: 23px;
 }
 
 .ml-stat {
-    background: #fff;
-    border: 1px solid #ececf3;
+    min-width: 0;
+    padding: 18px 19px;
+    border: 1px solid var(--ml-line);
     border-radius: 13px;
-    padding: 18px;
-    box-shadow: 0 4px 14px rgba(25,25,60,.035);
+    background: #fff;
+    box-shadow: 0 4px 15px rgba(32,36,58,.025);
+    transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.ml-stat:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(32,36,58,.055);
+}
+
+.ml-stat-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 15px;
 }
 
 .ml-stat-label {
-    color: #8c90a1;
-    font-size: 11px;
-    font-weight: 650;
-    margin-bottom: 10px;
+    color: #85899a;
+    font-size: 10px;
+    font-weight: 750;
 }
 
+.ml-stat-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 850;
+}
+
+.ml-purple { background: #f0edfc; color: #6553b0; }
+.ml-blue { background: #eaf2ff; color: #3776c5; }
+.ml-orange { background: #fff2e5; color: #c77b31; }
+.ml-green { background: #e9f7ef; color: #329a61; }
+.ml-red { background: #fff0f0; color: #d44e55; }
+
 .ml-stat-value {
-    color: #292b43;
-    font-size: 25px;
-    font-weight: 800;
+    color: #252940;
+    font-size: 28px;
+    font-weight: 850;
+    letter-spacing: -.7px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
 }
 
 .ml-stat-note {
-    color: #a0a2b0;
+    margin-top: 8px;
+    color: #969aaa;
     font-size: 10px;
-    margin-top: 5px;
 }
 
 .ml-stat.overdue .ml-stat-value {
@@ -606,85 +659,84 @@ require_once __DIR__ . '/../../includes/header.php';
     color: #268457;
 }
 
-/* =========================================================
-   PANELS
-========================================================= */
+/* PANELS */
 
 .ml-panel {
-    background: #fff;
-    border: 1px solid #ececf3;
-    border-radius: 14px;
-    padding: 20px;
-    box-shadow: 0 4px 15px rgba(25,25,60,.035);
+    padding: 21px;
     margin-bottom: 20px;
+    border: 1px solid var(--ml-line);
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 4px 15px rgba(32,36,58,.025);
 }
 
 .ml-panel-heading {
-    margin-bottom: 17px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
 }
 
 .ml-panel-heading h3 {
-    font-size: 15px;
-    font-weight: 750;
     margin: 0 0 5px;
-    color: #292b43;
+    color: #30344b;
+    font-size: 14px;
+    font-weight: 800;
 }
 
 .ml-panel-heading p {
     margin: 0;
-    color: #9699a8;
-    font-size: 11px;
+    color: #9296a6;
+    font-size: 10px;
+    line-height: 1.6;
 }
 
-/* =========================================================
-   FILTERS
-========================================================= */
+/* FILTERS */
 
 .ml-filters {
     display: grid;
-    grid-template-columns: minmax(200px, 2fr) repeat(4, minmax(130px, 1fr));
-    gap: 11px;
+    grid-template-columns: minmax(200px, 2fr) repeat(4, minmax(120px, 1fr));
+    gap: 12px;
     align-items: end;
 }
 
 .ml-field label {
     display: block;
-    font-size: 11px;
-    color: #73778a;
-    font-weight: 700;
     margin-bottom: 7px;
+    color: #73778a;
+    font-size: 10px;
+    font-weight: 750;
 }
 
 .ml-field input,
 .ml-field select {
     width: 100%;
     height: 41px;
+    padding: 0 11px;
     border: 1px solid #e4e5ee;
     border-radius: 8px;
-    padding: 0 11px;
+    outline: none;
     background: #fff;
     color: #34364d;
-    font-size: 12px;
-    outline: none;
-    box-sizing: border-box;
+    font-size: 11px;
+    transition: border-color .18s ease, box-shadow .18s ease;
 }
 
 .ml-field input:focus,
 .ml-field select:focus {
-    border-color: #7566df;
-    box-shadow: 0 0 0 3px rgba(91,75,219,.08);
+    border-color: #7566c5;
+    box-shadow: 0 0 0 3px rgba(91,74,165,.09);
 }
 
 .ml-filter-actions {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-    margin-top: 15px;
+    margin-top: 16px;
 }
 
-/* =========================================================
-   TABLE
-========================================================= */
+/* TABLE */
 
 .ml-table-wrap {
     width: 100%;
@@ -694,148 +746,107 @@ require_once __DIR__ . '/../../includes/header.php';
 .ml-table {
     width: 100%;
     min-width: 1050px;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
 }
 
 .ml-table th {
-    text-align: left;
     padding: 13px 12px;
-    background: #f8f8fc;
-    color: #85899a;
-    font-size: 10px;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: .45px;
-    white-space: nowrap;
     border-bottom: 1px solid #ededf3;
+    background: #fafafd;
+    color: #85899a;
+    text-align: left;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .55px;
+    text-transform: uppercase;
+    white-space: nowrap;
 }
 
 .ml-table td {
     padding: 15px 12px;
     border-bottom: 1px solid #f0f0f5;
+    color: #55596d;
+    font-size: 11px;
     vertical-align: middle;
-    font-size: 12px;
 }
 
-.ml-table tr:last-child td {
+.ml-table tbody tr:last-child td {
     border-bottom: none;
 }
 
 .ml-table tbody tr:hover {
-    background: #fbfbfe;
+    background: #fcfbff;
 }
 
 .ml-request-code {
-    color: #5b4bdb;
-    font-weight: 800;
-    font-size: 11px;
     margin-bottom: 5px;
+    color: #6553aa;
+    font-size: 10px;
+    font-weight: 850;
+    letter-spacing: .15px;
 }
 
 .ml-request-title {
+    max-width: 230px;
     color: #303248;
+    font-size: 11px;
     font-weight: 750;
-    font-size: 12px;
-    max-width: 220px;
+    line-height: 1.5;
     overflow-wrap: anywhere;
 }
 
 .ml-subtext {
-    color: #9699a8;
-    font-size: 10px;
     margin-top: 5px;
+    color: #9699a8;
+    font-size: 9px;
+    line-height: 1.5;
 }
-
-/* =========================================================
-   STATUS AND PRIORITY BADGES
-========================================================= */
 
 .ml-badge {
     display: inline-flex;
     align-items: center;
-    padding: 6px 9px;
-    border-radius: 7px;
-    font-size: 10px;
+    justify-content: center;
+    padding: 5px 9px;
+    border-radius: 20px;
+    font-size: 9px;
     font-weight: 800;
     white-space: nowrap;
 }
 
-.ml-status-open {
-    background: #edf2ff;
-    color: #4666bd;
-}
+.ml-status-open { background: #fff3e6; color: #c47a2d; }
+.ml-status-assigned { background: #eaf2ff; color: #3975c1; }
+.ml-status-in_progress { background: #eeeaff; color: #6552ae; }
+.ml-status-on_hold { background: #fff4d9; color: #a47b1d; }
+.ml-status-completed { background: #e8f7ee; color: #328b59; }
+.ml-status-cancelled { background: #f0f0f2; color: #777b86; }
 
-.ml-status-assigned {
-    background: #f0edff;
-    color: #6850bf;
-}
-
-.ml-status-in_progress {
-    background: #e7f4ff;
-    color: #1975b5;
-}
-
-.ml-status-on_hold {
-    background: #fff4df;
-    color: #a46c0b;
-}
-
-.ml-status-completed {
-    background: #e5f7ed;
-    color: #258452;
-}
-
-.ml-status-cancelled {
-    background: #f1f1f4;
-    color: #777987;
-}
-
-.ml-priority-low {
-    background: #edf7f0;
-    color: #42865c;
-}
-
-.ml-priority-medium {
-    background: #edf2ff;
-    color: #4c65ae;
-}
-
-.ml-priority-high {
-    background: #fff0e4;
-    color: #c26b22;
-}
-
-.ml-priority-urgent {
-    background: #ffe8e8;
-    color: #c63838;
-}
-
-/* =========================================================
-   TABLE DETAILS
-========================================================= */
-
-.ml-overdue {
-    display: inline-block;
-    color: #c43e3e;
-    font-size: 10px;
-    font-weight: 800;
-    margin-top: 6px;
-}
+.ml-priority-low { background: #edf5ef; color: #52815d; }
+.ml-priority-medium { background: #edf2fb; color: #5273a9; }
+.ml-priority-high { background: #fff1e5; color: #c87937; }
+.ml-priority-urgent { background: #ffebeb; color: #cb4149; }
 
 .ml-assignee {
     color: #3d4056;
-    font-weight: 650;
+    font-size: 10px;
+    font-weight: 700;
 }
 
 .ml-cost {
     color: #303349;
-    font-weight: 750;
+    font-size: 10px;
+    font-weight: 800;
     white-space: nowrap;
 }
 
-/* =========================================================
-   ACTION BUTTONS
-========================================================= */
+.ml-overdue {
+    display: inline-block;
+    margin-top: 5px;
+    color: #c43e3e;
+    font-size: 9px;
+    font-weight: 850;
+    letter-spacing: .3px;
+}
 
 .ml-actions {
     display: flex;
@@ -848,51 +859,72 @@ require_once __DIR__ . '/../../includes/header.php';
     align-items: center;
     justify-content: center;
     padding: 7px 10px;
-    border-radius: 7px;
     border: 1px solid #e7e7f0;
+    border-radius: 7px;
     background: #fff;
     color: #55586c;
-    font-size: 10px;
-    font-weight: 750;
+    font-size: 9px;
+    font-weight: 800;
     text-decoration: none;
     white-space: nowrap;
+    transition: .18s ease;
 }
 
 .ml-action:hover {
-    border-color: #c9c2fa;
-    color: #5b4bdb;
+    border-color: #c9c2e7;
+    color: #5b4b9b;
 }
 
 .ml-action-edit {
-    color: #5b4bdb;
-    background: #f5f3ff;
-    border-color: #e6e1ff;
+    border-color: #e6e1f5;
+    background: #f5f3fc;
+    color: #5b4b9b;
 }
 
-/* =========================================================
-   EMPTY STATE
-========================================================= */
+/* EMPTY STATE */
 
 .ml-empty {
-    text-align: center;
     padding: 55px 20px;
+    text-align: center;
+}
+
+.ml-empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 50px;
+    height: 50px;
+    margin-bottom: 14px;
+    border: 1px solid #e8e3f7;
+    border-radius: 14px;
+    background: #f4f1fc;
+    color: #6553aa;
+    font-size: 18px;
 }
 
 .ml-empty h3 {
+    margin: 0 0 7px;
     color: #34364d;
     font-size: 15px;
-    margin: 0 0 7px;
+    font-weight: 800;
 }
 
 .ml-empty p {
+    max-width: 430px;
+    margin: 0 auto 18px;
     color: #9699a8;
-    font-size: 12px;
-    margin: 0 0 17px;
+    font-size: 11px;
+    line-height: 1.7;
 }
 
-/* =========================================================
-   PAGINATION
-========================================================= */
+.ml-empty-actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* PAGINATION */
 
 .ml-pagination {
     display: flex;
@@ -907,34 +939,40 @@ require_once __DIR__ . '/../../includes/header.php';
 
 .ml-pagination-info {
     color: #85899a;
-    font-size: 11px;
+    font-size: 10px;
 }
 
 .ml-page-links {
     display: flex;
-    gap: 6px;
+    gap: 5px;
     flex-wrap: wrap;
 }
 
 .ml-page {
-    min-width: 33px;
-    height: 33px;
-    padding: 0 9px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 7px;
+    min-width: 32px;
+    height: 32px;
+    padding: 0 9px;
     border: 1px solid #e8e8f0;
+    border-radius: 7px;
     color: #55586c;
+    background: #fff;
+    font-size: 10px;
+    font-weight: 750;
     text-decoration: none;
-    font-size: 11px;
-    font-weight: 700;
+}
+
+.ml-page:hover {
+    border-color: #c9c2e7;
+    color: #5b4b9b;
 }
 
 .ml-page.active {
+    border-color: var(--ml-purple);
+    background: var(--ml-purple);
     color: #fff;
-    background: #5b4bdb;
-    border-color: #5b4bdb;
 }
 
 .ml-page.disabled {
@@ -942,12 +980,9 @@ require_once __DIR__ . '/../../includes/header.php';
     pointer-events: none;
 }
 
-/* =========================================================
-   RESPONSIVE
-========================================================= */
+/* RESPONSIVE */
 
 @media(max-width: 1150px) {
-
     .ml-stats {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
@@ -956,16 +991,24 @@ require_once __DIR__ . '/../../includes/header.php';
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
+    .ml-search-field {
+        grid-column: 1 / -1;
+    }
 }
 
-@media(max-width: 700px) {
+@media(max-width: 750px) {
+    .ml-hero {
+        align-items: flex-start;
+        flex-direction: column;
+    }
 
     .maintenance-list {
-        padding: 14px;
+        padding: 15px;
     }
 
     .ml-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
     }
 
     .ml-filters {
@@ -976,18 +1019,12 @@ require_once __DIR__ . '/../../includes/header.php';
         grid-column: 1 / -1;
     }
 
-    .ml-heading h1 {
-        font-size: 22px;
-    }
-
     .ml-panel {
         padding: 15px;
     }
-
 }
 
-@media(max-width: 420px) {
-
+@media(max-width: 430px) {
     .ml-filters {
         grid-template-columns: 1fr;
     }
@@ -1001,33 +1038,47 @@ require_once __DIR__ . '/../../includes/header.php';
     }
 
     .ml-stat-value {
-        font-size: 21px;
+        font-size: 23px;
     }
 
+    .ml-header-actions {
+        width: 100%;
+    }
+
+    .ml-header-actions .ml-btn {
+        flex: 1;
+    }
+
+    .ml-pagination {
+        align-items: flex-start;
+        flex-direction: column;
+    }
 }
-
 </style>
-
 
 <div class="maintenance-list">
 
     <!-- PAGE HEADER -->
 
-    <div class="ml-header">
+    <section class="ml-hero">
 
-        <div class="ml-heading">
+        <div class="ml-hero-content">
 
-            <h1>Maintenance Requests</h1>
+            <div class="ml-eyebrow">HotelLux Operations</div>
 
-            <p>
-                Monitor, search and manage maintenance activities across HotelLux.
-            </p>
+            <div class="ml-heading">
+                <h1>Maintenance Requests</h1>
+
+                <p>
+                    Monitor, search and manage maintenance activities across HotelLux.
+                </p>
+            </div>
 
         </div>
 
         <div class="ml-header-actions">
 
-            <a href="index.php" class="ml-btn">
+            <a href="index.php" class="ml-btn ml-btn-secondary">
                 <i class="fa-solid fa-arrow-left"></i>
                 Dashboard
             </a>
@@ -1043,178 +1094,142 @@ require_once __DIR__ . '/../../includes/header.php';
 
         </div>
 
-    </div>
-
+    </section>
 
     <!-- SUMMARY CARDS -->
+
+    <div class="ml-section-heading">
+        <h2>Request Overview</h2>
+        <p>Summary of maintenance activity</p>
+    </div>
 
     <div class="ml-stats">
 
         <div class="ml-stat">
-
-            <div class="ml-stat-label">Total Requests</div>
-
+            <div class="ml-stat-top">
+                <span class="ml-stat-label">Total Requests</span>
+                <span class="ml-stat-icon ml-purple">T</span>
+            </div>
             <div class="ml-stat-value">
                 <?= (int)($summary['total_requests'] ?? 0) ?>
             </div>
-
-            <div class="ml-stat-note">
-                All visible requests
-            </div>
-
+            <div class="ml-stat-note">All visible requests</div>
         </div>
 
-
         <div class="ml-stat">
-
-            <div class="ml-stat-label">Pending</div>
-
+            <div class="ml-stat-top">
+                <span class="ml-stat-label">Pending</span>
+                <span class="ml-stat-icon ml-orange">P</span>
+            </div>
             <div class="ml-stat-value">
                 <?= (int)($summary['pending_requests'] ?? 0) ?>
             </div>
-
-            <div class="ml-stat-note">
-                Open and assigned
-            </div>
-
+            <div class="ml-stat-note">Open and assigned</div>
         </div>
 
-
         <div class="ml-stat">
-
-            <div class="ml-stat-label">In Progress</div>
-
+            <div class="ml-stat-top">
+                <span class="ml-stat-label">In Progress</span>
+                <span class="ml-stat-icon ml-blue">W</span>
+            </div>
             <div class="ml-stat-value">
                 <?= (int)($summary['in_progress_requests'] ?? 0) ?>
             </div>
-
-            <div class="ml-stat-note">
-                Currently being handled
-            </div>
-
+            <div class="ml-stat-note">Currently being handled</div>
         </div>
 
-
         <div class="ml-stat completed">
-
-            <div class="ml-stat-label">Completed</div>
-
+            <div class="ml-stat-top">
+                <span class="ml-stat-label">Completed</span>
+                <span class="ml-stat-icon ml-green">C</span>
+            </div>
             <div class="ml-stat-value">
                 <?= (int)($summary['completed_requests'] ?? 0) ?>
             </div>
-
-            <div class="ml-stat-note">
-                Successfully resolved
-            </div>
-
+            <div class="ml-stat-note">Successfully resolved</div>
         </div>
 
-
         <div class="ml-stat overdue">
-
-            <div class="ml-stat-label">Overdue</div>
-
+            <div class="ml-stat-top">
+                <span class="ml-stat-label">Overdue</span>
+                <span class="ml-stat-icon ml-red">!</span>
+            </div>
             <div class="ml-stat-value">
                 <?= (int)($summary['overdue_requests'] ?? 0) ?>
             </div>
-
-            <div class="ml-stat-note">
-                Past the due date
-            </div>
-
+            <div class="ml-stat-note">Past the due date</div>
         </div>
 
     </div>
-
 
     <!-- SEARCH AND FILTERS -->
 
     <section class="ml-panel">
 
         <div class="ml-panel-heading">
-
-            <h3>Search & Filters</h3>
-
-            <p>
-                Find requests using keywords, status, priority, staff assignment and due dates.
-            </p>
-
+            <div>
+                <h3>Search & Filters</h3>
+                <p>
+                    Find requests by keyword, status, priority, staff assignment or due date.
+                </p>
+            </div>
         </div>
-
 
         <form method="GET" action="list.php">
 
             <div class="ml-filters">
 
                 <div class="ml-field ml-search-field">
-
-                    <label>Search Requests</label>
-
+                    <label for="ml-search">Search Requests</label>
                     <input
-                        type="text"
+                        type="search"
+                        id="ml-search"
                         name="search"
                         value="<?= maintenanceListEscape($search) ?>"
                         placeholder="Request ID, title, room, category or staff..."
                     >
-
                 </div>
 
-
                 <div class="ml-field">
-
-                    <label>Status</label>
-
-                    <select name="status">
-
+                    <label for="ml-status">Status</label>
+                    <select name="status" id="ml-status">
                         <option value="">All Statuses</option>
 
                         <?php foreach ($validStatuses as $value): ?>
-
                             <option
                                 value="<?= maintenanceListEscape($value) ?>"
                                 <?= $statusFilter === $value ? 'selected' : '' ?>
                             >
                                 <?= maintenanceListEscape(maintenanceListStatusLabel($value)) ?>
                             </option>
-
                         <?php endforeach; ?>
 
                     </select>
-
                 </div>
 
-
                 <div class="ml-field">
-
-                    <label>Priority</label>
-
-                    <select name="priority">
-
+                    <label for="ml-priority">Priority</label>
+                    <select name="priority" id="ml-priority">
                         <option value="">All Priorities</option>
 
                         <?php foreach ($validPriorities as $value): ?>
-
                             <option
                                 value="<?= maintenanceListEscape($value) ?>"
                                 <?= $priorityFilter === $value ? 'selected' : '' ?>
                             >
                                 <?= maintenanceListEscape(maintenanceListPriorityLabel($value)) ?>
                             </option>
-
                         <?php endforeach; ?>
 
                     </select>
-
                 </div>
-
 
                 <?php if ($isManager): ?>
 
                     <div class="ml-field">
+                        <label for="ml-assigned">Assigned Staff</label>
 
-                        <label>Assigned Staff</label>
-
-                        <select name="assigned_to">
+                        <select name="assigned_to" id="ml-assigned">
 
                             <option value="">All Staff</option>
 
@@ -1238,18 +1253,14 @@ require_once __DIR__ . '/../../includes/header.php';
                             <?php endforeach; ?>
 
                         </select>
-
                     </div>
 
                 <?php endif; ?>
 
-
                 <div class="ml-field">
+                    <label for="ml-overdue">Due Date</label>
 
-                    <label>Due Date</label>
-
-                    <select name="overdue">
-
+                    <select name="overdue" id="ml-overdue">
                         <option value="">All Requests</option>
 
                         <option
@@ -1265,28 +1276,21 @@ require_once __DIR__ . '/../../includes/header.php';
                         >
                             Not Overdue
                         </option>
-
                     </select>
-
                 </div>
 
             </div>
 
-
             <div class="ml-filter-actions">
 
                 <button type="submit" class="ml-btn ml-btn-primary">
-
                     <i class="fa-solid fa-filter"></i>
                     Apply Filters
-
                 </button>
 
-                <a href="list.php" class="ml-btn">
-
+                <a href="list.php" class="ml-btn ml-btn-secondary">
                     <i class="fa-solid fa-rotate-left"></i>
                     Reset Filters
-
                 </a>
 
             </div>
@@ -1295,22 +1299,19 @@ require_once __DIR__ . '/../../includes/header.php';
 
     </section>
 
-
     <!-- MAINTENANCE REQUEST TABLE -->
 
     <section class="ml-panel">
 
         <div class="ml-panel-heading">
-
-            <h3>Maintenance Records</h3>
-
-            <p>
-                Showing <?= count($requests) ?>
-                of <?= $totalRecords ?> matching requests.
-            </p>
-
+            <div>
+                <h3>Maintenance Records</h3>
+                <p>
+                    Showing <?= count($requests) ?>
+                    of <?= $totalRecords ?> matching requests.
+                </p>
+            </div>
         </div>
-
 
         <?php if (!empty($requests)): ?>
 
@@ -1319,9 +1320,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 <table class="ml-table">
 
                     <thead>
-
                         <tr>
-
                             <th>Request</th>
                             <th>Location</th>
                             <th>Priority</th>
@@ -1331,20 +1330,25 @@ require_once __DIR__ . '/../../includes/header.php';
                             <th>Estimated Cost</th>
                             <th>Actual Cost</th>
                             <th>Actions</th>
-
                         </tr>
-
                     </thead>
-
 
                     <tbody>
 
                         <?php foreach ($requests as $item): ?>
 
                             <?php
+                            $itemStatus = in_array(
+                                $item['status'] ?? '',
+                                $validStatuses,
+                                true
+                            ) ? $item['status'] : 'open';
 
-                            $itemStatus = $item['status'] ?? 'open';
-                            $itemPriority = $item['priority'] ?? 'medium';
+                            $itemPriority = in_array(
+                                $item['priority'] ?? '',
+                                $validPriorities,
+                                true
+                            ) ? $item['priority'] : 'medium';
 
                             $itemOverdue = (
                                 !in_array(
@@ -1368,144 +1372,77 @@ require_once __DIR__ . '/../../includes/header.php';
 
                             <tr>
 
-                                <!-- REQUEST -->
-
                                 <td>
-
                                     <div class="ml-request-code">
-
                                         <?= maintenanceListEscape($item['request_code']) ?>
-
                                     </div>
 
                                     <div class="ml-request-title">
-
                                         <?= maintenanceListEscape($item['title']) ?>
-
                                     </div>
 
                                     <div class="ml-subtext">
-
                                         <?= maintenanceListEscape($item['category']) ?>
-
-                                        ·
-
+                                        &middot;
                                         <?= maintenanceListEscape(
-                                            maintenanceListDate($item['reported_at'])
+                                            maintenanceListDate($item['reported_at'] ?? $item['created_at'] ?? null)
                                         ) ?>
-
                                     </div>
-
                                 </td>
 
-
-                                <!-- LOCATION -->
-
                                 <td>
-
                                     <div class="ml-assignee">
-
                                         <?= maintenanceListEscape($location) ?>
-
                                     </div>
-
                                 </td>
 
-
-                                <!-- PRIORITY -->
-
                                 <td>
-
                                     <span class="ml-badge ml-priority-<?= maintenanceListEscape($itemPriority) ?>">
-
                                         <?= maintenanceListEscape(
                                             maintenanceListPriorityLabel($itemPriority)
                                         ) ?>
-
                                     </span>
-
                                 </td>
 
-
-                                <!-- STATUS -->
-
                                 <td>
-
                                     <span class="ml-badge ml-status-<?= maintenanceListEscape($itemStatus) ?>">
-
                                         <?= maintenanceListEscape(
                                             maintenanceListStatusLabel($itemStatus)
                                         ) ?>
-
                                     </span>
 
                                     <?php if ($itemOverdue): ?>
-
-                                        <div class="ml-overdue">
-                                            OVERDUE
-                                        </div>
-
+                                        <div class="ml-overdue">OVERDUE</div>
                                     <?php endif; ?>
-
                                 </td>
 
-
-                                <!-- ASSIGNED STAFF -->
-
                                 <td>
-
                                     <div class="ml-assignee">
-
-                                        <?= maintenanceListEscape(
-                                            $item['assignee_name'] ?? 'Unassigned'
-                                        ) ?>
-
+                                        <?= !empty($item['assignee_name'])
+                                            ? maintenanceListEscape($item['assignee_name'])
+                                            : '<span class="ml-subtext">Unassigned</span>' ?>
                                     </div>
-
                                 </td>
 
-
-                                <!-- DUE DATE -->
-
                                 <td>
-
                                     <?= maintenanceListEscape(
-                                        maintenanceListDate($item['due_at'])
+                                        maintenanceListDate($item['due_at'] ?? null)
                                     ) ?>
-
                                 </td>
 
-
-                                <!-- ESTIMATED COST -->
-
                                 <td>
-
                                     <span class="ml-cost">
-
-                                        <?= maintenanceListMoney($item['estimated_cost']) ?>
-
+                                        <?= maintenanceListMoney($item['estimated_cost'] ?? 0) ?>
                                     </span>
-
                                 </td>
 
-
-                                <!-- ACTUAL COST -->
-
                                 <td>
-
                                     <span class="ml-cost">
-
-                                        <?= maintenanceListMoney($item['actual_cost']) ?>
-
+                                        <?= maintenanceListMoney($item['actual_cost'] ?? 0) ?>
                                     </span>
-
                                 </td>
 
-
-                                <!-- ACTIONS -->
-
                                 <td>
-
                                     <div class="ml-actions">
 
                                         <a
@@ -1516,18 +1453,15 @@ require_once __DIR__ . '/../../includes/header.php';
                                         </a>
 
                                         <?php if ($isManager): ?>
-
                                             <a
                                                 href="edit.php?id=<?= (int)$item['id'] ?>"
                                                 class="ml-action ml-action-edit"
                                             >
                                                 Edit
                                             </a>
-
                                         <?php endif; ?>
 
                                     </div>
-
                                 </td>
 
                             </tr>
@@ -1540,21 +1474,15 @@ require_once __DIR__ . '/../../includes/header.php';
 
             </div>
 
-
             <!-- PAGINATION -->
 
             <div class="ml-pagination">
 
                 <div class="ml-pagination-info">
-
                     Page <?= $page ?> of <?= $totalPages ?>
-
-                    ·
-
+                    &middot;
                     <?= $totalRecords ?> total records
-
                 </div>
-
 
                 <?php if ($totalPages > 1): ?>
 
@@ -1567,36 +1495,31 @@ require_once __DIR__ . '/../../includes/header.php';
                             First
                         </a>
 
-
                         <a
                             href="<?= maintenanceListEscape(
                                 $paginationBase . 'page=' . max(1, $page - 1)
                             ) ?>"
                             class="ml-page <?= $page <= 1 ? 'disabled' : '' ?>"
                         >
-                            ‹
+                            &lsaquo;
                         </a>
 
-
                         <?php
-
                         $startPage = max(1, $page - 2);
                         $endPage = min($totalPages, $page + 2);
-
                         ?>
-
 
                         <?php for ($p = $startPage; $p <= $endPage; $p++): ?>
 
                             <a
                                 href="<?= maintenanceListEscape($paginationBase . 'page=' . $p) ?>"
                                 class="ml-page <?= $page === $p ? 'active' : '' ?>"
+                                <?= $page === $p ? 'aria-current="page"' : '' ?>
                             >
                                 <?= $p ?>
                             </a>
 
                         <?php endfor; ?>
-
 
                         <a
                             href="<?= maintenanceListEscape(
@@ -1604,9 +1527,8 @@ require_once __DIR__ . '/../../includes/header.php';
                             ) ?>"
                             class="ml-page <?= $page >= $totalPages ? 'disabled' : '' ?>"
                         >
-                            ›
+                            &rsaquo;
                         </a>
-
 
                         <a
                             href="<?= maintenanceListEscape(
@@ -1623,41 +1545,44 @@ require_once __DIR__ . '/../../includes/header.php';
 
             </div>
 
-
         <?php else: ?>
-
 
             <!-- EMPTY STATE -->
 
             <div class="ml-empty">
 
+                <div class="ml-empty-icon">
+                    <i class="fa-solid fa-screwdriver-wrench"></i>
+                </div>
+
                 <h3>No maintenance requests found</h3>
 
                 <p>
                     No records match your current search or filter settings.
-                    Try resetting the filters.
+                    Try adjusting your filters or clearing them.
                 </p>
 
-                <a href="list.php" class="ml-btn">
-                    Clear Filters
-                </a>
+                <div class="ml-empty-actions">
 
-                <?php if ($isManager): ?>
-
-                    <a href="add.php" class="ml-btn ml-btn-primary">
-                        Create Request
+                    <a href="list.php" class="ml-btn ml-btn-secondary">
+                        Clear Filters
                     </a>
 
-                <?php endif; ?>
+                    <?php if ($isManager): ?>
+                        <a href="add.php" class="ml-btn ml-btn-primary">
+                            <i class="fa-solid fa-plus"></i>
+                            Create Request
+                        </a>
+                    <?php endif; ?>
+
+                </div>
 
             </div>
-
 
         <?php endif; ?>
 
     </section>
 
 </div>
-
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>
