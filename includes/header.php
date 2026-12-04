@@ -8,6 +8,46 @@ if (session_status() === PHP_SESSION_NONE) {
 
 $isLoggedIn = isset($_SESSION['user_email']);
 
+/* =========================================
+   UNREAD CUSTOMER REPLIES
+========================================= */
+
+$unreadMessageCount = 0;
+
+if (
+    $isLoggedIn &&
+    !empty($_SESSION['user_id']) &&
+    isset($conn) &&
+    $conn instanceof mysqli
+) {
+    $unreadStmt = $conn->prepare("
+        SELECT COUNT(*) AS unread_count
+        FROM contact_replies cr
+        INNER JOIN contact_messages cm
+            ON cm.id = cr.contact_message_id
+        WHERE cm.customer_id = ?
+          AND cr.read_at IS NULL
+    ");
+
+    if ($unreadStmt) {
+        $headerUserId = (int)$_SESSION['user_id'];
+        $unreadStmt->bind_param('i', $headerUserId);
+
+        if ($unreadStmt->execute()) {
+            $unreadResult = $unreadStmt->get_result();
+            $unreadRow = $unreadResult->fetch_assoc();
+
+            $unreadMessageCount = (int)($unreadRow['unread_count'] ?? 0);
+        }
+
+        $unreadStmt->close();
+    }
+}
+
+$unreadBadgeLabel = $unreadMessageCount > 99
+    ? '99+'
+    : (string)$unreadMessageCount;
+
 $userName = $_SESSION['user_name'] ?? 'Guest';
 $userEmail = $_SESSION['user_email'] ?? '';
 
@@ -64,10 +104,6 @@ if ($isLoggedIn) {
     <link rel="stylesheet" href="/hotel-booking/assets/css/style.css">
 
     <style>
-        /* =========================================
-           HOTEL LUX - PREMIUM NAVIGATION
-        ========================================= */
-
         :root {
             --hl-navy: #17243a;
             --hl-navy-light: #263750;
@@ -392,6 +428,31 @@ if ($isLoggedIn) {
             flex-shrink: 0;
         }
 
+        /* UNREAD MESSAGE BADGE */
+
+        .hl-unread-badge {
+            min-width: 19px;
+            height: 19px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 5px;
+            margin-left: auto;
+            border-radius: 20px;
+            background: #7653a6;
+            color: #fff;
+            font-size: 10px;
+            font-weight: 800;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+
+        .hl-mobile-message-link {
+            display: flex !important;
+            align-items: center;
+            gap: 10px;
+        }
+
         /* MOBILE MENU BUTTON */
 
         .hl-menu-toggle {
@@ -449,15 +510,11 @@ if ($isLoggedIn) {
             pointer-events: auto;
         }
 
-        /* MOBILE AUTH */
-
         .hl-mobile-auth {
             display: none;
         }
 
-        /* =========================================
-           RESPONSIVE NAVIGATION
-        ========================================= */
+        /* RESPONSIVE NAVIGATION */
 
         @media (max-width: 1050px) {
             .hl-nav-container {
@@ -663,13 +720,7 @@ if ($isLoggedIn) {
 
 <body>
 
-<!-- MOBILE OVERLAY -->
 <div class="hl-nav-overlay" id="hlNavOverlay"></div>
-
-
-<!-- =========================================
-     HEADER
-========================================= -->
 
 <header class="hl-navbar">
 
@@ -685,7 +736,6 @@ if ($isLoggedIn) {
             </span>
 
         </a>
-
 
         <!-- NAVIGATION -->
         <nav class="hl-nav-menu" id="hlNavMenu" aria-label="Main navigation">
@@ -708,7 +758,6 @@ if ($isLoggedIn) {
 
             </ul>
 
-
             <!-- MOBILE ACCOUNT LINKS -->
             <div class="hl-mobile-auth">
 
@@ -728,7 +777,28 @@ if ($isLoggedIn) {
 
                     </div>
 
-                    <a href="/hotel-booking/profile.php">My Profile</a>
+                    <a href="/hotel-booking/profile.php">
+                        My Profile
+                    </a>
+
+                    <!-- MY BOOKINGS -->
+                    <a href="/hotel-booking/my-bookings.php">
+                        My Bookings
+                    </a>
+
+                    <!-- MY MESSAGES -->
+                    <a
+                        href="/hotel-booking/my-messages.php"
+                        class="hl-mobile-message-link"
+                    >
+                        <span>My Messages</span>
+
+                        <?php if ($unreadMessageCount > 0): ?>
+                            <span class="hl-unread-badge">
+                                <?php echo $escape($unreadBadgeLabel); ?>
+                            </span>
+                        <?php endif; ?>
+                    </a>
 
                     <a
                         href="/hotel-booking/auth/logout.php"
@@ -751,7 +821,6 @@ if ($isLoggedIn) {
             </div>
 
         </nav>
-
 
         <!-- DESKTOP ACCOUNT ACTION -->
         <div class="hl-nav-actions">
@@ -788,7 +857,6 @@ if ($isLoggedIn) {
 
                     </button>
 
-
                     <!-- PROFILE DROPDOWN -->
                     <div class="hl-dropdown" id="hlProfileDropdown">
 
@@ -814,10 +882,9 @@ if ($isLoggedIn) {
 
                         </div>
 
-
                         <div class="hl-dropdown-divider"></div>
 
-
+                        <!-- MY PROFILE -->
                         <a
                             href="/hotel-booking/profile.php"
                             class="hl-dropdown-link"
@@ -835,7 +902,52 @@ if ($isLoggedIn) {
 
                         </a>
 
+                        <!-- MY BOOKINGS -->
+                        <a
+                            href="/hotel-booking/my-bookings.php"
+                            class="hl-dropdown-link"
+                        >
 
+                            <svg viewBox="0 0 24 24" fill="none"
+                                 stroke="currentColor" stroke-width="1.8"
+                                 stroke-linecap="round" stroke-linejoin="round"
+                                 aria-hidden="true">
+                                <rect x="3" y="4" width="18" height="17" rx="2"/>
+                                <path d="M16 2v4M8 2v4M3 10h18"/>
+                                <path d="m9 15 2 2 4-4"/>
+                            </svg>
+
+                            My Bookings
+
+                        </a>
+
+                        <!-- MY MESSAGES -->
+                        <a
+                            href="/hotel-booking/my-messages.php"
+                            class="hl-dropdown-link"
+                        >
+
+                            <svg viewBox="0 0 24 24" fill="none"
+                                 stroke="currentColor" stroke-width="1.8"
+                                 stroke-linecap="round" stroke-linejoin="round"
+                                 aria-hidden="true">
+                                <path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/>
+                                <path d="m22 7-10 7L2 7"/>
+                            </svg>
+
+                            <span>My Messages</span>
+
+                            <?php if ($unreadMessageCount > 0): ?>
+                                <span class="hl-unread-badge">
+                                    <?php echo $escape($unreadBadgeLabel); ?>
+                                </span>
+                            <?php endif; ?>
+
+                        </a>
+
+                        <div class="hl-dropdown-divider"></div>
+
+                        <!-- LOGOUT -->
                         <a
                             href="/hotel-booking/auth/logout.php"
                             class="hl-dropdown-link logout"
@@ -871,7 +983,6 @@ if ($isLoggedIn) {
 
         </div>
 
-
         <!-- MOBILE MENU BUTTON -->
         <button
             type="button"
@@ -890,10 +1001,7 @@ if ($isLoggedIn) {
 
 </header>
 
-
-<!-- =========================================
-     NAVIGATION JAVASCRIPT
-========================================= -->
+<!-- NAVIGATION JAVASCRIPT -->
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
@@ -907,6 +1015,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function closeMobileMenu() {
 
+        if (!navMenu || !overlay || !menuToggle) return;
+
         navMenu.classList.remove("active");
         overlay.classList.remove("active");
         menuToggle.classList.remove("active");
@@ -918,6 +1028,8 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function openMobileMenu() {
+
+        if (!navMenu || !overlay || !menuToggle) return;
 
         navMenu.classList.add("active");
         overlay.classList.add("active");
@@ -937,8 +1049,8 @@ document.addEventListener("DOMContentLoaded", function () {
         profileTrigger.setAttribute("aria-expanded", "false");
     }
 
-
     // MOBILE MENU
+
     if (menuToggle && navMenu && overlay) {
 
         menuToggle.addEventListener("click", function () {
@@ -960,8 +1072,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
     }
 
-
     // DESKTOP PROFILE DROPDOWN
+
     if (profile && profileTrigger) {
 
         profileTrigger.addEventListener("click", function (event) {
@@ -987,8 +1099,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
     }
 
-
     // CLOSE MENUS WITH ESCAPE
+
     document.addEventListener("keydown", function (event) {
 
         if (event.key === "Escape") {
@@ -998,8 +1110,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
     });
 
-
     // RESET MOBILE MENU WHEN RETURNING TO DESKTOP
+
     window.addEventListener("resize", function () {
 
         if (window.innerWidth > 768) {

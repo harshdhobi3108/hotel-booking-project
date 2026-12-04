@@ -28,6 +28,7 @@ $sidebarPermissions = [
         'calendar',
         'customers',
         'maintenance',
+        'contact_messages',
         'expenses',
         'expense_reports',
         'revenue',
@@ -42,6 +43,7 @@ $sidebarPermissions = [
         'calendar',
         'customers',
         'maintenance',
+        'contact_messages',
         'expenses',
         'expense_reports',
         'revenue'
@@ -53,7 +55,8 @@ $sidebarPermissions = [
         'bookings',
         'calendar',
         'customers',
-        'maintenance'
+        'maintenance',
+        'contact_messages'
     ],
 
     'housekeeping' => [
@@ -378,6 +381,39 @@ $adminInitial = strtoupper(
                     </a>
 
                 <?php endif; ?>
+
+            </nav>
+
+        <?php endif; ?>
+
+
+        <!-- CUSTOMER SUPPORT -->
+        <?php if (sidebarCanAccess('contact_messages')): ?>
+
+            <div class="nav-section-label">CUSTOMER SUPPORT</div>
+
+            <nav class="nav-menu">
+
+                <a
+                    href="/hotel-booking/admin/modules/contact-messages/index.php"
+                    class="nav-link <?= (
+                        strpos($currentPath, '/admin/modules/contact-messages/') !== false
+                    ) ? 'active' : '' ?>"
+                >
+
+                    <span class="nav-icon">
+                        <i class="fa-solid fa-envelope-open-text"></i>
+                    </span>
+
+                    <span class="nav-label">Contact Messages</span>
+
+                    <?php if (
+                        strpos($currentPath, '/admin/modules/contact-messages/') !== false
+                    ): ?>
+                        <span class="active-indicator"></span>
+                    <?php endif; ?>
+
+                </a>
 
             </nav>
 

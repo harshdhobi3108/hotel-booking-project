@@ -1,27 +1,134 @@
-
 <?php
 declare(strict_types=1);
 
+date_default_timezone_set('Asia/Kolkata');
+
 header('Content-Type: application/json; charset=utf-8');
+
+require_once __DIR__ . '/includes/config.php';
+
+/* =========================================
+   JSON RESPONSE
+========================================= */
 
 function sendJsonResponse(int $status, array $data): void
 {
     http_response_code($status);
-    echo json_encode($data);
+
+    echo json_encode(
+        $data,
+        JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE
+    );
+
     exit;
 }
 
+/* =========================================
+   REQUEST METHOD
+========================================= */
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Allow: POST');
+
     sendJsonResponse(405, [
         'success' => false,
         'message' => 'Invalid request method.'
     ]);
 }
 
-require_once __DIR__ . '/includes/config.php';
-require_once __DIR__ . '/mail.php';
+/* =========================================
+   DATABASE CONNECTION CHECK
+========================================= */
 
-// Verify CSRF token
+if (!isset($conn) || !($conn instanceof mysqli)) {
+    error_log('HotelLux contact form: Database connection unavailable.');
+
+    sendJsonResponse(500, [
+        'success' => false,
+        'message' => 'Unable to process your message right now. Please try again later.'
+    ]);
+}
+
+/* =========================================
+   CUSTOMER AUTHENTICATION
+========================================= */
+
+$userId = (int)($_SESSION['user_id'] ?? 0);
+
+if ($userId <= 0) {
+    sendJsonResponse(401, [
+        'success' => false,
+        'message' => 'Please log in to your HotelLux account before sending a message.',
+        'redirect' => '/hotel-booking/auth/login.php'
+    ]);
+}
+
+/* =========================================
+   FETCH CUSTOMER IDENTITY
+   Never trust customer name/email from POST.
+========================================= */
+
+$userStmt = $conn->prepare("
+    SELECT name, email
+    FROM users
+    WHERE id = ?
+    LIMIT 1
+");
+
+if (!$userStmt) {
+    error_log('HotelLux contact user query preparation error: ' . $conn->error);
+
+    sendJsonResponse(500, [
+        'success' => false,
+        'message' => 'Unable to verify your account right now.'
+    ]);
+}
+
+$userStmt->bind_param('i', $userId);
+
+if (!$userStmt->execute()) {
+    error_log('HotelLux contact user query error: ' . $userStmt->error);
+
+    $userStmt->close();
+
+    sendJsonResponse(500, [
+        'success' => false,
+        'message' => 'Unable to verify your account right now.'
+    ]);
+}
+
+$userResult = $userStmt->get_result();
+$customer = $userResult->fetch_assoc();
+
+$userStmt->close();
+
+if (!$customer) {
+    sendJsonResponse(401, [
+        'success' => false,
+        'message' => 'Your account could not be verified. Please log in again.',
+        'redirect' => '/hotel-booking/auth/login.php'
+    ]);
+}
+
+$userName = trim((string)($customer['name'] ?? ''));
+$userEmail = trim((string)($customer['email'] ?? ''));
+
+if (
+    $userName === '' ||
+    mb_strlen($userName) > 100 ||
+    !filter_var($userEmail, FILTER_VALIDATE_EMAIL) ||
+    mb_strlen($userEmail) > 254
+) {
+    sendJsonResponse(422, [
+        'success' => false,
+        'message' => 'Your account details are invalid. Please update your profile.'
+    ]);
+}
+
+/* =========================================
+   CSRF VALIDATION
+========================================= */
+
 $submittedToken = $_POST['csrf_token'] ?? '';
 $sessionToken = $_SESSION['contact_csrf'] ?? '';
 
@@ -37,188 +144,163 @@ if (
     ]);
 }
 
-// Honeypot spam protection
+/* =========================================
+   HONEYPOT SPAM PROTECTION
+========================================= */
+
 if (!empty($_POST['website'] ?? '')) {
     sendJsonResponse(200, [
         'success' => true,
-        'message' => 'Your message has been received.'
+        'message' => 'Your message has been received.',
+        'redirect' => '/hotel-booking/my-messages.php'
     ]);
 }
 
-// Basic rate limiting
-$lastSubmission = (int) ($_SESSION['contact_last_submission'] ?? 0);
+/* =========================================
+   FORM INPUT VALIDATION
+========================================= */
 
-if (time() - $lastSubmission < 15) {
-    sendJsonResponse(429, [
-        'success' => false,
-        'message' => 'Please wait a few seconds before sending another message.'
-    ]);
-}
+$subject = trim((string)($_POST['subject'] ?? ''));
+$message = trim((string)($_POST['message'] ?? ''));
 
-// Collect and validate form data
-$name = trim((string) ($_POST['name'] ?? ''));
-$email = trim((string) ($_POST['email'] ?? ''));
-$subject = trim((string) ($_POST['subject'] ?? ''));
-$message = trim((string) ($_POST['message'] ?? ''));
-
-if (
-    $name === '' ||
-    $email === '' ||
-    $subject === '' ||
-    $message === ''
-) {
+if ($subject === '' || $message === '') {
     sendJsonResponse(422, [
         'success' => false,
-        'message' => 'Please complete all fields.'
+        'message' => 'Please complete all required fields.'
     ]);
 }
 
 if (
-    mb_strlen($name) > 100 ||
-    mb_strlen($email) > 254 ||
-    mb_strlen($subject) > 150 ||
-    mb_strlen($message) > 3000
+    mb_strlen($subject) < 3 ||
+    mb_strlen($subject) > 150
 ) {
     sendJsonResponse(422, [
         'success' => false,
-        'message' => 'One or more fields exceed the allowed length.'
+        'message' => 'Subject must contain between 3 and 150 characters.'
     ]);
 }
 
-if (!preg_match("/^[\p{L}\p{M}\s.'-]+$/u", $name)) {
+if (
+    mb_strlen($message) < 10 ||
+    mb_strlen($message) > 2000
+) {
     sendJsonResponse(422, [
         'success' => false,
-        'message' => 'Please enter a valid name.'
+        'message' => 'Your message must contain between 10 and 2000 characters.'
     ]);
 }
 
-if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    sendJsonResponse(422, [
-        'success' => false,
-        'message' => 'Please enter a valid email address.'
-    ]);
-}
+/* =========================================
+   DATABASE-BACKED RATE LIMITING
+   Maximum 3 messages per 10 minutes
+========================================= */
 
-if (mb_strlen($message) < 10) {
-    sendJsonResponse(422, [
-        'success' => false,
-        'message' => 'Please enter a message with at least 10 characters.'
-    ]);
-}
+$rateLimit = $conn->prepare("
+    SELECT COUNT(*) AS total
+    FROM contact_messages
+    WHERE customer_id = ?
+      AND created_at >= DATE_SUB(NOW(), INTERVAL 10 MINUTE)
+");
 
-// Escape content before inserting it into the HTML email
-$escape = static function (string $value): string {
-    return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-};
-
-$safeName = $escape($name);
-$safeEmail = $escape($email);
-$safeSubject = $escape($subject);
-$safeMessage = nl2br($escape($message));
-
-$emailSubject = 'New HotelLux Enquiry: ' . $subject;
-
-$emailBody = '
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-</head>
-<body style="margin:0;padding:30px 12px;background:#f4f5f8;font-family:Arial,sans-serif;color:#253047;">
-
-    <div style="max-width:650px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e8e9ef;">
-
-        <div style="background:#17243a;padding:28px 32px;">
-            <div style="font-size:12px;letter-spacing:3px;color:#c9b5e8;font-weight:bold;">
-                LUXURY STAYS. AFFORDABLE COMFORT.
-            </div>
-            <h1 style="margin:12px 0 0;color:#ffffff;font-size:25px;font-weight:600;">
-                New Contact Enquiry
-            </h1>
-        </div>
-
-        <div style="padding:32px;">
-            <p style="margin:0 0 22px;color:#687184;font-size:14px;line-height:1.7;">
-                A visitor has submitted a new enquiry through the HotelLux website.
-                Please review the details below and respond to the guest.
-            </p>
-
-            <div style="background:#f7f6fa;border:1px solid #ece8f3;border-radius:9px;padding:20px;margin-bottom:22px;">
-                <div style="margin-bottom:16px;">
-                    <div style="font-size:11px;letter-spacing:1px;color:#85899a;text-transform:uppercase;">Guest Name</div>
-                    <div style="margin-top:6px;font-size:15px;font-weight:bold;color:#17243a;">' . $safeName . '</div>
-                </div>
-
-                <div style="margin-bottom:16px;">
-                    <div style="font-size:11px;letter-spacing:1px;color:#85899a;text-transform:uppercase;">Email Address</div>
-                    <div style="margin-top:6px;font-size:15px;color:#7653a6;">' . $safeEmail . '</div>
-                </div>
-
-                <div>
-                    <div style="font-size:11px;letter-spacing:1px;color:#85899a;text-transform:uppercase;">Subject</div>
-                    <div style="margin-top:6px;font-size:15px;font-weight:bold;color:#17243a;">' . $safeSubject . '</div>
-                </div>
-            </div>
-
-            <div style="font-size:11px;letter-spacing:1px;color:#85899a;text-transform:uppercase;margin-bottom:10px;">
-                Guest Message
-            </div>
-
-            <div style="padding:20px;background:#ffffff;border:1px solid #e8e9ef;border-radius:9px;font-size:14px;line-height:1.8;color:#414b5d;">
-                ' . $safeMessage . '
-            </div>
-
-            <p style="margin:24px 0 0;font-size:12px;line-height:1.7;color:#85899a;">
-                This enquiry was submitted through the official HotelLux contact form.
-                You can reply directly to the guest using the email address shown above.
-            </p>
-        </div>
-
-        <div style="padding:18px 30px;background:#17243a;text-align:center;">
-            <div style="font-size:13px;color:#ffffff;font-weight:bold;letter-spacing:2px;">HOTELLUX</div>
-            <div style="margin-top:6px;font-size:11px;color:#c2c8d3;">
-                Ahmedabad, Gujarat, India
-            </div>
-        </div>
-
-    </div>
-
-</body>
-</html>
-';
-
-try {
-    $sent = sendHotelMail(
-        'support@hotellux.com',
-        $emailSubject,
-        $emailBody
-    );
-
-    if (!$sent) {
-        error_log('HotelLux contact enquiry: PHPMailer returned false.');
-
-        sendJsonResponse(500, [
-            'success' => false,
-            'message' => 'We could not send your message right now. Please try again later.'
-        ]);
-    }
-
-    $_SESSION['contact_last_submission'] = time();
-
-    // Rotate token after successful submission
-    $_SESSION['contact_csrf'] = bin2hex(random_bytes(32));
-
-    sendJsonResponse(200, [
-        'success' => true,
-        'message' => 'Your message has been sent successfully.'
-    ]);
-
-} catch (Throwable $e) {
-    error_log('HotelLux contact form error: ' . $e->getMessage());
+if (!$rateLimit) {
+    error_log('HotelLux contact rate-limit preparation error: ' . $conn->error);
 
     sendJsonResponse(500, [
         'success' => false,
-        'message' => 'Something went wrong while sending your message. Please try again later.'
+        'message' => 'Unable to process your message right now.'
     ]);
 }
+
+$rateLimit->bind_param('i', $userId);
+
+if (!$rateLimit->execute()) {
+    error_log('HotelLux contact rate-limit execution error: ' . $rateLimit->error);
+
+    $rateLimit->close();
+
+    sendJsonResponse(500, [
+        'success' => false,
+        'message' => 'Unable to process your message right now.'
+    ]);
+}
+
+$rateResult = $rateLimit->get_result()->fetch_assoc();
+
+$rateLimit->close();
+
+$submissionCount = (int)($rateResult['total'] ?? 0);
+
+if ($submissionCount >= 3) {
+    sendJsonResponse(429, [
+        'success' => false,
+        'message' => 'You have reached the message limit. Please try again after 10 minutes.'
+    ]);
+}
+
+/* =========================================
+   SAVE CUSTOMER MESSAGE
+========================================= */
+
+$stmt = $conn->prepare("
+    INSERT INTO contact_messages (
+        customer_id,
+        customer_name,
+        customer_email,
+        subject,
+        message,
+        status
+    )
+    VALUES (?, ?, ?, ?, ?, 'new')
+");
+
+if (!$stmt) {
+    error_log('HotelLux contact insert preparation error: ' . $conn->error);
+
+    sendJsonResponse(500, [
+        'success' => false,
+        'message' => 'Unable to save your message right now. Please try again later.'
+    ]);
+}
+
+$stmt->bind_param(
+    'issss',
+    $userId,
+    $userName,
+    $userEmail,
+    $subject,
+    $message
+);
+
+if (!$stmt->execute()) {
+    error_log('HotelLux contact insert execution error: ' . $stmt->error);
+
+    $stmt->close();
+
+    sendJsonResponse(500, [
+        'success' => false,
+        'message' => 'Your message could not be submitted. Please try again later.'
+    ]);
+}
+
+$messageId = (int)$stmt->insert_id;
+
+$stmt->close();
+
+/* =========================================
+   UPDATE SESSION SECURITY
+========================================= */
+
+$_SESSION['contact_last_submission'] = time();
+
+$_SESSION['contact_csrf'] = bin2hex(random_bytes(32));
+
+/* =========================================
+   SUCCESS RESPONSE
+========================================= */
+
+sendJsonResponse(200, [
+    'success' => true,
+    'message' => 'Your message has been submitted successfully. Our team will respond through your HotelLux account.',
+    'message_id' => $messageId,
+    'redirect' => '/hotel-booking/my-messages.php'
+]);

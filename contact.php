@@ -5,6 +5,45 @@ $pageTitle = "Contact Us | HotelLux";
 require_once __DIR__ . "/includes/config.php";
 
 /* =========================================
+   CUSTOMER AUTHENTICATION
+========================================= */
+
+$customerLoggedIn = !empty($_SESSION['user_id']);
+$customerId = $customerLoggedIn ? (int) $_SESSION['user_id'] : 0;
+
+$customerName = '';
+$customerEmail = '';
+
+if ($customerLoggedIn) {
+    $stmt = $conn->prepare("
+        SELECT name, email
+        FROM users
+        WHERE id = ?
+        LIMIT 1
+    ");
+
+    if ($stmt) {
+        $stmt->bind_param("i", $customerId);
+        $stmt->execute();
+
+        $result = $stmt->get_result();
+        $customer = $result->fetch_assoc();
+
+        if ($customer) {
+            $customerName = trim((string) ($customer['name'] ?? ''));
+            $customerEmail = trim((string) ($customer['email'] ?? ''));
+        } else {
+            $customerLoggedIn = false;
+        }
+
+        $stmt->close();
+    } else {
+        error_log("HotelLux Contact: Unable to prepare customer lookup.");
+        $customerLoggedIn = false;
+    }
+}
+
+/* =========================================
    CONTACT FORM SECURITY
 ========================================= */
 
@@ -15,6 +54,14 @@ if (empty($_SESSION['contact_csrf'])) {
 $contactCsrfToken = $_SESSION['contact_csrf'];
 
 require_once __DIR__ . "/includes/header.php";
+
+$escape = static function ($value): string {
+    return htmlspecialchars(
+        (string) $value,
+        ENT_QUOTES | ENT_SUBSTITUTE,
+        'UTF-8'
+    );
+};
 ?>
 
 <style>
@@ -85,10 +132,8 @@ require_once __DIR__ . "/includes/header.php";
     line-height: 1.95;
 }
 
-
 /* =========================================
    PREMIUM CONTACT HERO
-   SAME IMAGE STYLE AS ABOUT PAGE
 ========================================= */
 
 .contact-hero {
@@ -299,7 +344,6 @@ require_once __DIR__ . "/includes/header.php";
     background: rgba(255,255,255,.38);
 }
 
-
 /* =========================================
    CONTACT INTRODUCTION
 ========================================= */
@@ -317,7 +361,6 @@ require_once __DIR__ . "/includes/header.php";
     margin: 18px 0 0;
 }
 
-
 /* =========================================
    CONTACT MAIN SECTION
 ========================================= */
@@ -333,8 +376,6 @@ require_once __DIR__ . "/includes/header.php";
     gap: 35px;
     align-items: stretch;
 }
-
-/* Contact form */
 
 .contact-form-card {
     padding: 43px;
@@ -401,6 +442,12 @@ require_once __DIR__ . "/includes/header.php";
     transition: border-color .2s ease, box-shadow .2s ease;
 }
 
+.contact-field input:read-only {
+    background: #f7f6fa;
+    color: #68617a;
+    cursor: default;
+}
+
 .contact-field textarea {
     min-height: 145px;
     resize: vertical;
@@ -443,7 +490,7 @@ require_once __DIR__ . "/includes/header.php";
     cursor: not-allowed;
 }
 
-/* Honeypot field */
+/* Honeypot */
 
 .contact-honeypot {
     position: absolute !important;
@@ -453,6 +500,182 @@ require_once __DIR__ . "/includes/header.php";
     overflow: hidden !important;
 }
 
+/* =========================================
+   LOGIN REQUIRED PANEL
+========================================= */
+
+.contact-login-required {
+    padding: 35px 28px;
+    border: 1px solid #e9e2f2;
+    background: #faf8fc;
+    text-align: center;
+}
+
+.contact-login-icon {
+    width: 58px;
+    height: 58px;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 20px;
+    border-radius: 50%;
+    background: #eee7f6;
+    color: var(--contact-purple);
+    font-size: 25px;
+}
+
+.contact-login-required h4 {
+    margin: 0 0 12px;
+    color: var(--contact-navy);
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 25px;
+}
+
+.contact-login-required p {
+    max-width: 430px;
+    margin: 0 auto 22px;
+    color: var(--contact-text);
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+/* =========================================
+   PREMIUM MESSAGE SUCCESS CONFIRMATION
+========================================= */
+
+.contact-success-panel {
+    padding: 55px 35px;
+    text-align: center;
+    background: #fff;
+    border: 1px solid #e9e4f0;
+    animation: contactSuccessFade .5s ease both;
+}
+
+.contact-success-icon {
+    width: 76px;
+    height: 76px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 25px;
+    border-radius: 50%;
+    background: #f0eaf7;
+    color: #7653a6;
+    font-size: 32px;
+    animation: contactSuccessPop .5s ease both;
+}
+
+.contact-success-panel .success-eyebrow {
+    display: block;
+    margin-bottom: 13px;
+    color: #7653a6;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+}
+
+.contact-success-panel h3 {
+    margin: 0 0 15px;
+    color: #17243a;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: clamp(27px, 4vw, 36px);
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.contact-success-panel > p {
+    max-width: 450px;
+    margin: 0 auto;
+    color: #687386;
+    font-size: 13px;
+    line-height: 1.9;
+}
+
+.contact-success-reference {
+    margin: 28px 0;
+    padding: 17px;
+    background: #faf9fc;
+    border: 1px solid #eee9f3;
+}
+
+.contact-success-reference span {
+    display: block;
+    margin-bottom: 7px;
+    color: #8993a3;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+}
+
+.contact-success-reference strong {
+    color: #17243a;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.contact-success-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin: 25px 0;
+    padding: 16px;
+    background: #f7f5fa;
+    text-align: left;
+}
+
+.contact-success-note span {
+    color: #7653a6;
+    font-size: 17px;
+}
+
+.contact-success-note p {
+    margin: 0;
+    color: #536075;
+    font-size: 11px;
+    line-height: 1.8;
+}
+
+.contact-success-actions {
+    display: flex;
+    justify-content: center;
+    margin-top: 28px;
+}
+
+.contact-success-actions .contact-btn {
+    min-width: 210px;
+}
+
+.contact-success-redirect {
+    margin-top: 19px !important;
+    color: #8993a3 !important;
+    font-size: 10px !important;
+}
+
+@keyframes contactSuccessFade {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes contactSuccessPop {
+    0% {
+        opacity: 0;
+        transform: scale(.75);
+    }
+    70% {
+        transform: scale(1.08);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
 
 /* =========================================
    CONTACT INFORMATION PANEL
@@ -592,7 +815,6 @@ require_once __DIR__ . "/includes/header.php";
     text-decoration: none;
 }
 
-
 /* =========================================
    MAP SECTION
 ========================================= */
@@ -640,13 +862,11 @@ require_once __DIR__ . "/includes/header.php";
     display: block;
 }
 
-
 /* =========================================
    RESPONSIVE
 ========================================= */
 
 @media (max-width: 900px) {
-
     .contact-hero {
         min-height: 590px;
     }
@@ -670,7 +890,6 @@ require_once __DIR__ . "/includes/header.php";
 }
 
 @media (max-width: 650px) {
-
     .contact-container {
         width: calc(100% - 36px);
     }
@@ -781,10 +1000,21 @@ require_once __DIR__ . "/includes/header.php";
     .contact-map {
         height: 300px;
     }
+
+    .contact-success-panel {
+        padding: 42px 22px;
+    }
+
+    .contact-success-note {
+        padding: 13px;
+    }
+
+    .contact-success-actions .contact-btn {
+        width: 100%;
+    }
 }
 
 @media (max-width: 380px) {
-
     .contact-hero h1 {
         font-size: 41px;
     }
@@ -800,7 +1030,6 @@ require_once __DIR__ . "/includes/header.php";
 }
 
 @media (prefers-reduced-motion: reduce) {
-
     .contact-page *,
     .contact-page *::before,
     .contact-page *::after {
@@ -811,12 +1040,9 @@ require_once __DIR__ . "/includes/header.php";
 
 </style>
 
-
 <main class="contact-page">
 
-    <!-- =====================================
-         PREMIUM CONTACT HERO
-    ====================================== -->
+    <!-- PREMIUM CONTACT HERO -->
 
     <section class="contact-hero">
 
@@ -846,17 +1072,13 @@ require_once __DIR__ . "/includes/header.php";
 
                     <a href="#contactForm"
                        class="contact-btn contact-btn-primary">
-
                         Send Us A Message
                         <span>→</span>
-
                     </a>
 
                     <a href="#contactInformation"
                        class="contact-btn contact-btn-outline">
-
                         Contact Information
-
                     </a>
 
                 </div>
@@ -866,21 +1088,16 @@ require_once __DIR__ . "/includes/header.php";
         </div>
 
         <div class="contact-hero-bottom">
-
             <span class="contact-hero-bottom-label">
                 We're Just A Message Away
             </span>
-
             <span class="contact-hero-bottom-line"></span>
-
         </div>
 
     </section>
 
 
-    <!-- =====================================
-         CONTACT INTRODUCTION
-    ====================================== -->
+    <!-- CONTACT INTRODUCTION -->
 
     <section class="contact-intro">
 
@@ -911,9 +1128,7 @@ require_once __DIR__ . "/includes/header.php";
     </section>
 
 
-    <!-- =====================================
-         CONTACT FORM + INFORMATION
-    ====================================== -->
+    <!-- CONTACT FORM + INFORMATION -->
 
     <section class="contact-main">
 
@@ -934,146 +1149,182 @@ require_once __DIR__ . "/includes/header.php";
                         <h3>How Can We Help?</h3>
 
                         <p>
-                            Complete the form below and share
-                            your enquiry with our team.
+                            <?php if ($customerLoggedIn): ?>
+                                Your account details are automatically
+                                connected to this enquiry.
+                            <?php else: ?>
+                                Please sign in to send a message to our team.
+                            <?php endif; ?>
                         </p>
 
                     </div>
 
 
-                    <form
-                        action="send_contact.php"
-                        method="POST"
-                        class="contact-form"
-                        id="contactForm"
-                    >
+                    <?php if (!$customerLoggedIn): ?>
 
-                        <input
-                            type="hidden"
-                            name="csrf_token"
-                            value="<?= htmlspecialchars(
-                                $contactCsrfToken,
-                                ENT_QUOTES,
-                                'UTF-8'
-                            ) ?>"
-                        >
+                        <!-- LOGIN REQUIRED -->
 
-                        <!-- Honeypot spam protection -->
+                        <div class="contact-login-required">
 
-                        <div class="contact-honeypot" aria-hidden="true">
-                            <label for="contactWebsite">
-                                Leave this field empty
-                            </label>
+                            <div class="contact-login-icon">
+                                <span>♙</span>
+                            </div>
 
-                            <input
-                                type="text"
-                                name="website"
-                                id="contactWebsite"
-                                tabindex="-1"
-                                autocomplete="off"
-                            >
+                            <h4>Login Required</h4>
+
+                            <p>
+                                To send an enquiry to HotelLux, please
+                                sign in to your customer account first.
+                                Your name and email will then be added
+                                automatically to your message.
+                            </p>
+
+                            <a href="/hotel-booking/auth/login.php"
+                               class="contact-btn contact-btn-primary">
+                                Login To Continue
+                                <span>→</span>
+                            </a>
+
                         </div>
 
+                    <?php else: ?>
 
-                        <div class="contact-form-row">
+                        <!-- AUTHENTICATED CUSTOMER FORM -->
 
-                            <div class="contact-field">
+                        <form
+                            action="send_contact.php"
+                            method="POST"
+                            class="contact-form"
+                            id="contactForm"
+                        >
 
-                                <label for="contactName">
-                                    Your Name *
+                            <input
+                                type="hidden"
+                                name="csrf_token"
+                                value="<?= $escape($contactCsrfToken) ?>"
+                            >
+
+                            <!-- Honeypot spam protection -->
+
+                            <div class="contact-honeypot" aria-hidden="true">
+
+                                <label for="contactWebsite">
+                                    Leave this field empty
                                 </label>
 
                                 <input
                                     type="text"
-                                    id="contactName"
-                                    name="name"
-                                    placeholder="Enter your full name"
-                                    maxlength="100"
-                                    autocomplete="name"
-                                    required
+                                    name="website"
+                                    id="contactWebsite"
+                                    tabindex="-1"
+                                    autocomplete="off"
                                 >
 
                             </div>
 
+
+                            <!-- CUSTOMER ACCOUNT DETAILS -->
+
+                            <div class="contact-form-row">
+
+                                <div class="contact-field">
+
+                                    <label for="contactName">
+                                        Your Name
+                                    </label>
+
+                                    <input
+                                        type="text"
+                                        id="contactName"
+                                        value="<?= $escape($customerName) ?>"
+                                        readonly
+                                        aria-readonly="true"
+                                    >
+
+                                </div>
+
+
+                                <div class="contact-field">
+
+                                    <label for="contactEmail">
+                                        Email Address
+                                    </label>
+
+                                    <input
+                                        type="email"
+                                        id="contactEmail"
+                                        value="<?= $escape($customerEmail) ?>"
+                                        readonly
+                                        aria-readonly="true"
+                                    >
+
+                                </div>
+
+                            </div>
+
+
+                            <!-- SUBJECT -->
 
                             <div class="contact-field">
 
-                                <label for="contactEmail">
-                                    Email Address *
+                                <label for="contactSubject">
+                                    Subject *
                                 </label>
 
                                 <input
-                                    type="email"
-                                    id="contactEmail"
-                                    name="email"
-                                    placeholder="Enter your email address"
+                                    type="text"
+                                    id="contactSubject"
+                                    name="subject"
+                                    placeholder="What would you like to discuss?"
                                     maxlength="150"
-                                    autocomplete="email"
                                     required
                                 >
 
                             </div>
 
-                        </div>
+
+                            <!-- MESSAGE -->
+
+                            <div class="contact-field">
+
+                                <label for="contactMessage">
+                                    Your Message *
+                                </label>
+
+                                <textarea
+                                    id="contactMessage"
+                                    name="message"
+                                    placeholder="Write your message here..."
+                                    minlength="10"
+                                    maxlength="2000"
+                                    required
+                                ></textarea>
+
+                            </div>
 
 
-                        <div class="contact-field">
+                            <div class="contact-form-footer">
 
-                            <label for="contactSubject">
-                                Subject *
-                            </label>
+                                <p class="contact-privacy-note">
+                                    Your account information will be used
+                                    only to identify your enquiry and
+                                    respond to your message.
+                                </p>
 
-                            <input
-                                type="text"
-                                id="contactSubject"
-                                name="subject"
-                                placeholder="What would you like to discuss?"
-                                maxlength="150"
-                                required
-                            >
+                                <button
+                                    type="submit"
+                                    class="contact-btn contact-btn-primary contact-submit"
+                                    id="submitBtn"
+                                >
+                                    Send Message
+                                    <span>→</span>
+                                </button>
 
-                        </div>
+                            </div>
 
+                        </form>
 
-                        <div class="contact-field">
-
-                            <label for="contactMessage">
-                                Your Message *
-                            </label>
-
-                            <textarea
-                                id="contactMessage"
-                                name="message"
-                                placeholder="Write your message here..."
-                                minlength="10"
-                                maxlength="2000"
-                                required
-                            ></textarea>
-
-                        </div>
-
-
-                        <div class="contact-form-footer">
-
-                            <p class="contact-privacy-note">
-                                Your information will only be used
-                                to respond to your enquiry.
-                            </p>
-
-                            <button
-                                type="submit"
-                                class="contact-btn contact-btn-primary contact-submit"
-                                id="submitBtn"
-                            >
-
-                                Send Message
-                                <span>→</span>
-
-                            </button>
-
-                        </div>
-
-                    </form>
+                    <?php endif; ?>
 
                 </div>
 
@@ -1115,13 +1366,8 @@ require_once __DIR__ . "/includes/header.php";
                                 </div>
 
                                 <div>
-
                                     <h4>Our Location</h4>
-
-                                    <p>
-                                        Ahmedabad, Gujarat, India
-                                    </p>
-
+                                    <p>Ahmedabad, Gujarat, India</p>
                                 </div>
 
                             </div>
@@ -1136,13 +1382,10 @@ require_once __DIR__ . "/includes/header.php";
                                 </div>
 
                                 <div>
-
                                     <h4>Call Us</h4>
-
                                     <a href="tel:+919876543210">
                                         +91 98765 43210
                                     </a>
-
                                 </div>
 
                             </div>
@@ -1157,13 +1400,10 @@ require_once __DIR__ . "/includes/header.php";
                                 </div>
 
                                 <div>
-
                                     <h4>Email Us</h4>
-
                                     <a href="mailto:support@hotellux.com">
                                         support@hotellux.com
                                     </a>
-
                                 </div>
 
                             </div>
@@ -1178,14 +1418,11 @@ require_once __DIR__ . "/includes/header.php";
                                 </div>
 
                                 <div>
-
                                     <h4>Response Time</h4>
-
                                     <p>
                                         We aim to respond to enquiries
                                         within 24 hours.
                                     </p>
-
                                 </div>
 
                             </div>
@@ -1201,10 +1438,8 @@ require_once __DIR__ . "/includes/header.php";
 
                             <a href="/hotel-booking/rooms.php"
                                class="contact-social-link">
-
                                 Explore Our Rooms
                                 <span>→</span>
-
                             </a>
 
                         </div>
@@ -1220,9 +1455,7 @@ require_once __DIR__ . "/includes/header.php";
     </section>
 
 
-    <!-- =====================================
-         LOCATION MAP
-    ====================================== -->
+    <!-- LOCATION MAP -->
 
     <section class="contact-map-section">
 
@@ -1231,13 +1464,11 @@ require_once __DIR__ . "/includes/header.php";
             <div class="contact-map-header">
 
                 <div>
-
                     <span class="contact-eyebrow">
                         Find HotelLux
                     </span>
 
                     <h2>Our Location</h2>
-
                 </div>
 
                 <p>
@@ -1270,7 +1501,7 @@ require_once __DIR__ . "/includes/header.php";
 <script>
 
 /* =========================================
-   CONTACT FORM SUBMISSION UX
+   HOTEL LUX - PREMIUM CONTACT CONFIRMATION
 ========================================= */
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -1282,14 +1513,213 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
     }
 
-    form.addEventListener("submit", function (event) {
+    const formCard = form.closest(".contact-form-card");
+    const formHeader = formCard.querySelector(".contact-form-header");
+
+    if (!formCard || !formHeader) {
+        return;
+    }
+
+    /* =====================================
+       ERROR MESSAGE
+    ===================================== */
+
+    const responseBox = document.createElement("div");
+
+    responseBox.id = "contactResponse";
+    responseBox.style.display = "none";
+    responseBox.style.padding = "13px 16px";
+    responseBox.style.marginBottom = "18px";
+    responseBox.style.fontSize = "13px";
+    responseBox.style.lineHeight = "1.6";
+    responseBox.style.borderRadius = "3px";
+
+    form.prepend(responseBox);
+
+    function showError(message) {
+
+        responseBox.style.display = "block";
+        responseBox.textContent = message;
+
+        responseBox.style.background = "#fff1f0";
+        responseBox.style.color = "#a83232";
+        responseBox.style.border = "1px solid #f1cccc";
+
+        responseBox.scrollIntoView({
+            behavior: "smooth",
+            block: "center"
+        });
+    }
+
+    /* =====================================
+       SUCCESS CONFIRMATION PANEL
+    ===================================== */
+
+    function showSuccess(messageId) {
+
+        formHeader.style.display = "none";
+        form.style.display = "none";
+
+        const successPanel = document.createElement("div");
+
+        successPanel.className = "contact-success-panel";
+
+        const numericMessageId = Number(messageId);
+
+        const referenceText =
+            Number.isSafeInteger(numericMessageId) &&
+            numericMessageId > 0
+                ? "#" + numericMessageId
+                : "Successfully Submitted";
+
+        successPanel.innerHTML = `
+            <div class="contact-success-icon">
+                <i class="fa-solid fa-check"></i>
+            </div>
+
+            <span class="success-eyebrow">
+                HotelLux Customer Support
+            </span>
+
+            <h3>Your Message Has Been Received</h3>
+
+            <p>
+                Thank you for getting in touch with HotelLux.
+                Your enquiry has been successfully submitted
+                and is now with our support team.
+            </p>
+
+            <div class="contact-success-reference">
+                <span>Message Reference</span>
+                <strong></strong>
+            </div>
+
+            <div class="contact-success-note">
+                <span>
+                    <i class="fa-regular fa-envelope"></i>
+                </span>
+
+                <p>
+                    Our team will review your enquiry and respond
+                    through your HotelLux customer account.
+                    You can follow the conversation from your
+                    personal messages inbox.
+                </p>
+            </div>
+
+            <div class="contact-success-actions">
+                <a
+                    href="/hotel-booking/my-messages.php"
+                    class="contact-btn contact-btn-primary"
+                >
+                    View My Messages
+                    <i class="fa-solid fa-arrow-right"></i>
+                </a>
+            </div>
+
+            <p class="contact-success-redirect">
+                You will be redirected to your messages automatically.
+            </p>
+        `;
+
+        // Safely insert the server-generated message reference.
+        const referenceElement = successPanel.querySelector(
+            ".contact-success-reference strong"
+        );
+
+        referenceElement.textContent = referenceText;
+
+        formCard.appendChild(successPanel);
+
+        successPanel.scrollIntoView({
+            behavior: "smooth",
+            block: "center"
+        });
+
+        // Redirect after the confirmation has been displayed.
+        setTimeout(function () {
+
+            window.location.assign(
+                "/hotel-booking/my-messages.php"
+            );
+
+        }, 3000);
+    }
+
+    /* =====================================
+       AJAX FORM SUBMISSION
+    ===================================== */
+
+    form.addEventListener("submit", async function (event) {
+
+        event.preventDefault();
 
         if (!form.checkValidity()) {
+            form.reportValidity();
             return;
         }
 
         submitButton.disabled = true;
-        submitButton.innerHTML = "Sending...";
+
+        submitButton.innerHTML =
+            '<i class="fa-solid fa-spinner fa-spin"></i> Submitting Enquiry...';
+
+        responseBox.style.display = "none";
+
+        try {
+
+            const response = await fetch(form.action, {
+                method: "POST",
+                body: new FormData(form),
+                headers: {
+                    "Accept": "application/json",
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                credentials: "same-origin"
+            });
+
+            let result;
+
+            try {
+                result = await response.json();
+            } catch (jsonError) {
+                throw new Error(
+                    "We could not process the server response. Please try again."
+                );
+            }
+
+            if (!response.ok || !result.success) {
+
+                if (response.status === 401) {
+
+                    window.location.assign(
+                        "/hotel-booking/auth/login.php"
+                    );
+
+                    return;
+                }
+
+                throw new Error(
+                    result.message ||
+                    "Unable to submit your enquiry. Please try again."
+                );
+            }
+
+            // Display the premium confirmation panel.
+            showSuccess(result.message_id);
+
+        } catch (error) {
+
+            showError(
+                error.message ||
+                "Something went wrong. Please try again."
+            );
+
+            submitButton.disabled = false;
+
+            submitButton.innerHTML =
+                'Send Message <span>→</span>';
+        }
 
     });
 
