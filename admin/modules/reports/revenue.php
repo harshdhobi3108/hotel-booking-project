@@ -154,7 +154,6 @@ $selectedPeriodLabel =
 
 /* =========================================================
    REVENUE SUMMARY
-   Based on successful payment records.
 ========================================================= */
 
 $revenueSummary = revenueFetchOne(
@@ -260,7 +259,6 @@ $monthlyExpenses = (float)($monthlyExpenseSummary['total'] ?? 0);
 
 /* =========================================================
    PAYMENT METHOD BREAKDOWN
-   Fixed grouping for NULL / empty payment methods.
 ========================================================= */
 
 $paymentMethods = revenueFetchAll(
@@ -296,11 +294,6 @@ $dailyRevenueRows = revenueFetchAll(
     [$startDateTime, $endDateTime]
 );
 
-/*
- * Create a complete date series.
- * Dates without revenue will show zero in the chart.
- */
-
 $dailyRevenueMap = [];
 
 foreach ($dailyRevenueRows as $row) {
@@ -329,8 +322,6 @@ foreach ($datePeriod as $date) {
 
 /* =========================================================
    ROOM PERFORMANCE ANALYTICS
-   Revenue is based on paid payments linked to bookings.
-   All rooms are displayed, including rooms with zero revenue.
 ========================================================= */
 
 $roomPerformance = revenueFetchAll(
@@ -455,107 +446,165 @@ require_once __DIR__ . '/../../includes/header.php';
 ========================================================= */
 
 .report-page {
-    padding: 26px;
-    color: #1e293b;
+    --rp-primary: #7047eb;
+    --rp-primary-dark: #5835cf;
+    --rp-primary-soft: #f3efff;
+    --rp-text: #172033;
+    --rp-muted: #8490a3;
+    --rp-border: #e9edf4;
+    --rp-surface: #ffffff;
+    --rp-background: #f7f8fc;
+    --rp-green: #159957;
+    --rp-red: #dc4b4b;
+    --rp-orange: #d98a25;
+
     max-width: 1700px;
     margin: 0 auto;
+    padding: 27px;
+    color: var(--rp-text);
+    font-family: inherit;
 }
+
+.report-page *,
+.report-page *::before,
+.report-page *::after {
+    box-sizing: border-box;
+}
+
+/* Header */
 
 .report-heading {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
     gap: 18px;
     flex-wrap: wrap;
     margin-bottom: 25px;
 }
 
 .report-heading h1 {
-    font-size: 27px;
-    font-weight: 800;
+    color: var(--rp-text);
+    font-size: 26px;
+    line-height: 1.3;
+    font-weight: 850;
+    letter-spacing: -.7px;
     margin: 0;
-    color: #172033;
-    letter-spacing: -.6px;
 }
 
 .report-heading p {
-    color: #7b8798;
     margin: 7px 0 0;
+    color: var(--rp-muted);
     font-size: 13px;
 }
 
 .heading-period {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 9px 13px;
-    border: 1px solid #e8eaf1;
+    gap: 9px;
+    padding: 11px 15px;
+    border: 1px solid var(--rp-border);
     background: #fff;
-    border-radius: 9px;
-    color: #64748b;
+    border-radius: 10px;
+    color: #667085;
     font-size: 12px;
     font-weight: 700;
 }
 
-/* Cards */
+.period-icon {
+    width: 29px;
+    height: 29px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    color: var(--rp-primary);
+    background: var(--rp-primary-soft);
+    font-size: 14px;
+}
+
+/* Common panels */
 
 .report-card,
 .stat-card {
-    background: #fff;
-    border: 1px solid #e9ebf2;
-    border-radius: 15px;
-    box-shadow: 0 4px 18px rgba(15, 23, 42, .035);
     min-width: 0;
+    background: var(--rp-surface);
+    border: 1px solid var(--rp-border);
+    border-radius: 15px;
+    box-shadow: 0 3px 14px rgba(25, 35, 60, .035);
 }
 
 .report-card {
     padding: 22px;
 }
 
-.report-card h3 {
-    font-size: 15px;
-    font-weight: 750;
-    margin: 0;
-    color: #263247;
-}
-
 .section-card {
-    margin-bottom: 22px;
+    margin-bottom: 21px;
 }
 
 .section-title {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
     flex-wrap: wrap;
+    gap: 10px;
     margin-bottom: 19px;
 }
 
 .section-title h3 {
-    font-size: 16px;
-    font-weight: 800;
-    color: #172033;
     margin: 0;
+    color: var(--rp-text);
+    font-size: 15px;
+    font-weight: 850;
+    letter-spacing: -.2px;
 }
 
 .section-title span {
-    color: #94a3b8;
+    color: #98a2b3;
     font-size: 11px;
 }
 
-/* Filter */
+/* Filters */
 
 .filter-card {
     margin-bottom: 22px;
     padding: 19px 21px;
 }
 
+.filter-header {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 16px;
+}
+
+.filter-header-icon {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    color: var(--rp-primary);
+    background: var(--rp-primary-soft);
+    border-radius: 9px;
+    font-size: 14px;
+}
+
+.filter-header strong {
+    color: var(--rp-text);
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.filter-header span {
+    display: block;
+    margin-top: 2px;
+    color: var(--rp-muted);
+    font-size: 11px;
+}
+
 .filter-form {
     display: flex;
     align-items: end;
-    gap: 13px;
     flex-wrap: wrap;
+    gap: 13px;
 }
 
 .filter-field {
@@ -565,175 +614,234 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .filter-field label {
-    font-size: 11px;
-    font-weight: 800;
-    color: #64748b;
+    color: #667085;
+    font-size: 10px;
+    font-weight: 850;
     text-transform: uppercase;
-    letter-spacing: .04em;
+    letter-spacing: .055em;
 }
 
 .filter-field input {
-    min-width: 185px;
-    padding: 10px 12px;
-    border: 1px solid #dfe4ed;
-    border-radius: 8px;
-    color: #334155;
+    width: 205px;
+    min-height: 41px;
+    padding: 9px 12px;
+    color: #344054;
     background: #fff;
-    font-size: 13px;
+    border: 1px solid #dfe4ec;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 12px;
     outline: none;
-    transition: .2s;
+    transition: border-color .2s, box-shadow .2s;
 }
 
 .filter-field input:focus {
-    border-color: #7652f5;
-    box-shadow: 0 0 0 3px rgba(118, 82, 245, .09);
+    border-color: var(--rp-primary);
+    box-shadow: 0 0 0 3px rgba(112, 71, 235, .09);
 }
 
 .btn-report {
-    border: 0;
-    border-radius: 8px;
-    padding: 11px 17px;
-    background: #6d4aff;
-    color: #fff;
-    font-weight: 750;
-    cursor: pointer;
-    text-decoration: none;
     display: inline-flex;
-    align-items: center;
     justify-content: center;
-    gap: 7px;
+    align-items: center;
+    gap: 8px;
+    min-height: 41px;
+    padding: 10px 17px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--rp-primary);
+    color: #fff;
+    font-family: inherit;
     font-size: 12px;
-    transition: .2s;
+    font-weight: 800;
+    text-decoration: none;
+    cursor: pointer;
+    transition: .2s ease;
 }
 
 .btn-report:hover {
-    background: #5735e8;
     color: #fff;
+    background: var(--rp-primary-dark);
     transform: translateY(-1px);
 }
 
 .btn-reset {
-    background: #f1f5f9;
-    color: #475569;
+    color: #475467;
+    background: #f4f6fa;
+    border-color: #e9edf3;
 }
 
 .btn-reset:hover {
-    background: #e2e8f0;
-    color: #334155;
+    color: #344054;
+    background: #e9edf4;
 }
 
-/* Statistics */
+/* KPI Cards */
 
 .stats-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 16px;
-    margin-bottom: 20px;
+    gap: 15px;
+    margin-bottom: 19px;
 }
 
 .stat-card {
-    padding: 20px;
     position: relative;
     overflow: hidden;
-    transition: transform .2s, box-shadow .2s;
+    padding: 20px;
+    transition: transform .2s ease, box-shadow .2s ease;
 }
 
 .stat-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 9px 24px rgba(15, 23, 42, .065);
+    box-shadow: 0 9px 25px rgba(20, 30, 55, .07);
+}
+
+.stat-card::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--card-accent, #7047eb);
 }
 
 .stat-label {
-    color: #7b8798;
-    font-size: 11px;
-    font-weight: 800;
+    padding-right: 44px;
     margin-bottom: 13px;
+    color: #8490a3;
+    font-size: 10px;
+    font-weight: 850;
+    letter-spacing: .055em;
     text-transform: uppercase;
-    letter-spacing: .035em;
-    padding-right: 42px;
 }
 
 .stat-value {
+    color: var(--rp-text);
     font-size: 23px;
+    line-height: 1.35;
     font-weight: 850;
-    color: #172033;
+    letter-spacing: -.65px;
     overflow-wrap: anywhere;
-    letter-spacing: -.5px;
 }
 
 .stat-note {
-    font-size: 11px;
-    color: #94a3b8;
     margin-top: 8px;
+    color: #98a2b3;
+    font-size: 11px;
 }
 
 .stat-icon {
     position: absolute;
-    right: 17px;
     top: 17px;
+    right: 17px;
     width: 36px;
     height: 36px;
-    border-radius: 10px;
     display: grid;
     place-items: center;
-    font-size: 16px;
-    font-weight: 800;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 850;
 }
 
-.purple-icon { background: #f0ebff; color: #7047eb; }
-.green-icon { background: #e8f8ef; color: #159957; }
-.orange-icon { background: #fff3e5; color: #e58a22; }
-.red-icon { background: #fff0f0; color: #dc4b4b; }
-.blue-icon { background: #eaf3ff; color: #3478d4; }
+.purple-icon {
+    color: #7047eb;
+    background: #f1edff;
+}
 
-/* Main content grid */
+.green-icon {
+    color: #159957;
+    background: #e8f8ef;
+}
+
+.orange-icon {
+    color: #d98a25;
+    background: #fff4e5;
+}
+
+.red-icon {
+    color: #dc4b4b;
+    background: #fff0f0;
+}
+
+.blue-icon {
+    color: #3478d4;
+    background: #eaf3ff;
+}
+
+/* Main content */
 
 .content-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr);
-    gap: 20px;
-    margin-bottom: 22px;
+    grid-template-columns: minmax(0, 1.65fr) minmax(290px, 1fr);
+    gap: 19px;
+    margin-bottom: 21px;
 }
 
 .chart-wrap {
-    height: 300px;
     position: relative;
-    margin-top: 20px;
+    width: 100%;
+    height: 310px;
+    margin-top: 15px;
 }
 
-/* Breakdown */
+/* Payment methods */
 
 .breakdown-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 14px 0;
+    padding: 15px 0;
     border-bottom: 1px solid #f0f2f6;
-    font-size: 13px;
 }
 
 .breakdown-row:last-child {
     border-bottom: 0;
 }
 
-.breakdown-method {
-    color: #475569;
-    font-weight: 650;
-    text-transform: capitalize;
+.breakdown-left {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
 }
 
-.breakdown-amount {
-    font-weight: 800;
-    color: #172033;
-    white-space: nowrap;
+.breakdown-icon {
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border-radius: 9px;
+    color: var(--rp-primary);
+    background: #f3efff;
+    font-size: 12px;
+    font-weight: 850;
+    text-transform: uppercase;
+}
+
+.breakdown-method {
+    color: #475467;
+    font-size: 12px;
+    font-weight: 750;
+    text-transform: capitalize;
+    overflow-wrap: anywhere;
 }
 
 .breakdown-count {
     display: block;
-    color: #94a3b8;
-    font-size: 11px;
     margin-top: 4px;
+    color: #98a2b3;
+    font-size: 10px;
+}
+
+.breakdown-amount {
+    color: var(--rp-text);
+    font-size: 12px;
+    font-weight: 850;
+    white-space: nowrap;
 }
 
 /* Financial overview */
@@ -742,30 +850,30 @@ require_once __DIR__ . '/../../includes/header.php';
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
-    margin-top: 18px;
 }
 
 .financial-item {
-    padding: 16px;
-    background: #f8fafc;
+    padding: 17px;
+    background: #f8f9fc;
     border: 1px solid #edf0f5;
-    border-radius: 10px;
+    border-radius: 11px;
 }
 
 .financial-item span {
     display: block;
-    font-size: 10px;
-    font-weight: 800;
+    margin-bottom: 10px;
     color: #8490a2;
+    font-size: 10px;
+    font-weight: 850;
     text-transform: uppercase;
-    letter-spacing: .04em;
-    margin-bottom: 9px;
+    letter-spacing: .045em;
 }
 
 .financial-item strong {
+    display: block;
+    color: #263247;
     font-size: 17px;
     font-weight: 850;
-    color: #263247;
     overflow-wrap: anywhere;
 }
 
@@ -779,9 +887,13 @@ require_once __DIR__ . '/../../includes/header.php';
 
 .financial-note {
     margin: 15px 0 0;
+    padding: 12px 14px;
+    color: #7c8799;
+    background: #f8f9fc;
+    border-left: 3px solid #b9a5ff;
+    border-radius: 5px;
     font-size: 11px;
     line-height: 1.7;
-    color: #94a3b8;
 }
 
 /* Room analytics */
@@ -790,120 +902,134 @@ require_once __DIR__ . '/../../includes/header.php';
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
-    margin-bottom: 19px;
+    margin-bottom: 20px;
 }
 
 .room-summary-item {
-    padding: 15px;
-    background: #f8fafc;
+    padding: 16px;
+    background: #f8f9fc;
     border: 1px solid #edf0f5;
     border-radius: 10px;
 }
 
 .room-summary-item span {
     display: block;
-    font-size: 10px;
-    font-weight: 800;
-    color: #8490a2;
-    text-transform: uppercase;
-    letter-spacing: .04em;
     margin-bottom: 8px;
+    color: #8490a2;
+    font-size: 10px;
+    font-weight: 850;
+    text-transform: uppercase;
+    letter-spacing: .045em;
 }
 
 .room-summary-item strong {
     display: block;
     color: #263247;
-    font-size: 19px;
+    font-size: 20px;
     font-weight: 850;
 }
 
 .room-name {
-    color: #172033;
-    font-weight: 750;
+    color: #263247;
+    font-weight: 800;
 }
 
 .room-price {
     display: block;
-    color: #94a3b8;
-    font-size: 10px;
     margin-top: 4px;
+    color: #98a2b3;
+    font-size: 10px;
 }
 
 .room-status {
-    display: inline-block;
-    font-size: 10px;
-    font-weight: 750;
-    padding: 5px 9px;
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
     border-radius: 20px;
+    color: #475467;
+    background: #f1f3f7;
+    font-size: 10px;
+    font-weight: 800;
     text-transform: capitalize;
-    background: #f1f5f9;
-    color: #64748b;
+    white-space: nowrap;
 }
 
 .room-revenue {
-    color: #159957;
+    color: #159957 !important;
     font-weight: 850;
 }
 
 /* Tables */
 
 .table-wrap {
-    overflow-x: auto;
     width: 100%;
+    overflow-x: auto;
+    border: 1px solid #edf0f5;
+    border-radius: 10px;
 }
 
 .report-table {
     width: 100%;
-    border-collapse: collapse;
     min-width: 760px;
+    border-collapse: separate;
+    border-spacing: 0;
 }
 
 .report-table th {
+    padding: 13px 14px;
+    color: #7b8798;
+    background: #f8f9fc;
+    border-bottom: 1px solid #edf0f5;
     text-align: left;
-    padding: 12px 13px;
-    background: #f8fafc;
-    color: #718096;
     font-size: 10px;
     font-weight: 850;
+    letter-spacing: .055em;
     text-transform: uppercase;
-    letter-spacing: .045em;
     white-space: nowrap;
 }
 
 .report-table td {
-    padding: 13px;
+    padding: 14px;
+    color: #596579;
     border-bottom: 1px solid #f0f2f6;
-    font-size: 12px;
-    color: #526075;
+    font-size: 11px;
     vertical-align: middle;
 }
 
-.report-table tbody tr:hover {
-    background: #fbfcff;
+.report-table tbody tr {
+    transition: background .15s ease;
 }
 
-.report-table tr:last-child td {
+.report-table tbody tr:hover {
+    background: #fafaff;
+}
+
+.report-table tbody tr:last-child td {
     border-bottom: 0;
 }
 
 .table-primary {
-    color: #172033;
-    font-weight: 750;
+    color: #263247 !important;
+    font-weight: 800;
 }
 
 .table-muted {
     display: block;
-    color: #94a3b8;
-    font-size: 10px;
     margin-top: 4px;
+    color: #98a2b3;
+    font-size: 10px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
 }
 
 .status-pill {
-    display: inline-block;
-    padding: 5px 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 10px;
     border-radius: 20px;
     font-size: 10px;
-    font-weight: 800;
+    font-weight: 850;
     text-transform: capitalize;
     white-space: nowrap;
 }
@@ -928,22 +1054,27 @@ require_once __DIR__ . '/../../includes/header.php';
     background: #f1f5f9;
 }
 
+/* Empty states */
+
 .empty-state {
-    padding: 32px 15px;
+    padding: 34px 15px;
+    color: #98a2b3;
     text-align: center;
-    color: #94a3b8;
-    font-size: 12px;
+    font-size: 11px;
+    line-height: 1.6;
 }
 
 .empty-state strong {
     display: block;
-    color: #64748b;
     margin-bottom: 5px;
+    color: #667085;
+    font-size: 12px;
+    font-weight: 800;
 }
 
 /* Responsive */
 
-@media (max-width: 1200px) {
+@media (max-width: 1250px) {
     .stats-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -953,13 +1084,13 @@ require_once __DIR__ . '/../../includes/header.php';
     }
 }
 
-@media (max-width: 850px) {
-    .content-grid {
-        grid-template-columns: 1fr;
+@media (max-width: 900px) {
+    .report-page {
+        padding: 19px;
     }
 
-    .report-page {
-        padding: 18px;
+    .content-grid {
+        grid-template-columns: 1fr;
     }
 }
 
@@ -968,12 +1099,29 @@ require_once __DIR__ . '/../../includes/header.php';
         padding: 13px;
     }
 
+    .report-heading {
+        align-items: flex-start;
+    }
+
     .report-heading h1 {
         font-size: 22px;
     }
 
+    .heading-period {
+        width: 100%;
+    }
+
     .stats-grid {
         grid-template-columns: 1fr;
+        gap: 11px;
+    }
+
+    .stat-card {
+        padding: 18px;
+    }
+
+    .stat-value {
+        font-size: 21px;
     }
 
     .filter-form {
@@ -990,25 +1138,33 @@ require_once __DIR__ . '/../../includes/header.php';
     }
 
     .financial-overview {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .room-summary-grid {
         grid-template-columns: 1fr;
     }
 
-    .stat-value {
-        font-size: 21px;
-    }
-
     .report-card {
         padding: 16px;
+    }
+
+    .chart-wrap {
+        height: 260px;
+    }
+
+    .section-title {
+        align-items: flex-start;
     }
 }
 
 @media (max-width: 380px) {
     .financial-overview {
         grid-template-columns: 1fr;
+    }
+
+    .heading-period {
+        align-items: flex-start;
     }
 }
 </style>
@@ -1020,18 +1176,32 @@ require_once __DIR__ . '/../../includes/header.php';
     <div class="report-heading">
         <div>
             <h1>Revenue & Financial Reports</h1>
-            <p>Financial performance, room revenue and expense monitoring.</p>
+            <p>Monitor hotel revenue, expenses, payment activity and room performance.</p>
         </div>
 
         <div class="heading-period">
-            <span>Reporting Period:</span>
-            <?= revenueEscape($selectedPeriodLabel) ?>
+            <div class="period-icon">▦</div>
+            <div>
+                <div style="font-size:9px;color:#98a2b3;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">
+                    Reporting Period
+                </div>
+                <?= revenueEscape($selectedPeriodLabel) ?>
+            </div>
         </div>
     </div>
 
     <!-- DATE FILTER -->
 
     <div class="report-card filter-card">
+
+        <div class="filter-header">
+            <div class="filter-header-icon">⌕</div>
+            <div>
+                <strong>Report Filters</strong>
+                <span>Select a reporting period to review financial performance.</span>
+            </div>
+        </div>
+
         <form method="GET" class="filter-form">
 
             <div class="filter-field">
@@ -1059,7 +1229,8 @@ require_once __DIR__ . '/../../includes/header.php';
             </div>
 
             <button type="submit" class="btn-report">
-                Apply Filters
+                <span>Apply Filters</span>
+                <span>→</span>
             </button>
 
             <a href="revenue.php" class="btn-report btn-reset">
@@ -1073,7 +1244,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
     <div class="stats-grid">
 
-        <div class="stat-card">
+        <div class="stat-card" style="--card-accent:#7047eb;">
             <div class="stat-icon purple-icon">₹</div>
             <div class="stat-label">Selected Period Revenue</div>
             <div class="stat-value"><?= revenueMoney($selectedRevenue) ?></div>
@@ -1082,21 +1253,21 @@ require_once __DIR__ . '/../../includes/header.php';
             </div>
         </div>
 
-        <div class="stat-card">
+        <div class="stat-card" style="--card-accent:#159957;">
             <div class="stat-icon green-icon">↗</div>
             <div class="stat-label">Today's Revenue</div>
             <div class="stat-value"><?= revenueMoney($todayRevenue) ?></div>
             <div class="stat-note">Successful payments today</div>
         </div>
 
-        <div class="stat-card">
+        <div class="stat-card" style="--card-accent:#3478d4;">
             <div class="stat-icon blue-icon">▣</div>
             <div class="stat-label">This Month's Revenue</div>
             <div class="stat-value"><?= revenueMoney($monthlyRevenue) ?></div>
             <div class="stat-note">Successful payments this month</div>
         </div>
 
-        <div class="stat-card">
+        <div class="stat-card" style="--card-accent:#d98a25;">
             <div class="stat-icon orange-icon">◷</div>
             <div class="stat-label">Average Transaction</div>
             <div class="stat-value"><?= revenueMoney($averageTransaction) ?></div>
@@ -1109,28 +1280,28 @@ require_once __DIR__ . '/../../includes/header.php';
 
     <div class="stats-grid">
 
-        <div class="stat-card">
+        <div class="stat-card" style="--card-accent:#dc4b4b;">
             <div class="stat-icon red-icon">−</div>
             <div class="stat-label">Paid Expenses</div>
             <div class="stat-value"><?= revenueMoney($paidExpenses) ?></div>
             <div class="stat-note">Selected reporting period</div>
         </div>
 
-        <div class="stat-card">
+        <div class="stat-card" style="--card-accent:#d98a25;">
             <div class="stat-icon orange-icon">◷</div>
             <div class="stat-label">Pending Expenses</div>
             <div class="stat-value"><?= revenueMoney($pendingExpenses) ?></div>
             <div class="stat-note">Not deducted from surplus</div>
         </div>
 
-        <div class="stat-card">
+        <div class="stat-card" style="--card-accent:#3478d4;">
             <div class="stat-icon blue-icon">▤</div>
             <div class="stat-label">Today's Paid Expenses</div>
             <div class="stat-value"><?= revenueMoney($todayExpenses) ?></div>
             <div class="stat-note">Recorded for today</div>
         </div>
 
-        <div class="stat-card">
+        <div class="stat-card" style="--card-accent:#7047eb;">
             <div class="stat-icon purple-icon">▤</div>
             <div class="stat-label">This Month's Paid Expenses</div>
             <div class="stat-value"><?= revenueMoney($monthlyExpenses) ?></div>
@@ -1221,15 +1392,21 @@ require_once __DIR__ . '/../../includes/header.php';
 
                     <div class="breakdown-row">
 
-                        <div>
-                            <div class="breakdown-method">
-                                <?= revenueEscape($method['method']) ?>
+                        <div class="breakdown-left">
+                            <div class="breakdown-icon">
+                                <?= revenueEscape(substr((string)$method['method'], 0, 1)) ?>
                             </div>
 
-                            <span class="breakdown-count">
-                                <?= number_format((int)$method['transactions']) ?>
-                                transactions
-                            </span>
+                            <div>
+                                <div class="breakdown-method">
+                                    <?= revenueEscape($method['method']) ?>
+                                </div>
+
+                                <span class="breakdown-count">
+                                    <?= number_format((int)$method['transactions']) ?>
+                                    transactions
+                                </span>
+                            </div>
                         </div>
 
                         <div class="breakdown-amount">
@@ -1740,7 +1917,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 }
 
-            }   
+            }
 
         }
 

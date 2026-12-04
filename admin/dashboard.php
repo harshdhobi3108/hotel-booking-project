@@ -1,7 +1,8 @@
 
 <?php
 /* =========================================================
-   TIMEZONE & AUTHENTICATION
+   HOTEL LUX - PROFESSIONAL ROLE-BASED DASHBOARD
+   Timezone, Authentication & Database
 ========================================================= */
 
 date_default_timezone_set('Asia/Kolkata');
@@ -13,9 +14,10 @@ hotelLuxRequirePermission('dashboard');
 require_once __DIR__ . '/includes/db.php';
 
 /* =========================================================
-   STAFF ROLE
+   STAFF INFORMATION
 ========================================================= */
 
+$adminId = (int)($_SESSION['admin_id'] ?? 0);
 $adminName = $_SESSION['admin_name'] ?? 'Staff';
 $adminRole = $_SESSION['admin_role'] ?? 'admin';
 
@@ -35,6 +37,8 @@ $isReceptionist = $adminRole === 'receptionist';
 $isHousekeeping = $adminRole === 'housekeeping';
 $isAccountant = $adminRole === 'accountant';
 
+$isManagement = $isAdmin || $isManager;
+
 /* =========================================================
    PERMISSIONS
 ========================================================= */
@@ -47,8 +51,27 @@ $canViewRevenue = hotelLuxCanAccess('revenue');
 $canViewCalendar = hotelLuxCanAccess('calendar');
 $canViewStaff = hotelLuxCanAccess('staff');
 
+$canManageMaintenance = hotelLuxCanAccess('maintenance_manage');
+$canUpdateMaintenance = hotelLuxCanAccess('maintenance_update');
+
+/*
+   Different permission maps may use different names for
+   the receptionist's maintenance reporting permission.
+
+   Only an explicitly granted permission enables reporting.
+*/
+
+$canReportMaintenance =
+    hotelLuxCanAccess('maintenance_create') ||
+    hotelLuxCanAccess('maintenance_report');
+
+$canViewMaintenance =
+    $canManageMaintenance ||
+    $canUpdateMaintenance ||
+    $canReportMaintenance;
+
 /* =========================================================
-   HELPERS
+   HELPER FUNCTIONS
 ========================================================= */
 
 if (!function_exists('dashValue')) {
@@ -64,6 +87,26 @@ if (!function_exists('dashValue')) {
         $row = $result->fetch_assoc();
 
         return $row[$field] ?? 0;
+    }
+}
+
+if (!function_exists('dashRows')) {
+    function dashRows($conn, $sql)
+    {
+        $rows = [];
+
+        $result = $conn->query($sql);
+
+        if (!$result) {
+            error_log('HotelLux dashboard SQL error: ' . $conn->error);
+            return $rows;
+        }
+
+        while ($row = $result->fetch_assoc()) {
+            $rows[] = $row;
+        }
+
+        return $rows;
     }
 }
 
@@ -85,8 +128,44 @@ if (!function_exists('dashEscape')) {
     }
 }
 
+if (!function_exists('dashDate')) {
+    function dashDate($value, $format = 'd M Y')
+    {
+        if (empty($value)) {
+            return '—';
+        }
+
+        $timestamp = strtotime($value);
+
+        return $timestamp ? date($format, $timestamp) : '—';
+    }
+}
+
+if (!function_exists('dashStatusClass')) {
+    function dashStatusClass($status)
+    {
+        $status = strtolower(trim((string)$status));
+
+        $allowed = [
+            'open',
+            'assigned',
+            'in_progress',
+            'on_hold',
+            'completed',
+            'cancelled',
+            'confirmed',
+            'pending',
+            'expired'
+        ];
+
+        return in_array($status, $allowed, true)
+            ? $status
+            : 'other';
+    }
+}
+
 /* =========================================================
-   INDIAN DATE & GREETING
+   DATE & GREETING
 ========================================================= */
 
 $now = new DateTimeImmutable(
@@ -111,10 +190,11 @@ $chartStart = $now->modify('-6 days')->format('Y-m-d');
 $formattedDate = $now->format('l, d F Y');
 
 /* =========================================================
-   DEFAULT VALUES
+   DEFAULT METRICS
 ========================================================= */
 
 $totalCustomers = 0;
+
 $totalRooms = 0;
 $availableRooms = 0;
 
@@ -129,7 +209,27 @@ $todayRevenue = 0;
 $monthRevenue = 0;
 $totalPayments = 0;
 
+$totalMaintenance = 0;
+$openMaintenance = 0;
+$assignedMaintenance = 0;
+$inProgressMaintenance = 0;
+$onHoldMaintenance = 0;
+$completedMaintenance = 0;
+$overdueMaintenance = 0;
+$urgentMaintenance = 0;
+
+$myReportedMaintenance = 0;
+$myAssignedMaintenance = 0;
+$myOpenMaintenance = 0;
+$myInProgressMaintenance = 0;
+$myCompletedMaintenance = 0;
+
+$maintenanceEstimatedCost = 0;
+$maintenanceActualCost = 0;
+
 $recentBookings = [];
+$recentMaintenance = [];
+
 $chartLabels = [];
 $chartValues = [];
 
@@ -149,32 +249,25 @@ if ($canViewCustomers) {
    ROOM METRICS
 ========================================================= */
 
-if ($canViewRooms || $canViewAvailability) {
+/*
+   Housekeeping needs a basic room overview even when
+   it does not have permission to manage rooms.
+
+   This query exposes only aggregate room counts.
+*/
+
+$shouldLoadRoomOverview =
+    $canViewRooms ||
+    $canViewAvailability ||
+    $isHousekeeping ||
+    $isManagement;
+
+if ($shouldLoadRoomOverview) {
 
     $totalRooms = (int)dashValue(
         $conn,
         "SELECT COUNT(*) AS total FROM rooms"
     );
-
-    /*
-       DATE-BASED ROOM AVAILABILITY
-
-       Confirmed booking:
-       Blocks the room during its reservation dates.
-
-       Pending booking:
-       Blocks the room for 15 minutes only.
-
-       Cancelled / expired / other statuses:
-       Do not block the room.
-
-       Legacy rooms.status = 'booked':
-       Does not permanently block the room.
-
-       Administrative statuses:
-       Maintenance, inactive, disabled, etc.
-       remain unavailable.
-    */
 
     $availableRooms = (int)dashValue(
         $conn,
@@ -210,7 +303,6 @@ if ($canViewRooms || $canViewAvailability) {
                           NOW(),
                           INTERVAL 15 MINUTE
                       )
-
                   )
               )
         )
@@ -218,20 +310,20 @@ if ($canViewRooms || $canViewAvailability) {
     );
 }
 
+$availabilityPercentage = $totalRooms > 0
+    ? round(($availableRooms / $totalRooms) * 100)
+    : 0;
+
 /* =========================================================
    BOOKING METRICS
 ========================================================= */
 
 if ($canViewBookings) {
 
-    /* All reservation records */
-
     $totalOrders = (int)dashValue(
         $conn,
         "SELECT COUNT(*) AS total FROM orders"
     );
-
-    /* Confirmed reservations */
 
     $confirmedOrders = (int)dashValue(
         $conn,
@@ -241,13 +333,6 @@ if ($canViewBookings) {
         WHERE LOWER(TRIM(COALESCE(booking_status, ''))) = 'confirmed'
         "
     );
-
-    /*
-       Active pending reservations only.
-
-       Pending reservations created within the last
-       15 minutes are considered active payment holds.
-    */
 
     $pendingOrders = (int)dashValue(
         $conn,
@@ -259,8 +344,6 @@ if ($canViewBookings) {
         "
     );
 
-    /* Cancelled reservations */
-
     $cancelledOrders = (int)dashValue(
         $conn,
         "
@@ -269,15 +352,6 @@ if ($canViewBookings) {
         WHERE LOWER(TRIM(COALESCE(booking_status, ''))) = 'cancelled'
         "
     );
-
-    /*
-       Expired reservations:
-
-       1. Explicitly expired records.
-       2. Pending records older than 15 minutes.
-
-       Original database records are not modified.
-    */
 
     $expiredOrders = (int)dashValue(
         $conn,
@@ -339,8 +413,6 @@ if ($canViewRevenue) {
         "
     );
 
-    /* Revenue chart */
-
     $chartSql = "
         SELECT
             DATE(created_at) AS payment_date,
@@ -357,13 +429,13 @@ if ($canViewRevenue) {
         ORDER BY payment_date ASC
     ";
 
-    $chartResult = $conn->query($chartSql);
     $revenueByDate = [];
+
+    $chartResult = $conn->query($chartSql);
 
     if ($chartResult) {
 
         while ($row = $chartResult->fetch_assoc()) {
-
             $revenueByDate[$row['payment_date']] =
                 (float)$row['daily_total'];
         }
@@ -375,12 +447,294 @@ if ($canViewRevenue) {
 
     for ($i = 6; $i >= 0; $i--) {
 
-        $date = $now->modify("-$i days")->format('Y-m-d');
+        $dateObject = $now->modify("-$i days");
+        $date = $dateObject->format('Y-m-d');
 
-        $chartLabels[] = $now->modify("-$i days")->format('d M');
-
+        $chartLabels[] = $dateObject->format('d M');
         $chartValues[] = $revenueByDate[$date] ?? 0;
     }
+}
+
+/* =========================================================
+   MAINTENANCE METRICS
+========================================================= */
+
+/*
+   Access rules:
+
+   ADMIN / MANAGER:
+   All maintenance requests.
+
+   HOUSEKEEPING:
+   Only requests assigned to the logged-in staff member.
+
+   RECEPTIONIST:
+   Only requests reported by the logged-in staff member.
+
+   ACCOUNTANT:
+   No maintenance information.
+*/
+
+$maintenanceScope = '';
+
+if ($isManagement && $canManageMaintenance) {
+
+    $maintenanceScope = 'all';
+
+} elseif ($isHousekeeping && $canUpdateMaintenance) {
+
+    $maintenanceScope = 'assigned';
+
+} elseif ($isReceptionist && $canReportMaintenance) {
+
+    $maintenanceScope = 'reported';
+}
+
+if ($maintenanceScope !== '' && $adminId > 0) {
+
+    if ($maintenanceScope === 'all') {
+
+        $totalMaintenance = (int)dashValue(
+            $conn,
+            "SELECT COUNT(*) AS total FROM maintenance_requests"
+        );
+
+        $openMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE status = 'open'
+            "
+        );
+
+        $assignedMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE status = 'assigned'
+            "
+        );
+
+        $inProgressMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE status = 'in_progress'
+            "
+        );
+
+        $onHoldMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE status = 'on_hold'
+            "
+        );
+
+        $completedMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE status = 'completed'
+            "
+        );
+
+        $overdueMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE due_at IS NOT NULL
+              AND due_at < NOW()
+              AND status IN ('open', 'assigned', 'in_progress', 'on_hold')
+            "
+        );
+
+        $urgentMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE priority = 'urgent'
+              AND status NOT IN ('completed', 'cancelled')
+            "
+        );
+
+        $maintenanceEstimatedCost = (float)dashValue(
+            $conn,
+            "
+            SELECT COALESCE(SUM(estimated_cost), 0) AS total
+            FROM maintenance_requests
+            WHERE status NOT IN ('cancelled')
+            "
+        );
+
+        $maintenanceActualCost = (float)dashValue(
+            $conn,
+            "
+            SELECT COALESCE(SUM(actual_cost), 0) AS total
+            FROM maintenance_requests
+            WHERE status = 'completed'
+            "
+        );
+
+    } elseif ($maintenanceScope === 'assigned') {
+
+        $totalMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE assigned_to = $adminId
+            "
+        );
+
+        $myAssignedMaintenance = $totalMaintenance;
+
+        $myOpenMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE assigned_to = $adminId
+              AND status IN ('open', 'assigned')
+            "
+        );
+
+        $myInProgressMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE assigned_to = $adminId
+              AND status = 'in_progress'
+            "
+        );
+
+        $myCompletedMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE assigned_to = $adminId
+              AND status = 'completed'
+            "
+        );
+
+        $overdueMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE assigned_to = $adminId
+              AND due_at IS NOT NULL
+              AND due_at < NOW()
+              AND status IN ('open', 'assigned', 'in_progress', 'on_hold')
+            "
+        );
+
+    } elseif ($maintenanceScope === 'reported') {
+
+        $totalMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE reported_by = $adminId
+            "
+        );
+
+        $myReportedMaintenance = $totalMaintenance;
+
+        $myOpenMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE reported_by = $adminId
+              AND status IN ('open', 'assigned')
+            "
+        );
+
+        $myInProgressMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE reported_by = $adminId
+              AND status = 'in_progress'
+            "
+        );
+
+        $myCompletedMaintenance = (int)dashValue(
+            $conn,
+            "
+            SELECT COUNT(*) AS total
+            FROM maintenance_requests
+            WHERE reported_by = $adminId
+              AND status = 'completed'
+            "
+        );
+
+    }
+
+    /* Recent maintenance - strictly filtered by role */
+
+    $maintenanceWhere = '';
+
+    if ($maintenanceScope === 'assigned') {
+
+        $maintenanceWhere = "WHERE m.assigned_to = $adminId";
+
+    } elseif ($maintenanceScope === 'reported') {
+
+        $maintenanceWhere = "WHERE m.reported_by = $adminId";
+    }
+
+    $recentMaintenance = dashRows(
+        $conn,
+        "
+        SELECT
+            m.id,
+            m.request_code,
+            m.scope,
+            m.room_id,
+            m.title,
+            m.priority,
+            m.status,
+            m.due_at,
+            m.reported_at,
+            m.scheduled_start,
+            r.name AS room_name
+
+        FROM maintenance_requests m
+
+        LEFT JOIN rooms r
+            ON m.room_id = r.id
+
+        $maintenanceWhere
+
+        ORDER BY
+            CASE
+                WHEN m.status IN ('completed', 'cancelled') THEN 1
+                ELSE 0
+            END ASC,
+            CASE
+                WHEN m.priority = 'urgent' THEN 1
+                WHEN m.priority = 'high' THEN 2
+                WHEN m.priority = 'medium' THEN 3
+                ELSE 4
+            END ASC,
+            m.reported_at DESC
+
+        LIMIT 6
+        "
+    );
 }
 
 /* =========================================================
@@ -389,7 +743,9 @@ if ($canViewRevenue) {
 
 if ($canViewBookings) {
 
-    $recentSql = "
+    $recentBookings = dashRows(
+        $conn,
+        "
         SELECT
             o.id,
             o.user_name,
@@ -409,25 +765,12 @@ if ($canViewBookings) {
         ORDER BY o.created_at DESC
 
         LIMIT 6
-    ";
-
-    $recentResult = $conn->query($recentSql);
-
-    if ($recentResult) {
-
-        while ($row = $recentResult->fetch_assoc()) {
-
-            $recentBookings[] = $row;
-        }
-
-    } else {
-
-        error_log('HotelLux recent bookings error: ' . $conn->error);
-    }
+        "
+    );
 }
 
 /* =========================================================
-   PERCENTAGES
+   RESERVATION PERCENTAGES
 ========================================================= */
 
 $confirmedPercentage = $totalOrders > 0
@@ -446,13 +789,58 @@ $expiredPercentage = $totalOrders > 0
     ? round(($expiredOrders / $totalOrders) * 100)
     : 0;
 
-$availabilityPercentage = $totalRooms > 0
-    ? round(($availableRooms / $totalRooms) * 100)
-    : 0;
+/* =========================================================
+   DASHBOARD ALERTS
+========================================================= */
+
+$dashboardAlerts = [];
+
+if ($isManagement && $canManageMaintenance) {
+
+    if ($urgentMaintenance > 0) {
+        $dashboardAlerts[] = [
+            'type' => 'danger',
+            'icon' => 'fa-exclamation-triangle',
+            'title' => 'Urgent maintenance requests',
+            'message' => $urgentMaintenance . ' urgent request(s) require attention.'
+        ];
+    }
+
+    if ($overdueMaintenance > 0) {
+        $dashboardAlerts[] = [
+            'type' => 'warning',
+            'icon' => 'fa-clock',
+            'title' => 'Overdue maintenance',
+            'message' => $overdueMaintenance . ' active maintenance request(s) are past their due date.'
+        ];
+    }
+
+    if ($openMaintenance > 0) {
+        $dashboardAlerts[] = [
+            'type' => 'info',
+            'icon' => 'fa-tools',
+            'title' => 'Unassigned maintenance',
+            'message' => $openMaintenance . ' request(s) are waiting to be assigned.'
+        ];
+    }
+}
+
+if ($isHousekeeping && $canUpdateMaintenance && $overdueMaintenance > 0) {
+
+    $dashboardAlerts[] = [
+        'type' => 'warning',
+        'icon' => 'fa-clock',
+        'title' => 'Overdue assigned tasks',
+        'message' => $overdueMaintenance . ' of your assigned task(s) are overdue.'
+    ];
+}
 
 /* =========================================================
-   HEADER
+   MODULE LINKS
 ========================================================= */
+
+$maintenanceIndexUrl = '/hotel-booking/admin/modules/maintenance/index.php';
+$maintenanceCreateUrl = '/hotel-booking/admin/modules/maintenance/add.php';
 
 require_once __DIR__ . '/includes/header.php';
 ?>
@@ -468,7 +856,7 @@ require_once __DIR__ . '/includes/header.php';
     justify-content: space-between;
     align-items: center;
     gap: 20px;
-    margin-bottom: 28px;
+    margin-bottom: 26px;
     padding: 28px 30px;
     background: linear-gradient(115deg, #171b35, #29234c);
     border-radius: 16px;
@@ -575,6 +963,27 @@ require_once __DIR__ . '/includes/header.php';
     font-size: 15px;
     background: #f0edff;
     color: #6955bc;
+    flex-shrink: 0;
+}
+
+.dashboard-kpi-icon.green {
+    background: #e9f7ef;
+    color: #26945e;
+}
+
+.dashboard-kpi-icon.orange {
+    background: #fff4e4;
+    color: #bd811d;
+}
+
+.dashboard-kpi-icon.red {
+    background: #ffeded;
+    color: #ca5555;
+}
+
+.dashboard-kpi-icon.blue {
+    background: #eaf3ff;
+    color: #3975bc;
 }
 
 .dashboard-kpi-value {
@@ -710,6 +1119,62 @@ require_once __DIR__ . '/includes/header.php';
     font-size: 10px;
 }
 
+.dashboard-alert-list {
+    display: grid;
+    gap: 11px;
+}
+
+.dashboard-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 13px;
+    padding: 15px;
+    border-radius: 11px;
+    border: 1px solid #e9ebf1;
+    background: #fff;
+}
+
+.dashboard-alert-icon {
+    width: 35px;
+    height: 35px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    background: #f0edff;
+    color: #6955bc;
+}
+
+.dashboard-alert.warning .dashboard-alert-icon {
+    background: #fff4e4;
+    color: #bd811d;
+}
+
+.dashboard-alert.danger .dashboard-alert-icon {
+    background: #ffeded;
+    color: #ca5555;
+}
+
+.dashboard-alert.info .dashboard-alert-icon {
+    background: #eaf3ff;
+    color: #3975bc;
+}
+
+.dashboard-alert strong {
+    display: block;
+    color: #30384a;
+    font-size: 12px;
+    margin-bottom: 5px;
+}
+
+.dashboard-alert p {
+    margin: 0;
+    color: #858d9c;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
 .dashboard-table-wrap {
     width: 100%;
     overflow-x: auto;
@@ -765,12 +1230,15 @@ require_once __DIR__ . '/includes/header.php';
     text-transform: capitalize;
 }
 
-.dashboard-status.confirmed {
+.dashboard-status.confirmed,
+.dashboard-status.completed {
     background: #e8f7ef;
     color: #218653;
 }
 
-.dashboard-status.pending {
+.dashboard-status.pending,
+.dashboard-status.assigned,
+.dashboard-status.on_hold {
     background: #fff5df;
     color: #a87313;
 }
@@ -785,15 +1253,45 @@ require_once __DIR__ . '/includes/header.php';
     color: #697386;
 }
 
+.dashboard-status.open {
+    background: #eaf3ff;
+    color: #3975bc;
+}
+
+.dashboard-status.in_progress {
+    background: #f0edff;
+    color: #6955bc;
+}
+
 .dashboard-status.other {
     background: #eef0f5;
     color: #697386;
+}
+
+.dashboard-priority {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: capitalize;
+}
+
+.dashboard-priority.urgent,
+.dashboard-priority.high {
+    color: #c34d4d;
+}
+
+.dashboard-priority.medium {
+    color: #b07a1d;
+}
+
+.dashboard-priority.low {
+    color: #26945e;
 }
 
 .dashboard-view-link {
     color: #6955bc;
     text-decoration: none;
     font-weight: 650;
+    font-size: 12px;
 }
 
 .dashboard-view-link:hover {
@@ -805,6 +1303,19 @@ require_once __DIR__ . '/includes/header.php';
     text-align: center;
     color: #9299a8;
     font-size: 12px;
+}
+
+.dashboard-empty i {
+    display: block;
+    font-size: 25px;
+    margin-bottom: 10px;
+    color: #b6bac5;
+}
+
+.dashboard-summary-note {
+    font-size: 11px;
+    color: #9299a8;
+    line-height: 1.6;
 }
 
 @media (max-width: 1100px) {
@@ -889,16 +1400,54 @@ require_once __DIR__ . '/includes/header.php';
 
     </section>
 
-    <!-- OPERATIONS OVERVIEW -->
+    <!-- OPERATIONAL ALERTS -->
 
-    <?php if ($isAdmin || $isManager || $isReceptionist): ?>
+    <?php if (!empty($dashboardAlerts)): ?>
 
         <section class="dashboard-section">
 
             <div class="dashboard-section-header">
                 <div>
-                    <h2>Operations Overview</h2>
-                    <p>Current hotel operations and reservation statistics</p>
+                    <h2>Attention Required</h2>
+                    <p>Operational issues that may require your attention</p>
+                </div>
+            </div>
+
+            <div class="dashboard-alert-list">
+
+                <?php foreach ($dashboardAlerts as $alert): ?>
+
+                    <div class="dashboard-alert <?= dashEscape($alert['type']) ?>">
+
+                        <div class="dashboard-alert-icon">
+                            <i class="fas <?= dashEscape($alert['icon']) ?>"></i>
+                        </div>
+
+                        <div>
+                            <strong><?= dashEscape($alert['title']) ?></strong>
+                            <p><?= dashEscape($alert['message']) ?></p>
+                        </div>
+
+                    </div>
+
+                <?php endforeach; ?>
+
+            </div>
+
+        </section>
+
+    <?php endif; ?>
+
+    <!-- MANAGEMENT / RECEPTION OPERATIONS -->
+
+    <?php if ($isManagement || $isReceptionist): ?>
+
+        <section class="dashboard-section">
+
+            <div class="dashboard-section-header">
+                <div>
+                    <h2>Hotel Operations</h2>
+                    <p>Reservation and room performance overview</p>
                 </div>
             </div>
 
@@ -907,7 +1456,6 @@ require_once __DIR__ . '/includes/header.php';
                 <?php if ($canViewCustomers): ?>
 
                     <div class="dashboard-kpi">
-
                         <div class="dashboard-kpi-top">
                             <span class="dashboard-kpi-label">Total Customers</span>
                             <span class="dashboard-kpi-icon">
@@ -922,7 +1470,6 @@ require_once __DIR__ . '/includes/header.php';
                         <div class="dashboard-kpi-note">
                             Registered customer accounts
                         </div>
-
                     </div>
 
                 <?php endif; ?>
@@ -930,7 +1477,6 @@ require_once __DIR__ . '/includes/header.php';
                 <?php if ($canViewRooms || $canViewAvailability): ?>
 
                     <div class="dashboard-kpi">
-
                         <div class="dashboard-kpi-top">
                             <span class="dashboard-kpi-label">Room Inventory</span>
                             <span class="dashboard-kpi-icon">
@@ -943,16 +1489,14 @@ require_once __DIR__ . '/includes/header.php';
                         </div>
 
                         <div class="dashboard-kpi-note">
-                            Total rooms registered
+                            Total registered rooms
                         </div>
-
                     </div>
 
                     <div class="dashboard-kpi">
-
                         <div class="dashboard-kpi-top">
                             <span class="dashboard-kpi-label">Available Rooms Today</span>
-                            <span class="dashboard-kpi-icon">
+                            <span class="dashboard-kpi-icon green">
                                 <i class="fas fa-door-open"></i>
                             </span>
                         </div>
@@ -964,7 +1508,6 @@ require_once __DIR__ . '/includes/header.php';
                         <div class="dashboard-kpi-note">
                             <?= $availabilityPercentage ?>% of room inventory
                         </div>
-
                     </div>
 
                 <?php endif; ?>
@@ -972,7 +1515,6 @@ require_once __DIR__ . '/includes/header.php';
                 <?php if ($canViewBookings): ?>
 
                     <div class="dashboard-kpi">
-
                         <div class="dashboard-kpi-top">
                             <span class="dashboard-kpi-label">Total Reservations</span>
                             <span class="dashboard-kpi-icon">
@@ -987,14 +1529,12 @@ require_once __DIR__ . '/includes/header.php';
                         <div class="dashboard-kpi-note">
                             All recorded reservations
                         </div>
-
                     </div>
 
                     <div class="dashboard-kpi">
-
                         <div class="dashboard-kpi-top">
                             <span class="dashboard-kpi-label">Confirmed Reservations</span>
-                            <span class="dashboard-kpi-icon">
+                            <span class="dashboard-kpi-icon green">
                                 <i class="fas fa-check-circle"></i>
                             </span>
                         </div>
@@ -1006,14 +1546,12 @@ require_once __DIR__ . '/includes/header.php';
                         <div class="dashboard-kpi-note">
                             <?= $confirmedPercentage ?>% of total reservations
                         </div>
-
                     </div>
 
                     <div class="dashboard-kpi">
-
                         <div class="dashboard-kpi-top">
                             <span class="dashboard-kpi-label">Active Pending Holds</span>
-                            <span class="dashboard-kpi-icon">
+                            <span class="dashboard-kpi-icon orange">
                                 <i class="fas fa-clock"></i>
                             </span>
                         </div>
@@ -1023,16 +1561,14 @@ require_once __DIR__ . '/includes/header.php';
                         </div>
 
                         <div class="dashboard-kpi-note">
-                            Pending reservations within 15 minutes
+                            Pending payment holds within 15 minutes
                         </div>
-
                     </div>
 
                     <div class="dashboard-kpi">
-
                         <div class="dashboard-kpi-top">
                             <span class="dashboard-kpi-label">Cancelled Reservations</span>
-                            <span class="dashboard-kpi-icon">
+                            <span class="dashboard-kpi-icon red">
                                 <i class="fas fa-ban"></i>
                             </span>
                         </div>
@@ -1042,13 +1578,11 @@ require_once __DIR__ . '/includes/header.php';
                         </div>
 
                         <div class="dashboard-kpi-note">
-                            Reservations cancelled by customers or staff
+                            Cancelled reservation records
                         </div>
-
                     </div>
 
                     <div class="dashboard-kpi">
-
                         <div class="dashboard-kpi-top">
                             <span class="dashboard-kpi-label">Expired Reservations</span>
                             <span class="dashboard-kpi-icon">
@@ -1061,9 +1595,8 @@ require_once __DIR__ . '/includes/header.php';
                         </div>
 
                         <div class="dashboard-kpi-note">
-                            Expired bookings and abandoned payment holds
+                            Expired reservations and abandoned holds
                         </div>
-
                     </div>
 
                 <?php endif; ?>
@@ -1074,7 +1607,7 @@ require_once __DIR__ . '/includes/header.php';
 
     <?php endif; ?>
 
-    <!-- HOUSEKEEPING DASHBOARD -->
+    <!-- HOUSEKEEPING OVERVIEW -->
 
     <?php if ($isHousekeeping): ?>
 
@@ -1082,15 +1615,14 @@ require_once __DIR__ . '/includes/header.php';
 
             <div class="dashboard-section-header">
                 <div>
-                    <h2>Room Overview</h2>
-                    <p>Room inventory information for housekeeping operations</p>
+                    <h2>Housekeeping Overview</h2>
+                    <p>Your assigned work and room inventory summary</p>
                 </div>
             </div>
 
             <div class="dashboard-kpi-grid">
 
                 <div class="dashboard-kpi">
-
                     <div class="dashboard-kpi-top">
                         <span class="dashboard-kpi-label">Total Rooms</span>
                         <span class="dashboard-kpi-icon">
@@ -1103,16 +1635,14 @@ require_once __DIR__ . '/includes/header.php';
                     </div>
 
                     <div class="dashboard-kpi-note">
-                        Registered room inventory
+                        Registered hotel room inventory
                     </div>
-
                 </div>
 
                 <div class="dashboard-kpi">
-
                     <div class="dashboard-kpi-top">
                         <span class="dashboard-kpi-label">Available Rooms Today</span>
-                        <span class="dashboard-kpi-icon">
+                        <span class="dashboard-kpi-icon green">
                             <i class="fas fa-door-open"></i>
                         </span>
                     </div>
@@ -1122,10 +1652,64 @@ require_once __DIR__ . '/includes/header.php';
                     </div>
 
                     <div class="dashboard-kpi-note">
-                        Based on today's reservation dates
+                        Based on reservation dates
+                    </div>
+                </div>
+
+                <?php if ($maintenanceScope === 'assigned'): ?>
+
+                    <div class="dashboard-kpi">
+                        <div class="dashboard-kpi-top">
+                            <span class="dashboard-kpi-label">Assigned Tasks</span>
+                            <span class="dashboard-kpi-icon">
+                                <i class="fas fa-clipboard-list"></i>
+                            </span>
+                        </div>
+
+                        <div class="dashboard-kpi-value">
+                            <?= number_format($myAssignedMaintenance) ?>
+                        </div>
+
+                        <div class="dashboard-kpi-note">
+                            Maintenance requests assigned to you
+                        </div>
                     </div>
 
-                </div>
+                    <div class="dashboard-kpi">
+                        <div class="dashboard-kpi-top">
+                            <span class="dashboard-kpi-label">Active Tasks</span>
+                            <span class="dashboard-kpi-icon orange">
+                                <i class="fas fa-tools"></i>
+                            </span>
+                        </div>
+
+                        <div class="dashboard-kpi-value">
+                            <?= number_format($myOpenMaintenance + $myInProgressMaintenance) ?>
+                        </div>
+
+                        <div class="dashboard-kpi-note">
+                            Tasks waiting or currently in progress
+                        </div>
+                    </div>
+
+                    <div class="dashboard-kpi">
+                        <div class="dashboard-kpi-top">
+                            <span class="dashboard-kpi-label">Completed Tasks</span>
+                            <span class="dashboard-kpi-icon green">
+                                <i class="fas fa-check-circle"></i>
+                            </span>
+                        </div>
+
+                        <div class="dashboard-kpi-value">
+                            <?= number_format($myCompletedMaintenance) ?>
+                        </div>
+
+                        <div class="dashboard-kpi-note">
+                            Your completed maintenance requests
+                        </div>
+                    </div>
+
+                <?php endif; ?>
 
             </div>
 
@@ -1133,7 +1717,7 @@ require_once __DIR__ . '/includes/header.php';
 
     <?php endif; ?>
 
-    <!-- ACCOUNTANT DASHBOARD -->
+    <!-- ACCOUNTANT OVERVIEW -->
 
     <?php if ($isAccountant): ?>
 
@@ -1142,14 +1726,13 @@ require_once __DIR__ . '/includes/header.php';
             <div class="dashboard-section-header">
                 <div>
                     <h2>Financial Overview</h2>
-                    <p>Payment and revenue performance</p>
+                    <p>Payment collection and revenue performance</p>
                 </div>
             </div>
 
             <div class="dashboard-kpi-grid">
 
                 <div class="dashboard-kpi">
-
                     <div class="dashboard-kpi-top">
                         <span class="dashboard-kpi-label">Total Collected Revenue</span>
                         <span class="dashboard-kpi-icon">
@@ -1164,14 +1747,12 @@ require_once __DIR__ . '/includes/header.php';
                     <div class="dashboard-kpi-note">
                         Successful paid transactions
                     </div>
-
                 </div>
 
                 <div class="dashboard-kpi">
-
                     <div class="dashboard-kpi-top">
                         <span class="dashboard-kpi-label">Today's Revenue</span>
-                        <span class="dashboard-kpi-icon">
+                        <span class="dashboard-kpi-icon green">
                             <i class="fas fa-calendar-day"></i>
                         </span>
                     </div>
@@ -1183,11 +1764,9 @@ require_once __DIR__ . '/includes/header.php';
                     <div class="dashboard-kpi-note">
                         Payments received today
                     </div>
-
                 </div>
 
                 <div class="dashboard-kpi">
-
                     <div class="dashboard-kpi-top">
                         <span class="dashboard-kpi-label">Monthly Revenue</span>
                         <span class="dashboard-kpi-icon">
@@ -1202,14 +1781,12 @@ require_once __DIR__ . '/includes/header.php';
                     <div class="dashboard-kpi-note">
                         Payments received this month
                     </div>
-
                 </div>
 
                 <div class="dashboard-kpi">
-
                     <div class="dashboard-kpi-top">
                         <span class="dashboard-kpi-label">Successful Payments</span>
-                        <span class="dashboard-kpi-icon">
+                        <span class="dashboard-kpi-icon blue">
                             <i class="fas fa-receipt"></i>
                         </span>
                     </div>
@@ -1221,7 +1798,445 @@ require_once __DIR__ . '/includes/header.php';
                     <div class="dashboard-kpi-note">
                         Transactions marked as paid
                     </div>
+                </div>
 
+            </div>
+
+        </section>
+
+    <?php endif; ?>
+
+    <!-- MAINTENANCE MANAGEMENT OVERVIEW -->
+
+    <?php if ($maintenanceScope === 'all'): ?>
+
+        <section class="dashboard-section">
+
+            <div class="dashboard-section-header">
+
+                <div>
+                    <h2>Maintenance Operations</h2>
+                    <p>Property maintenance workload and service performance</p>
+                </div>
+
+                <a href="<?= dashEscape($maintenanceIndexUrl) ?>"
+                   class="dashboard-view-link">
+                    Open Maintenance
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+
+            </div>
+
+            <div class="dashboard-kpi-grid">
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Total Requests</span>
+                        <span class="dashboard-kpi-icon">
+                            <i class="fas fa-clipboard-list"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($totalMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        All maintenance records
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Open Requests</span>
+                        <span class="dashboard-kpi-icon blue">
+                            <i class="fas fa-inbox"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($openMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        Waiting for assignment
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Assigned Requests</span>
+                        <span class="dashboard-kpi-icon">
+                            <i class="fas fa-user-check"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($assignedMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        Assigned to maintenance staff
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">In Progress</span>
+                        <span class="dashboard-kpi-icon">
+                            <i class="fas fa-tools"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($inProgressMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        Currently being worked on
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">On Hold</span>
+                        <span class="dashboard-kpi-icon orange">
+                            <i class="fas fa-pause-circle"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($onHoldMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        Temporarily paused requests
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Completed Requests</span>
+                        <span class="dashboard-kpi-icon green">
+                            <i class="fas fa-check-circle"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($completedMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        Successfully completed requests
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Overdue Requests</span>
+                        <span class="dashboard-kpi-icon red">
+                            <i class="fas fa-clock"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($overdueMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        Active requests past their due date
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Urgent Requests</span>
+                        <span class="dashboard-kpi-icon red">
+                            <i class="fas fa-exclamation-triangle"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($urgentMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        Unresolved urgent-priority requests
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- MAINTENANCE FINANCIAL SUMMARY -->
+
+        <section class="dashboard-section">
+
+            <div class="dashboard-content-grid">
+
+                <div class="dashboard-panel">
+
+                    <h3>Maintenance Cost Summary</h3>
+
+                    <p class="dashboard-panel-subtitle">
+                        Estimated and recorded maintenance expenditure
+                    </p>
+
+                    <div class="dashboard-status-row">
+                        <div class="dashboard-status-info">
+                            <span>Estimated Cost</span>
+                            <strong><?= money($maintenanceEstimatedCost) ?></strong>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-status-row">
+                        <div class="dashboard-status-info">
+                            <span>Actual Cost of Completed Work</span>
+                            <strong><?= money($maintenanceActualCost) ?></strong>
+                        </div>
+                    </div>
+
+                    <p class="dashboard-summary-note">
+                        Actual cost includes completed requests only.
+                        These figures are maintenance records, not total hotel expenses.
+                    </p>
+
+                </div>
+
+                <div class="dashboard-panel">
+
+                    <h3>Maintenance Workload</h3>
+
+                    <p class="dashboard-panel-subtitle">
+                        Current distribution of maintenance requests
+                    </p>
+
+                    <?php
+                    $maintenanceActive =
+                        $openMaintenance +
+                        $assignedMaintenance +
+                        $inProgressMaintenance +
+                        $onHoldMaintenance;
+                    ?>
+
+                    <div class="dashboard-status-row">
+                        <div class="dashboard-status-info">
+                            <span>Active Requests</span>
+                            <strong><?= number_format($maintenanceActive) ?></strong>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-status-row">
+                        <div class="dashboard-status-info">
+                            <span>Completed Requests</span>
+                            <strong><?= number_format($completedMaintenance) ?></strong>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-status-row">
+                        <div class="dashboard-status-info">
+                            <span>Unresolved Urgent</span>
+                            <strong><?= number_format($urgentMaintenance) ?></strong>
+                        </div>
+                    </div>
+
+                    <a href="<?= dashEscape($maintenanceIndexUrl) ?>"
+                       class="dashboard-view-link">
+                        Review Maintenance Requests
+                        <i class="fas fa-arrow-right"></i>
+                    </a>
+
+                </div>
+
+            </div>
+
+        </section>
+
+    <?php endif; ?>
+
+    <!-- RECEPTIONIST MAINTENANCE SUMMARY -->
+
+    <?php if ($maintenanceScope === 'reported'): ?>
+
+        <section class="dashboard-section">
+
+            <div class="dashboard-section-header">
+                <div>
+                    <h2>My Maintenance Reports</h2>
+                    <p>Track the maintenance issues you have reported</p>
+                </div>
+
+                <a href="<?= dashEscape($maintenanceCreateUrl) ?>"
+                   class="dashboard-view-link">
+                    Report an Issue
+                    <i class="fas fa-plus"></i>
+                </a>
+            </div>
+
+            <div class="dashboard-kpi-grid">
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">My Reports</span>
+                        <span class="dashboard-kpi-icon">
+                            <i class="fas fa-clipboard-list"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($myReportedMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        Maintenance issues reported by you
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Awaiting Action</span>
+                        <span class="dashboard-kpi-icon orange">
+                            <i class="fas fa-clock"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($myOpenMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        Open or assigned reports
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">In Progress</span>
+                        <span class="dashboard-kpi-icon">
+                            <i class="fas fa-tools"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($myInProgressMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        Reports currently being handled
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Completed Reports</span>
+                        <span class="dashboard-kpi-icon green">
+                            <i class="fas fa-check-circle"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($myCompletedMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        Successfully resolved reports
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+    <?php endif; ?>
+
+    <!-- HOUSEKEEPING MAINTENANCE SUMMARY -->
+
+    <?php if ($maintenanceScope === 'assigned'): ?>
+
+        <section class="dashboard-section">
+
+            <div class="dashboard-section-header">
+                <div>
+                    <h2>My Assigned Maintenance Tasks</h2>
+                    <p>Work assigned to your staff account</p>
+                </div>
+
+                <a href="<?= dashEscape($maintenanceIndexUrl) ?>"
+                   class="dashboard-view-link">
+                    View My Tasks
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+            </div>
+
+            <div class="dashboard-kpi-grid">
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Assigned Tasks</span>
+                        <span class="dashboard-kpi-icon">
+                            <i class="fas fa-clipboard-list"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($myAssignedMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        All requests assigned to you
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Waiting / Assigned</span>
+                        <span class="dashboard-kpi-icon orange">
+                            <i class="fas fa-hourglass-half"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($myOpenMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        Tasks awaiting work
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">In Progress</span>
+                        <span class="dashboard-kpi-icon">
+                            <i class="fas fa-tools"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($myInProgressMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        Tasks currently being handled
+                    </div>
+                </div>
+
+                <div class="dashboard-kpi">
+                    <div class="dashboard-kpi-top">
+                        <span class="dashboard-kpi-label">Completed Tasks</span>
+                        <span class="dashboard-kpi-icon green">
+                            <i class="fas fa-check-circle"></i>
+                        </span>
+                    </div>
+
+                    <div class="dashboard-kpi-value">
+                        <?= number_format($myCompletedMaintenance) ?>
+                    </div>
+
+                    <div class="dashboard-kpi-note">
+                        Your completed tasks
+                    </div>
                 </div>
 
             </div>
@@ -1297,10 +2312,8 @@ require_once __DIR__ . '/includes/header.php';
 
                     <a href="/hotel-booking/admin/modules/revenue/index.php"
                        class="dashboard-view-link">
-
                         View Revenue Reports
                         <i class="fas fa-arrow-right"></i>
-
                     </a>
 
                 </div>
@@ -1326,89 +2339,57 @@ require_once __DIR__ . '/includes/header.php';
 
             <div class="dashboard-panel">
 
-                <!-- CONFIRMED -->
+                <?php
+                $reservationStatuses = [
+                    [
+                        'label' => 'Confirmed Reservations',
+                        'count' => $confirmedOrders,
+                        'percentage' => $confirmedPercentage,
+                        'color' => '#36a875'
+                    ],
+                    [
+                        'label' => 'Active Pending Holds',
+                        'count' => $pendingOrders,
+                        'percentage' => $pendingPercentage,
+                        'color' => '#e3aa45'
+                    ],
+                    [
+                        'label' => 'Cancelled Reservations',
+                        'count' => $cancelledOrders,
+                        'percentage' => $cancelledPercentage,
+                        'color' => '#d96a6a'
+                    ],
+                    [
+                        'label' => 'Expired Reservations',
+                        'count' => $expiredOrders,
+                        'percentage' => $expiredPercentage,
+                        'color' => '#8992a3'
+                    ]
+                ];
+                ?>
 
-                <div class="dashboard-status-row">
+                <?php foreach ($reservationStatuses as $item): ?>
 
-                    <div class="dashboard-status-info">
-                        <span>Confirmed Reservations</span>
+                    <div class="dashboard-status-row">
 
-                        <strong>
-                            <?= number_format($confirmedOrders) ?>
-                            (<?= $confirmedPercentage ?>%)
-                        </strong>
-                    </div>
+                        <div class="dashboard-status-info">
+                            <span><?= dashEscape($item['label']) ?></span>
 
-                    <div class="dashboard-progress">
-                        <div class="dashboard-progress-fill"
-                             style="width:<?= $confirmedPercentage ?>%;background:#36a875;">
+                            <strong>
+                                <?= number_format($item['count']) ?>
+                                (<?= $item['percentage'] ?>%)
+                            </strong>
                         </div>
-                    </div>
 
-                </div>
-
-                <!-- ACTIVE PENDING -->
-
-                <div class="dashboard-status-row">
-
-                    <div class="dashboard-status-info">
-                        <span>Active Pending Holds</span>
-
-                        <strong>
-                            <?= number_format($pendingOrders) ?>
-                            (<?= $pendingPercentage ?>%)
-                        </strong>
-                    </div>
-
-                    <div class="dashboard-progress">
-                        <div class="dashboard-progress-fill"
-                             style="width:<?= $pendingPercentage ?>%;background:#e3aa45;">
+                        <div class="dashboard-progress">
+                            <div class="dashboard-progress-fill"
+                                 style="width:<?= (int)$item['percentage'] ?>%;background:<?= dashEscape($item['color']) ?>;">
+                            </div>
                         </div>
+
                     </div>
 
-                </div>
-
-                <!-- CANCELLED -->
-
-                <div class="dashboard-status-row">
-
-                    <div class="dashboard-status-info">
-                        <span>Cancelled Reservations</span>
-
-                        <strong>
-                            <?= number_format($cancelledOrders) ?>
-                            (<?= $cancelledPercentage ?>%)
-                        </strong>
-                    </div>
-
-                    <div class="dashboard-progress">
-                        <div class="dashboard-progress-fill"
-                             style="width:<?= $cancelledPercentage ?>%;background:#d96a6a;">
-                        </div>
-                    </div>
-
-                </div>
-
-                <!-- EXPIRED -->
-
-                <div class="dashboard-status-row" style="margin-bottom:0;">
-
-                    <div class="dashboard-status-info">
-                        <span>Expired Reservations</span>
-
-                        <strong>
-                            <?= number_format($expiredOrders) ?>
-                            (<?= $expiredPercentage ?>%)
-                        </strong>
-                    </div>
-
-                    <div class="dashboard-progress">
-                        <div class="dashboard-progress-fill"
-                             style="width:<?= $expiredPercentage ?>%;background:#8992a3;">
-                        </div>
-                    </div>
-
-                </div>
+                <?php endforeach; ?>
 
             </div>
 
@@ -1555,9 +2536,187 @@ require_once __DIR__ . '/includes/header.php';
 
             <?php endif; ?>
 
+            <?php if ($canManageMaintenance || $canUpdateMaintenance): ?>
+
+                <a href="<?= dashEscape($maintenanceIndexUrl) ?>"
+                   class="dashboard-quick-link">
+
+                    <span class="dashboard-quick-icon">
+                        <i class="fas fa-tools"></i>
+                    </span>
+
+                    <span>
+                        <strong>Maintenance Tasks</strong>
+                        <small>
+                            <?= $canManageMaintenance
+                                ? 'Manage property maintenance'
+                                : 'View your assigned tasks' ?>
+                        </small>
+                    </span>
+
+                </a>
+
+            <?php endif; ?>
+
+            <?php if ($isReceptionist && $canReportMaintenance): ?>
+
+                <a href="<?= dashEscape($maintenanceCreateUrl) ?>"
+                   class="dashboard-quick-link">
+
+                    <span class="dashboard-quick-icon">
+                        <i class="fas fa-plus-circle"></i>
+                    </span>
+
+                    <span>
+                        <strong>Report Maintenance</strong>
+                        <small>Submit a new maintenance issue</small>
+                    </span>
+
+                </a>
+
+            <?php endif; ?>
+
         </div>
 
     </section>
+
+    <!-- RECENT MAINTENANCE -->
+
+    <?php if ($maintenanceScope !== ''): ?>
+
+        <section class="dashboard-section">
+
+            <div class="dashboard-section-header">
+
+                <div>
+                    <h2>
+                        <?php if ($maintenanceScope === 'all'): ?>
+                            Recent Maintenance Requests
+                        <?php elseif ($maintenanceScope === 'assigned'): ?>
+                            My Recent Tasks
+                        <?php else: ?>
+                            My Recent Reports
+                        <?php endif; ?>
+                    </h2>
+
+                    <p>
+                        Latest maintenance activity available to your account
+                    </p>
+                </div>
+
+                <a href="<?= dashEscape($maintenanceIndexUrl) ?>"
+                   class="dashboard-view-link">
+
+                    View All
+                    <i class="fas fa-arrow-right"></i>
+
+                </a>
+
+            </div>
+
+            <div class="dashboard-panel" style="padding:0;">
+
+                <?php if (!empty($recentMaintenance)): ?>
+
+                    <div class="dashboard-table-wrap">
+
+                        <table class="dashboard-table">
+
+                            <thead>
+                                <tr>
+                                    <th>Request ID</th>
+                                    <th>Issue</th>
+                                    <th>Location</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th>Reported</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                <?php foreach ($recentMaintenance as $maintenance): ?>
+
+                                    <?php
+                                    $maintenanceStatus = strtolower(
+                                        trim($maintenance['status'] ?? '')
+                                    );
+
+                                    $maintenancePriority = strtolower(
+                                        trim($maintenance['priority'] ?? 'medium')
+                                    );
+
+                                    $location = $maintenance['scope'] === 'property'
+                                        ? 'Entire Property'
+                                        : ($maintenance['room_name'] ?: 'Room unavailable');
+                                    ?>
+
+                                    <tr>
+
+                                        <td>
+                                            <strong>
+                                                <?= dashEscape($maintenance['request_code']) ?>
+                                            </strong>
+                                        </td>
+
+                                        <td>
+                                            <div class="dashboard-guest-name">
+                                                <?= dashEscape($maintenance['title']) ?>
+                                            </div>
+                                        </td>
+
+                                        <td>
+                                            <?= dashEscape($location) ?>
+                                        </td>
+
+                                        <td>
+                                            <span class="dashboard-priority <?= dashEscape($maintenancePriority) ?>">
+                                                <?= dashEscape(ucfirst($maintenancePriority)) ?>
+                                            </span>
+                                        </td>
+
+                                        <td>
+                                            <span class="dashboard-status <?= dashEscape(dashStatusClass($maintenanceStatus)) ?>">
+                                                <?= dashEscape(str_replace('_', ' ', $maintenanceStatus)) ?>
+                                            </span>
+                                        </td>
+
+                                        <td>
+                                            <?= dashDate($maintenance['reported_at']) ?>
+                                        </td>
+
+                                        <td>
+                                            <a href="<?= dashEscape($maintenanceIndexUrl) ?>"
+                                               class="dashboard-view-link">
+                                                View
+                                            </a>
+                                        </td>
+
+                                    </tr>
+
+                                <?php endforeach; ?>
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                <?php else: ?>
+
+                    <div class="dashboard-empty">
+                        <i class="fas fa-tools"></i>
+                        No maintenance requests found.
+                    </div>
+
+                <?php endif; ?>
+
+            </div>
+
+        </section>
+
+    <?php endif; ?>
 
     <!-- RECENT RESERVATIONS -->
 
@@ -1611,23 +2770,14 @@ require_once __DIR__ . '/includes/header.php';
                                 <?php foreach ($recentBookings as $booking): ?>
 
                                     <?php
-
                                     $status = strtolower(
                                         trim($booking['booking_status'] ?? '')
                                     );
-
-                                    $statusClass = in_array(
-                                        $status,
-                                        ['confirmed', 'pending', 'cancelled', 'expired'],
-                                        true
-                                    ) ? $status : 'other';
-
                                     ?>
 
                                     <tr>
 
                                         <td>
-
                                             <div class="dashboard-guest-name">
                                                 <?= dashEscape($booking['user_name']) ?>
                                             </div>
@@ -1635,7 +2785,6 @@ require_once __DIR__ . '/includes/header.php';
                                             <div class="dashboard-guest-email">
                                                 <?= dashEscape($booking['email']) ?>
                                             </div>
-
                                         </td>
 
                                         <td>
@@ -1645,15 +2794,11 @@ require_once __DIR__ . '/includes/header.php';
                                         </td>
 
                                         <td>
-                                            <?= !empty($booking['booking_date'])
-                                                ? date('d M Y', strtotime($booking['booking_date']))
-                                                : '—' ?>
+                                            <?= dashDate($booking['booking_date']) ?>
                                         </td>
 
                                         <td>
-                                            <?= !empty($booking['check_out'])
-                                                ? date('d M Y', strtotime($booking['check_out']))
-                                                : '—' ?>
+                                            <?= dashDate($booking['check_out']) ?>
                                         </td>
 
                                         <?php if ($canViewRevenue): ?>
@@ -1667,22 +2812,16 @@ require_once __DIR__ . '/includes/header.php';
                                         <?php endif; ?>
 
                                         <td>
-
-                                            <span class="dashboard-status <?= dashEscape($statusClass) ?>">
+                                            <span class="dashboard-status <?= dashEscape(dashStatusClass($status)) ?>">
                                                 <?= dashEscape($status ?: 'Unknown') ?>
                                             </span>
-
                                         </td>
 
                                         <td>
-
                                             <a class="dashboard-view-link"
                                                href="/hotel-booking/admin/modules/bookings/view.php?id=<?= (int)$booking['id'] ?>">
-
                                                 View
-
                                             </a>
-
                                         </td>
 
                                     </tr>
@@ -1698,13 +2837,8 @@ require_once __DIR__ . '/includes/header.php';
                 <?php else: ?>
 
                     <div class="dashboard-empty">
-
-                        <i class="fas fa-calendar-times"
-                           style="font-size:25px;margin-bottom:10px;display:block;">
-                        </i>
-
+                        <i class="fas fa-calendar-times"></i>
                         No reservations found.
-
                     </div>
 
                 <?php endif; ?>
@@ -1717,7 +2851,9 @@ require_once __DIR__ . '/includes/header.php';
 
 </div>
 
-<!-- REVENUE CHART -->
+<!-- =====================================================
+     REVENUE CHART
+===================================================== -->
 
 <?php if ($canViewRevenue): ?>
 
@@ -1732,8 +2868,15 @@ document.addEventListener('DOMContentLoaded', function () {
         return;
     }
 
-    const labels = <?= json_encode($chartLabels) ?>;
-    const values = <?= json_encode($chartValues) ?>;
+    const labels = <?= json_encode(
+        $chartLabels,
+        JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP
+    ) ?>;
+
+    const values = <?= json_encode(
+        $chartValues,
+        JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP
+    ) ?>;
 
     new Chart(canvas, {
 
@@ -1788,10 +2931,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
                             return 'Revenue: ₹' +
                                 Number(context.parsed.y).toLocaleString('en-IN', {
-
                                     minimumFractionDigits: 2,
                                     maximumFractionDigits: 2
-
                                 });
 
                         }

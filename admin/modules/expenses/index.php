@@ -346,756 +346,1088 @@ require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <style>
+/* =========================================================
+   HOTEL LUX - PREMIUM EXPENSE MANAGEMENT
+========================================================= */
+
 .expense-page {
-    padding: 26px;
+    --ex-primary: #6957c8;
+    --ex-primary-dark: #5543b2;
+    --ex-primary-soft: #f1efff;
+    --ex-text: #20283a;
+    --ex-muted: #8490a2;
+    --ex-border: #eaecf2;
+    --ex-surface: #ffffff;
+
     max-width: 1600px;
     margin: 0 auto;
-    color: #172033;
+    padding: 28px;
+    color: var(--ex-text);
+    font-family: inherit;
 }
 
-.expense-page * {
+.expense-page *,
+.expense-page *::before,
+.expense-page *::after {
     box-sizing: border-box;
 }
 
-.expense-alert {
+/* HEADER */
+
+.ex-header {
     display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 14px 17px;
-    margin-bottom: 20px;
-    border-radius: 10px;
-    font-size: 13px;
-    line-height: 1.5;
-}
-
-.expense-alert-success {
-    background: #ecfdf5;
-    border: 1px solid #bbf7d0;
-    color: #166534;
-}
-
-.expense-alert-error {
-    background: #fff1f2;
-    border: 1px solid #fecdd3;
-    color: #be123c;
-}
-
-.expense-alert-icon {
-    font-weight: 800;
-    flex-shrink: 0;
-}
-
-.expense-heading {
-    display: flex;
-    align-items: flex-start;
     justify-content: space-between;
-    gap: 20px;
-    margin-bottom: 26px;
-    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 24px;
+    margin-bottom: 27px;
 }
 
-.expense-heading h1 {
+.ex-header-content {
+    min-width: 0;
+}
+
+.ex-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ex-primary);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    margin-bottom: 9px;
+}
+
+.ex-eyebrow::before {
+    content: "";
+    width: 19px;
+    height: 2px;
+    background: var(--ex-primary);
+    border-radius: 5px;
+}
+
+.ex-header h1 {
     margin: 0;
-    font-size: 27px;
-    font-weight: 750;
-    letter-spacing: -0.7px;
-    color: #172033;
+    color: #1d2639;
+    font-size: 28px;
+    line-height: 1.25;
+    font-weight: 800;
+    letter-spacing: -0.9px;
 }
 
-.expense-heading p {
-    margin: 7px 0 0;
-    color: #7c8799;
-    font-size: 13.5px;
+.ex-header-description {
+    margin: 8px 0 0;
+    color: #8993a4;
+    font-size: 13px;
+    line-height: 1.6;
 }
 
-.expense-primary-btn {
+.ex-header-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin-top: 16px;
+}
+
+.ex-period {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 35px;
+    padding: 0 12px;
+    border: 1px solid var(--ex-border);
+    border-radius: 8px;
+    background: #fff;
+    color: #7b8597;
+    font-size: 11px;
+}
+
+.ex-period i {
+    color: var(--ex-primary);
+}
+
+.ex-period strong {
+    color: #394357;
+    font-weight: 700;
+}
+
+.ex-primary-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 9px;
-    padding: 12px 19px;
-    border: none;
+    min-height: 43px;
+    padding: 0 18px;
+    border: 1px solid var(--ex-primary);
     border-radius: 9px;
-    background: #6957c8;
+    background: var(--ex-primary);
     color: #fff !important;
-    font-size: 13px;
-    font-weight: 650;
     text-decoration: none !important;
-    transition: all .2s ease;
-    box-shadow: 0 5px 14px rgba(105, 87, 200, .18);
-}
-
-.expense-primary-btn:hover {
-    background: #5745b4;
-    transform: translateY(-1px);
-    box-shadow: 0 8px 18px rgba(105, 87, 200, .24);
-}
-
-.expense-period {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 9px 12px;
-    border: 1px solid #e8eaf0;
-    background: #fff;
-    border-radius: 8px;
-    color: #697386;
     font-size: 12px;
-    margin-top: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 0 5px 14px rgba(105, 87, 200, .17);
+    transition: .2s ease;
 }
 
-.expense-summary {
+.ex-primary-btn:hover {
+    background: var(--ex-primary-dark);
+    border-color: var(--ex-primary-dark);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 19px rgba(105, 87, 200, .23);
+}
+
+/* ALERTS */
+
+.ex-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 16px;
+    margin-bottom: 18px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.ex-alert-icon {
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 50%;
+    font-size: 11px;
+}
+
+.ex-alert strong {
+    font-weight: 750;
+}
+
+.ex-alert-success {
+    background: #f0faf4;
+    border-color: #d5efdf;
+    color: #247849;
+}
+
+.ex-alert-success .ex-alert-icon {
+    background: #d9f3e3;
+}
+
+.ex-alert-error {
+    background: #fff4f4;
+    border-color: #f5d9dc;
+    color: #b63848;
+}
+
+.ex-alert-error .ex-alert-icon {
+    background: #ffe1e4;
+}
+
+/* SUMMARY CARDS */
+
+.ex-summary {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 17px;
+    gap: 16px;
     margin-bottom: 25px;
 }
 
-.expense-stat {
+.ex-stat {
     position: relative;
-    overflow: hidden;
-    background: #fff;
-    border: 1px solid #eceef3;
-    border-radius: 13px;
-    padding: 20px;
     min-width: 0;
+    padding: 20px;
+    overflow: hidden;
+    background: var(--ex-surface);
+    border: 1px solid var(--ex-border);
+    border-radius: 12px;
     transition: transform .2s ease, box-shadow .2s ease;
 }
 
-.expense-stat:hover {
+.ex-stat:hover {
     transform: translateY(-3px);
-    box-shadow: 0 9px 25px rgba(25, 35, 60, .06);
+    box-shadow: 0 10px 26px rgba(31, 41, 65, .065);
 }
 
-.expense-stat-top {
+.ex-stat::after {
+    content: "";
+    position: absolute;
+    right: -22px;
+    bottom: -35px;
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    background: var(--ex-stat-soft);
+    opacity: .55;
+    pointer-events: none;
+}
+
+.ex-stat-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
 }
 
-.expense-stat-label {
-    font-size: 12px;
-    font-weight: 600;
-    color: #7b8495;
+.ex-stat-label {
+    color: #788497;
+    font-size: 11px;
+    font-weight: 700;
 }
 
-.expense-stat-icon {
+.ex-stat-icon {
+    position: relative;
+    z-index: 1;
     width: 39px;
     height: 39px;
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
     border-radius: 10px;
+    background: var(--ex-stat-soft);
+    color: var(--ex-stat-color);
     font-size: 15px;
 }
 
-.stat-purple .expense-stat-icon {
-    background: #f0edff;
-    color: #6957c8;
-}
-
-.stat-green .expense-stat-icon {
-    background: #e8f8ef;
-    color: #239b61;
-}
-
-.stat-orange .expense-stat-icon {
-    background: #fff3e5;
-    color: #dc8b28;
-}
-
-.stat-blue .expense-stat-icon {
-    background: #eaf3ff;
-    color: #4384d5;
-}
-
-.expense-stat-value {
-    margin-top: 16px;
+.ex-stat-value {
+    position: relative;
+    z-index: 1;
+    margin-top: 17px;
+    color: #20283a;
     font-size: 25px;
-    line-height: 1.2;
-    font-weight: 750;
-    letter-spacing: -.6px;
-    color: #172033;
+    line-height: 1.25;
+    font-weight: 800;
+    letter-spacing: -.7px;
     overflow-wrap: anywhere;
 }
 
-.expense-stat-note {
+.ex-stat-note {
+    position: relative;
+    z-index: 1;
     margin-top: 7px;
-    font-size: 11px;
-    color: #9aa2b0;
+    color: #a0a8b5;
+    font-size: 10px;
+    line-height: 1.5;
 }
 
-.expense-panel {
-    background: #fff;
-    border: 1px solid #eceef3;
-    border-radius: 13px;
+.ex-stat-purple {
+    --ex-stat-color: #6957c8;
+    --ex-stat-soft: #f0edff;
+}
+
+.ex-stat-green {
+    --ex-stat-color: #239764;
+    --ex-stat-soft: #e9f8f0;
+}
+
+.ex-stat-orange {
+    --ex-stat-color: #d58a2d;
+    --ex-stat-soft: #fff4e7;
+}
+
+.ex-stat-blue {
+    --ex-stat-color: #4384d5;
+    --ex-stat-soft: #eaf3ff;
+}
+
+/* MAIN PANEL */
+
+.ex-panel {
     overflow: hidden;
+    background: #fff;
+    border: 1px solid var(--ex-border);
+    border-radius: 13px;
+    box-shadow: 0 3px 12px rgba(30, 40, 65, .018);
 }
 
-.expense-panel-header {
-    padding: 21px 22px;
-    border-bottom: 1px solid #eef0f4;
+.ex-panel-header {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
     gap: 15px;
-    flex-wrap: wrap;
+    padding: 21px 23px;
+    border-bottom: 1px solid #edf0f4;
 }
 
-.expense-panel-header h2 {
-    font-size: 16px;
-    font-weight: 720;
+.ex-panel-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.ex-panel-title-icon {
+    width: 39px;
+    height: 39px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background: var(--ex-primary-soft);
+    color: var(--ex-primary);
+    font-size: 14px;
+}
+
+.ex-panel-header h2 {
     margin: 0;
-    color: #202a3d;
+    color: #253047;
+    font-size: 15px;
+    font-weight: 800;
 }
 
-.expense-panel-header p {
-    font-size: 11.5px;
-    color: #919aaa;
+.ex-panel-header p {
     margin: 5px 0 0;
-}
-
-.expense-record-count {
-    color: #7465c8;
-    background: #f2efff;
-    padding: 7px 11px;
-    border-radius: 7px;
+    color: #98a1b0;
     font-size: 11px;
-    font-weight: 650;
 }
 
-.expense-filters {
+.ex-record-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 11px;
+    border: 1px solid #e8e3ff;
+    border-radius: 7px;
+    background: #f6f4ff;
+    color: #6957c8;
+    font-size: 10px;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+/* FILTERS */
+
+.ex-filters {
     display: grid;
-    grid-template-columns: minmax(190px, 1.6fr) repeat(4, minmax(125px, 1fr)) auto;
-    gap: 11px;
-    padding: 17px 22px;
-    border-bottom: 1px solid #eef0f4;
-    background: #fcfcfe;
+    grid-template-columns: minmax(190px, 1.55fr) repeat(4, minmax(115px, 1fr)) auto;
     align-items: end;
+    gap: 12px;
+    padding: 18px 22px;
+    background: #fbfbfd;
+    border-bottom: 1px solid #edf0f4;
 }
 
-.expense-field label {
+.ex-field {
+    min-width: 0;
+}
+
+.ex-field label {
     display: block;
     margin-bottom: 7px;
-    color: #687386;
-    font-size: 11px;
-    font-weight: 650;
+    color: #687487;
+    font-size: 10px;
+    font-weight: 750;
 }
 
-.expense-field input,
-.expense-field select {
+.ex-field input,
+.ex-field select {
+    display: block;
     width: 100%;
     height: 39px;
-    border: 1px solid #e4e7ee;
-    border-radius: 7px;
-    background: #fff;
-    color: #354052;
     padding: 0 10px;
     outline: none;
-    font-size: 12px;
-    transition: border .2s, box-shadow .2s;
+    border: 1px solid #e3e6ed;
+    border-radius: 7px;
+    background: #fff;
+    color: #354156;
+    font-family: inherit;
+    font-size: 11px;
+    transition: border-color .2s, box-shadow .2s;
 }
 
-.expense-field input:focus,
-.expense-field select:focus {
-    border-color: #8a7bd9;
+.ex-field input::placeholder {
+    color: #aab1bd;
+}
+
+.ex-field input:focus,
+.ex-field select:focus {
+    border-color: #9b8de0;
     box-shadow: 0 0 0 3px rgba(105, 87, 200, .09);
 }
 
-.expense-filter-actions {
+.ex-filter-actions {
     display: flex;
+    align-items: center;
     gap: 7px;
 }
 
-.expense-filter-btn {
+.ex-filter-btn {
     height: 39px;
-    padding: 0 13px;
-    border: none;
+    padding: 0 14px;
+    border: 1px solid var(--ex-primary);
     border-radius: 7px;
-    background: #6957c8;
+    background: var(--ex-primary);
     color: #fff;
-    font-size: 12px;
-    font-weight: 650;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
     cursor: pointer;
+    transition: .2s ease;
 }
 
-.expense-reset-btn {
+.ex-filter-btn:hover {
+    background: var(--ex-primary-dark);
+    border-color: var(--ex-primary-dark);
+}
+
+.ex-reset-btn {
+    width: 39px;
+    height: 39px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    height: 39px;
-    width: 39px;
-    border: 1px solid #e4e7ee;
+    flex-shrink: 0;
+    border: 1px solid #e3e6ed;
     border-radius: 7px;
-    color: #788294;
     background: #fff;
+    color: #788396;
     text-decoration: none;
+    transition: .2s ease;
 }
 
-.expense-table-wrap {
+.ex-reset-btn:hover {
+    color: var(--ex-primary);
+    border-color: #d9d2ff;
+    background: #f5f3ff;
+}
+
+/* TABLE */
+
+.ex-table-wrap {
     width: 100%;
     overflow-x: auto;
 }
 
-.expense-table {
+.ex-table {
     width: 100%;
+    min-width: 1000px;
     border-collapse: collapse;
-    min-width: 950px;
 }
 
-.expense-table thead {
+.ex-table thead {
     background: #f8f9fc;
 }
 
-.expense-table th {
-    padding: 13px 17px;
+.ex-table th {
+    padding: 14px 16px;
+    border-bottom: 1px solid #e9ecf2;
+    color: #8b95a5;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .65px;
     text-align: left;
-    color: #8992a2;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: .55px;
     text-transform: uppercase;
     white-space: nowrap;
-    border-bottom: 1px solid #edf0f4;
 }
 
-.expense-table td {
-    padding: 15px 17px;
+.ex-table td {
+    padding: 15px 16px;
     border-bottom: 1px solid #f0f1f5;
-    color: #465165;
-    font-size: 12px;
+    color: #536075;
+    font-size: 11px;
     vertical-align: middle;
 }
 
-.expense-table tbody tr {
-    transition: background .15s ease;
+.ex-table tbody tr {
+    transition: background .16s ease;
 }
 
-.expense-table tbody tr:hover {
+.ex-table tbody tr:hover {
     background: #fbfaff;
 }
 
-.expense-title {
-    color: #202a3d;
-    font-weight: 650;
-    font-size: 12.5px;
-    max-width: 210px;
-    overflow-wrap: anywhere;
+.ex-table tbody tr:last-child td {
+    border-bottom: none;
 }
 
-.expense-description {
-    margin-top: 4px;
-    color: #9aa2af;
-    font-size: 10.5px;
-    max-width: 220px;
-    overflow-wrap: anywhere;
+.ex-details {
+    min-width: 175px;
+    max-width: 250px;
 }
 
-.expense-category {
-    display: inline-block;
-    padding: 6px 9px;
-    background: #f3f1ff;
-    color: #6957c8;
-    border-radius: 6px;
-    font-size: 10.5px;
-    font-weight: 650;
-    white-space: nowrap;
-}
-
-.expense-amount {
+.ex-expense-title {
+    color: #293348;
+    font-size: 12px;
     font-weight: 750;
-    color: #202a3d;
-    white-space: nowrap;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
 }
 
-.expense-status {
+.ex-description {
+    margin-top: 4px;
+    color: #98a1af;
+    font-size: 10px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.ex-reference {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 9px;
-    border-radius: 20px;
-    font-size: 10px;
-    font-weight: 700;
-    text-transform: capitalize;
+    gap: 5px;
+    margin-top: 5px;
+    color: #8791a2;
+    font-size: 9px;
 }
 
-.expense-status::before {
-    content: '';
+.ex-reference i {
+    color: #a69bdc;
+}
+
+.ex-date {
+    color: #566176;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.ex-category {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 9px;
+    border: 1px solid #eae6ff;
+    border-radius: 6px;
+    background: #f5f3ff;
+    color: #6957c8;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.ex-amount {
+    color: #202b40;
+    font-size: 12px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.ex-method {
+    color: #697588;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: capitalize;
+    white-space: nowrap;
+}
+
+.ex-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 9px;
+    border-radius: 20px;
+    font-size: 9px;
+    font-weight: 800;
+    text-transform: capitalize;
+    white-space: nowrap;
+}
+
+.ex-status::before {
+    content: "";
     width: 6px;
     height: 6px;
+    flex-shrink: 0;
     border-radius: 50%;
     background: currentColor;
 }
 
-.status-paid {
-    background: #e9f8ef;
-    color: #239b61;
+.ex-status-paid {
+    background: #eaf8f0;
+    color: #218653;
 }
 
-.status-pending {
-    background: #fff4e6;
-    color: #d78b2d;
+.ex-status-pending {
+    background: #fff4e5;
+    color: #c17c20;
 }
 
-.expense-method {
-    text-transform: capitalize;
-    color: #697386;
-}
-
-.expense-recorder {
-    color: #6e788a;
-    font-size: 11px;
-}
-
-.expense-actions {
-    display: flex;
+.ex-recorder {
+    display: inline-flex;
     align-items: center;
     gap: 7px;
+    color: #687487;
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
 }
 
-.expense-action {
+.ex-recorder-avatar {
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #f0edff;
+    color: #6957c8;
+    font-size: 10px;
+}
+
+/* ACTIONS */
+
+.ex-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ex-action {
     width: 31px;
     height: 31px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid #e9ebf1;
+    border: 1px solid #e8eaf0;
     border-radius: 7px;
     background: #fff;
-    color: #697386;
+    color: #7a8596;
     text-decoration: none;
     cursor: pointer;
-    font-size: 11px;
-    transition: all .2s ease;
+    font-size: 10px;
+    transition: all .18s ease;
 }
 
-.expense-action:hover {
-    background: #f2efff;
+.ex-action:hover {
+    border-color: #dcd5ff;
+    background: #f4f1ff;
     color: #6957c8;
-    border-color: #ded8ff;
 }
 
-.expense-action.view:hover {
-    background: #eaf3ff;
+.ex-action-view:hover {
+    border-color: #d2e3ff;
+    background: #edf5ff;
     color: #4384d5;
-    border-color: #cfe2ff;
 }
 
-.expense-action.delete:hover {
-    background: #fff0f0;
-    color: #d84e4e;
-    border-color: #ffdada;
+.ex-action-delete:hover {
+    border-color: #ffd9dc;
+    background: #fff1f2;
+    color: #d94d5c;
 }
 
-.expense-delete-form {
+.ex-delete-form {
     display: inline;
     margin: 0;
 }
 
-.expense-empty {
+/* EMPTY STATE */
+
+.ex-empty {
+    padding: 65px 22px;
     text-align: center;
-    padding: 65px 20px;
 }
 
-.expense-empty-icon {
-    width: 60px;
-    height: 60px;
-    border-radius: 17px;
+.ex-empty-icon {
+    width: 62px;
+    height: 62px;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin: 0 auto 15px;
-    background: #f2efff;
+    margin: 0 auto 16px;
+    border: 1px solid #e9e5ff;
+    border-radius: 17px;
+    background: #f4f2ff;
     color: #6957c8;
-    font-size: 23px;
+    font-size: 22px;
 }
 
-.expense-empty h3 {
-    color: #273247;
-    font-size: 15px;
+.ex-empty h3 {
     margin: 0 0 7px;
+    color: #293348;
+    font-size: 14px;
+    font-weight: 800;
 }
 
-.expense-empty p {
-    color: #939bab;
-    font-size: 12px;
-    margin: 0;
+.ex-empty p {
+    max-width: 400px;
+    margin: 0 auto;
+    color: #969faf;
+    font-size: 11px;
+    line-height: 1.7;
 }
 
-.expense-pagination {
-    padding: 17px 22px;
+/* PAGINATION */
+
+.ex-pagination {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    border-top: 1px solid #eef0f4;
     flex-wrap: wrap;
+    gap: 13px;
+    padding: 17px 22px;
+    border-top: 1px solid #edf0f4;
+    background: #fff;
 }
 
-.expense-pagination-info {
-    font-size: 11px;
-    color: #8b94a3;
+.ex-pagination-info {
+    color: #8a94a4;
+    font-size: 10px;
 }
 
-.expense-pagination-links {
+.ex-pagination-info strong {
+    color: #465267;
+    font-weight: 800;
+}
+
+.ex-pagination-links {
     display: flex;
     align-items: center;
     gap: 5px;
 }
 
-.expense-pagination-links a,
-.expense-pagination-links span {
-    min-width: 31px;
-    height: 31px;
-    padding: 0 9px;
+.ex-pagination-links a,
+.ex-pagination-links span {
+    min-width: 32px;
+    height: 32px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid #e8eaf0;
-    border-radius: 6px;
-    color: #697386;
+    padding: 0 9px;
+    border: 1px solid #e7e9ef;
+    border-radius: 7px;
     background: #fff;
+    color: #6e798c;
     text-decoration: none;
-    font-size: 11px;
+    font-size: 10px;
+    font-weight: 650;
+    transition: .18s ease;
 }
 
-.expense-pagination-links .active {
-    background: #6957c8;
-    border-color: #6957c8;
+.ex-pagination-links a:hover {
+    border-color: #d9d2ff;
+    background: #f5f3ff;
+    color: #6957c8;
+}
+
+.ex-pagination-links .active {
+    border-color: var(--ex-primary);
+    background: var(--ex-primary);
     color: #fff;
 }
 
-.expense-pagination-links .disabled {
-    opacity: .4;
+.ex-pagination-links .disabled {
+    opacity: .35;
     pointer-events: none;
 }
 
-@media (max-width: 1200px) {
-    .expense-filters {
+/* RESPONSIVE */
+
+@media (max-width: 1250px) {
+    .ex-filters {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
-    .expense-summary {
+    .ex-summary {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 760px) {
     .expense-page {
-        padding: 17px 12px;
+        padding: 20px 14px;
     }
 
-    .expense-heading {
-        margin-bottom: 19px;
+    .ex-header {
+        flex-direction: column;
+        gap: 17px;
     }
 
-    .expense-heading h1 {
-        font-size: 23px;
+    .ex-header h1 {
+        font-size: 24px;
     }
 
-    .expense-heading .expense-primary-btn {
+    .ex-header-action {
         width: 100%;
     }
 
-    .expense-summary {
-        gap: 10px;
+    .ex-primary-btn {
+        width: 100%;
     }
 
-    .expense-stat {
+    .ex-summary {
+        gap: 11px;
+    }
+
+    .ex-stat {
         padding: 15px;
     }
 
-    .expense-stat-value {
-        font-size: 20px;
+    .ex-stat-value {
+        font-size: 21px;
     }
 
-    .expense-stat-icon {
-        width: 33px;
-        height: 33px;
+    .ex-stat-icon {
+        width: 34px;
+        height: 34px;
         font-size: 13px;
     }
 
-    .expense-filters {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        padding: 15px;
-    }
-
-    .expense-field.search-field {
-        grid-column: 1 / -1;
-    }
-
-    .expense-filter-actions {
-        grid-column: 1 / -1;
-    }
-
-    .expense-filter-btn {
-        flex: 1;
-    }
-
-    .expense-panel-header {
+    .ex-panel-header {
         padding: 17px 15px;
     }
 
-    .expense-pagination {
+    .ex-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 16px 15px;
+        gap: 12px;
+    }
+
+    .ex-field-search,
+    .ex-filter-actions {
+        grid-column: 1 / -1;
+    }
+
+    .ex-filter-btn {
+        flex: 1;
+    }
+
+    .ex-pagination {
         padding: 15px;
     }
 }
 
-@media (max-width: 380px) {
-    .expense-summary {
+@media (max-width: 420px) {
+    .expense-page {
+        padding: 16px 10px;
+    }
+
+    .ex-summary {
         grid-template-columns: 1fr;
     }
 
-    .expense-filters {
+    .ex-stat {
+        padding: 16px;
+    }
+
+    .ex-filters {
         grid-template-columns: 1fr;
     }
 
-    .expense-field.search-field,
-    .expense-filter-actions {
+    .ex-field-search,
+    .ex-filter-actions {
         grid-column: auto;
+    }
+
+    .ex-panel-title {
+        gap: 9px;
+    }
+
+    .ex-panel-title-icon {
+        width: 34px;
+        height: 34px;
+    }
+
+    .ex-record-count {
+        padding: 7px 8px;
+        font-size: 9px;
+    }
+
+    .ex-pagination {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .expense-page *,
+    .expense-page *::before,
+    .expense-page *::after {
+        transition: none !important;
     }
 }
 </style>
 
 <div class="expense-page">
 
-    <div class="expense-heading">
-        <div>
-            <h1>Expense Management</h1>
-            <p>Monitor hotel expenses, track payments and manage operational spending.</p>
+    <!-- PAGE HEADER -->
 
-            <div class="expense-period">
-                <i class="fa-regular fa-calendar"></i>
-                Reporting period:
-                <strong>
-                    <?= date('d M Y', strtotime($startDate)); ?>
-                    –
-                    <?= date('d M Y', strtotime($endDate)); ?>
-                </strong>
+    <div class="ex-header">
+
+        <div class="ex-header-content">
+
+            <div class="ex-eyebrow">Finance & Accounting</div>
+
+            <h1>Expense Management</h1>
+
+            <p class="ex-header-description">
+                Monitor operational spending, review payment status and manage hotel expenses.
+            </p>
+
+            <div class="ex-header-meta">
+                <div class="ex-period">
+                    <i class="fa-regular fa-calendar"></i>
+                    <span>Reporting period</span>
+                    <strong>
+                        <?= date('d M Y', strtotime($startDate)); ?>
+                        –
+                        <?= date('d M Y', strtotime($endDate)); ?>
+                    </strong>
+                </div>
             </div>
+
         </div>
 
         <?php if ($canManage): ?>
-            <a href="<?= $baseUrl; ?>add.php" class="expense-primary-btn">
-                <i class="fa-solid fa-plus"></i>
-                Add New Expense
-            </a>
+            <div class="ex-header-action">
+                <a href="<?= $baseUrl; ?>add.php" class="ex-primary-btn">
+                    <i class="fa-solid fa-plus"></i>
+                    Add New Expense
+                </a>
+            </div>
         <?php endif; ?>
+
     </div>
 
+    <!-- FLASH MESSAGES -->
+
     <?php if ($expenseSuccess !== ''): ?>
-        <div class="expense-alert expense-alert-success" role="status">
-            <span class="expense-alert-icon">&#10003;</span>
+        <div class="ex-alert ex-alert-success" role="status">
+            <span class="ex-alert-icon">
+                <i class="fa-solid fa-check"></i>
+            </span>
             <div>
-                <strong>Success:</strong>
-                <?= expenseEscape($expenseSuccess); ?>
+                <strong>Success</strong>
+                <div><?= expenseEscape($expenseSuccess); ?></div>
             </div>
         </div>
     <?php endif; ?>
 
     <?php if ($expenseError !== ''): ?>
-        <div class="expense-alert expense-alert-error" role="alert">
-            <span class="expense-alert-icon">!</span>
+        <div class="ex-alert ex-alert-error" role="alert">
+            <span class="ex-alert-icon">
+                <i class="fa-solid fa-exclamation"></i>
+            </span>
             <div>
-                <strong>Error:</strong>
-                <?= expenseEscape($expenseError); ?>
+                <strong>Unable to complete action</strong>
+                <div><?= expenseEscape($expenseError); ?></div>
             </div>
         </div>
     <?php endif; ?>
 
-    <div class="expense-summary">
+    <!-- FINANCIAL SUMMARY -->
 
-        <div class="expense-stat stat-purple">
-            <div class="expense-stat-top">
-                <span class="expense-stat-label">Total Expenses</span>
-                <div class="expense-stat-icon">
+    <div class="ex-summary">
+
+        <div class="ex-stat ex-stat-purple">
+            <div class="ex-stat-top">
+                <span class="ex-stat-label">Total Expenses</span>
+                <span class="ex-stat-icon">
                     <i class="fa-solid fa-wallet"></i>
-                </div>
+                </span>
             </div>
-            <div class="expense-stat-value">
+
+            <div class="ex-stat-value">
                 <?= expenseMoney($summary['total']); ?>
             </div>
-            <div class="expense-stat-note">
-                All expenses in selected period
+
+            <div class="ex-stat-note">
+                Total recorded expenses in selected period
             </div>
         </div>
 
-        <div class="expense-stat stat-green">
-            <div class="expense-stat-top">
-                <span class="expense-stat-label">Paid Expenses</span>
-                <div class="expense-stat-icon">
+        <div class="ex-stat ex-stat-green">
+            <div class="ex-stat-top">
+                <span class="ex-stat-label">Paid Expenses</span>
+                <span class="ex-stat-icon">
                     <i class="fa-solid fa-circle-check"></i>
-                </div>
+                </span>
             </div>
-            <div class="expense-stat-value">
+
+            <div class="ex-stat-value">
                 <?= expenseMoney($summary['paid']); ?>
             </div>
-            <div class="expense-stat-note">
-                Successfully paid expenses
+
+            <div class="ex-stat-note">
+                Expenses successfully settled
             </div>
         </div>
 
-        <div class="expense-stat stat-orange">
-            <div class="expense-stat-top">
-                <span class="expense-stat-label">Pending Expenses</span>
-                <div class="expense-stat-icon">
+        <div class="ex-stat ex-stat-orange">
+            <div class="ex-stat-top">
+                <span class="ex-stat-label">Pending Expenses</span>
+                <span class="ex-stat-icon">
                     <i class="fa-solid fa-clock"></i>
-                </div>
+                </span>
             </div>
-            <div class="expense-stat-value">
+
+            <div class="ex-stat-value">
                 <?= expenseMoney($summary['pending']); ?>
             </div>
-            <div class="expense-stat-note">
-                Payments awaiting settlement
+
+            <div class="ex-stat-note">
+                Expenses awaiting payment
             </div>
         </div>
 
-        <div class="expense-stat stat-blue">
-            <div class="expense-stat-top">
-                <span class="expense-stat-label">Expense Records</span>
-                <div class="expense-stat-icon">
+        <div class="ex-stat ex-stat-blue">
+            <div class="ex-stat-top">
+                <span class="ex-stat-label">Expense Records</span>
+                <span class="ex-stat-icon">
                     <i class="fa-solid fa-receipt"></i>
-                </div>
+                </span>
             </div>
-            <div class="expense-stat-value">
+
+            <div class="ex-stat-value">
                 <?= number_format((int)$summary['count']); ?>
             </div>
-            <div class="expense-stat-note">
-                Total recorded entries in period
+
+            <div class="ex-stat-note">
+                Total expense entries in selected period
             </div>
         </div>
 
     </div>
 
-    <div class="expense-panel">
+    <!-- EXPENSE RECORDS PANEL -->
 
-        <div class="expense-panel-header">
-            <div>
-                <h2>Expense Records</h2>
-                <p>Review and manage your hotel's recorded expenses.</p>
+    <div class="ex-panel">
+
+        <div class="ex-panel-header">
+
+            <div class="ex-panel-title">
+
+                <div class="ex-panel-title-icon">
+                    <i class="fa-solid fa-file-invoice-dollar"></i>
+                </div>
+
+                <div>
+                    <h2>Expense Records</h2>
+                    <p>Review and manage recorded hotel expenses.</p>
+                </div>
+
             </div>
 
-            <span class="expense-record-count">
-                <?= number_format($totalRecords); ?> Records Found
+            <span class="ex-record-count">
+                <i class="fa-solid fa-layer-group"></i>
+                <?= number_format($totalRecords); ?> Records
             </span>
+
         </div>
 
-        <form method="GET" class="expense-filters">
+        <!-- FILTERS -->
 
-            <div class="expense-field search-field">
-                <label>Search Expenses</label>
+        <form method="GET" class="ex-filters">
+
+            <div class="ex-field ex-field-search">
+                <label for="expense-search">Search Expenses</label>
+
                 <input
                     type="text"
+                    id="expense-search"
                     name="search"
                     placeholder="Search title or description..."
                     value="<?= expenseEscape($search); ?>"
                 >
             </div>
 
-            <div class="expense-field">
-                <label>Category</label>
-                <select name="category">
+            <div class="ex-field">
+                <label for="expense-category">Category</label>
+
+                <select id="expense-category" name="category">
                     <option value="">All Categories</option>
 
                     <?php foreach ($categories as $category): ?>
@@ -1109,57 +1441,75 @@ require_once __DIR__ . '/../../includes/header.php';
                 </select>
             </div>
 
-            <div class="expense-field">
-                <label>Payment Status</label>
-                <select name="status">
+            <div class="ex-field">
+                <label for="expense-status">Payment Status</label>
+
+                <select id="expense-status" name="status">
                     <option value="">All Statuses</option>
-                    <option value="paid" <?= $statusFilter === 'paid' ? 'selected' : ''; ?>>
+
+                    <option
+                        value="paid"
+                        <?= $statusFilter === 'paid' ? 'selected' : ''; ?>
+                    >
                         Paid
                     </option>
-                    <option value="pending" <?= $statusFilter === 'pending' ? 'selected' : ''; ?>>
+
+                    <option
+                        value="pending"
+                        <?= $statusFilter === 'pending' ? 'selected' : ''; ?>
+                    >
                         Pending
                     </option>
                 </select>
             </div>
 
-            <div class="expense-field">
-                <label>From Date</label>
+            <div class="ex-field">
+                <label for="expense-start-date">From Date</label>
+
                 <input
                     type="date"
+                    id="expense-start-date"
                     name="start_date"
                     value="<?= expenseEscape($startDate); ?>"
                 >
             </div>
 
-            <div class="expense-field">
-                <label>To Date</label>
+            <div class="ex-field">
+                <label for="expense-end-date">To Date</label>
+
                 <input
                     type="date"
+                    id="expense-end-date"
                     name="end_date"
                     value="<?= expenseEscape($endDate); ?>"
                 >
             </div>
 
-            <div class="expense-filter-actions">
-                <button type="submit" class="expense-filter-btn">
+            <div class="ex-filter-actions">
+
+                <button type="submit" class="ex-filter-btn">
                     <i class="fa-solid fa-filter"></i>
-                    Apply
+                    Apply Filters
                 </button>
 
                 <a
                     href="<?= $baseUrl; ?>index.php"
-                    class="expense-reset-btn"
+                    class="ex-reset-btn"
                     title="Reset filters"
+                    aria-label="Reset filters"
                 >
                     <i class="fa-solid fa-rotate-left"></i>
                 </a>
+
             </div>
 
         </form>
 
-        <div class="expense-table-wrap">
+        <!-- EXPENSE TABLE -->
 
-            <table class="expense-table">
+        <div class="ex-table-wrap">
+
+            <table class="ex-table">
 
                 <thead>
                     <tr>
@@ -1183,41 +1533,48 @@ require_once __DIR__ . '/../../includes/header.php';
                         <tr>
 
                             <td>
-                                <div class="expense-title">
-                                    <?= expenseEscape($expense['title']); ?>
+                                <div class="ex-details">
+
+                                    <div class="ex-expense-title">
+                                        <?= expenseEscape($expense['title']); ?>
+                                    </div>
+
+                                    <?php if (!empty($expense['description'])): ?>
+                                        <div class="ex-description">
+                                            <?= expenseEscape($expense['description']); ?>
+                                        </div>
+                                    <?php endif; ?>
+
+                                    <?php if (!empty($expense['reference_no'])): ?>
+                                        <div class="ex-reference">
+                                            <i class="fa-solid fa-hashtag"></i>
+                                            <?= expenseEscape($expense['reference_no']); ?>
+                                        </div>
+                                    <?php endif; ?>
+
                                 </div>
-
-                                <?php if (!empty($expense['description'])): ?>
-                                    <div class="expense-description">
-                                        <?= expenseEscape($expense['description']); ?>
-                                    </div>
-                                <?php endif; ?>
-
-                                <?php if (!empty($expense['reference_no'])): ?>
-                                    <div class="expense-description">
-                                        Ref: <?= expenseEscape($expense['reference_no']); ?>
-                                    </div>
-                                <?php endif; ?>
                             </td>
 
                             <td>
-                                <?= date('d M Y', strtotime($expense['expense_date'])); ?>
+                                <span class="ex-date">
+                                    <?= date('d M Y', strtotime($expense['expense_date'])); ?>
+                                </span>
                             </td>
 
                             <td>
-                                <span class="expense-category">
+                                <span class="ex-category">
                                     <?= expenseEscape($expense['category']); ?>
                                 </span>
                             </td>
 
                             <td>
-                                <span class="expense-amount">
+                                <span class="ex-amount">
                                     <?= expenseMoney($expense['amount']); ?>
                                 </span>
                             </td>
 
                             <td>
-                                <span class="expense-method">
+                                <span class="ex-method">
                                     <?= expenseEscape(
                                         ucwords(str_replace('_', ' ', $expense['payment_method'] ?? 'cash'))
                                     ); ?>
@@ -1225,35 +1582,41 @@ require_once __DIR__ . '/../../includes/header.php';
                             </td>
 
                             <td>
-                                <span class="expense-status status-<?= expenseEscape($expense['status']); ?>">
+                                <span class="ex-status ex-status-<?= expenseEscape($expense['status']); ?>">
                                     <?= expenseEscape($expense['status']); ?>
                                 </span>
                             </td>
 
                             <td>
-                                <span class="expense-recorder">
+                                <span class="ex-recorder">
+                                    <span class="ex-recorder-avatar">
+                                        <i class="fa-solid fa-user"></i>
+                                    </span>
+
                                     <?= expenseEscape($expense['recorder_name'] ?: 'System'); ?>
                                 </span>
                             </td>
 
                             <td>
-                                <div class="expense-actions">
+                                <div class="ex-actions">
 
-                                    <!-- VIEW DETAILS: Available to all expense viewers -->
+                                    <!-- VIEW -->
+
                                     <a
                                         href="<?= $baseUrl; ?>view.php?id=<?= (int)$expense['id']; ?>"
-                                        class="expense-action view"
+                                        class="ex-action ex-action-view"
                                         title="View Expense Details"
                                         aria-label="View expense details"
                                     >
                                         <i class="fa-solid fa-eye"></i>
                                     </a>
 
-                                    <!-- EDIT: Requires expenses_manage permission -->
+                                    <!-- EDIT -->
+
                                     <?php if ($canManage): ?>
                                         <a
                                             href="<?= $baseUrl; ?>edit.php?id=<?= (int)$expense['id']; ?>"
-                                            class="expense-action"
+                                            class="ex-action"
                                             title="Edit Expense"
                                             aria-label="Edit expense"
                                         >
@@ -1261,14 +1624,16 @@ require_once __DIR__ . '/../../includes/header.php';
                                         </a>
                                     <?php endif; ?>
 
-                                    <!-- DELETE: Requires expenses_delete permission -->
+                                    <!-- DELETE -->
+
                                     <?php if ($canDelete): ?>
                                         <form
                                             method="POST"
                                             action="<?= $baseUrl; ?>delete.php"
-                                            class="expense-delete-form"
+                                            class="ex-delete-form"
                                             onsubmit="return confirm('Are you sure you want to delete this expense? This action cannot be undone.');"
                                         >
+
                                             <input
                                                 type="hidden"
                                                 name="id"
@@ -1283,12 +1648,13 @@ require_once __DIR__ . '/../../includes/header.php';
 
                                             <button
                                                 type="submit"
-                                                class="expense-action delete"
+                                                class="ex-action ex-action-delete"
                                                 title="Delete Expense"
                                                 aria-label="Delete expense"
                                             >
                                                 <i class="fa-solid fa-trash"></i>
                                             </button>
+
                                         </form>
                                     <?php endif; ?>
 
@@ -1303,8 +1669,10 @@ require_once __DIR__ . '/../../includes/header.php';
 
                     <tr>
                         <td colspan="8">
-                            <div class="expense-empty">
-                                <div class="expense-empty-icon">
+
+                            <div class="ex-empty">
+
+                                <div class="ex-empty-icon">
                                     <i class="fa-solid fa-receipt"></i>
                                 </div>
 
@@ -1312,9 +1680,11 @@ require_once __DIR__ . '/../../includes/header.php';
 
                                 <p>
                                     No expense records match your selected filters.
-                                    Try changing the date range or search criteria.
+                                    Try adjusting the date range, category or search criteria.
                                 </p>
+
                             </div>
+
                         </td>
                     </tr>
 
@@ -1326,11 +1696,13 @@ require_once __DIR__ . '/../../includes/header.php';
 
         </div>
 
+        <!-- PAGINATION -->
+
         <?php if ($totalRecords > 0): ?>
 
-            <div class="expense-pagination">
+            <div class="ex-pagination">
 
-                <div class="expense-pagination-info">
+                <div class="ex-pagination-info">
                     Showing
                     <strong><?= min($offset + 1, $totalRecords); ?></strong>
                     to
@@ -1340,7 +1712,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     records
                 </div>
 
-                <div class="expense-pagination-links">
+                <div class="ex-pagination-links">
 
                     <a
                         href="<?= expenseEscape(expensePageUrl(max(1, $page - 1), $queryParams, $baseUrl)); ?>"
@@ -1360,6 +1732,7 @@ require_once __DIR__ . '/../../includes/header.php';
                         <a
                             href="<?= expenseEscape(expensePageUrl($i, $queryParams, $baseUrl)); ?>"
                             class="<?= $page === $i ? 'active' : ''; ?>"
+                            <?= $page === $i ? 'aria-current="page"' : ''; ?>
                         >
                             <?= $i; ?>
                         </a>

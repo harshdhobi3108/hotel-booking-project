@@ -1,3 +1,4 @@
+
 <?php
 
 date_default_timezone_set('Asia/Kolkata');
@@ -13,9 +14,32 @@ require_once __DIR__ . '/../../includes/db.php';
    HELPERS
 ========================================= */
 
-function hotelLuxAvailabilityEscape($value)
+function hotelLuxAvailabilityEscape($value): string
 {
-    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+    return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
+function hotelLuxAvailabilityImage($image): string
+{
+    $image = trim((string)$image);
+
+    if ($image === '') {
+        return '';
+    }
+
+    if (preg_match('~^https?://~i', $image)) {
+        return $image;
+    }
+
+    if (strpos($image, '/hotel-booking/') === 0) {
+        return $image;
+    }
+
+    if (strpos($image, 'uploads/') === 0) {
+        return '/hotel-booking/' . $image;
+    }
+
+    return '/' . ltrim($image, '/');
 }
 
 /* =========================================
@@ -44,23 +68,13 @@ if (
 
 $displayDate = date('d M Y', strtotime($selectedDate));
 $isFutureDate = $selectedDate > $today;
+$isPastDate = $selectedDate < $today;
+
+$previousDate = date('Y-m-d', strtotime($selectedDate . ' -1 day'));
+$nextDate = date('Y-m-d', strtotime($selectedDate . ' +1 day'));
 
 /* =========================================
    FETCH ROOMS, BOOKINGS AND MAINTENANCE
-
-   Check-in: inclusive
-   Check-out: exclusive
-
-   Confirmed bookings:
-   Block the selected date.
-
-   Pending bookings:
-   Temporary hold for 15 minutes.
-
-   Maintenance:
-   Blocks the selected date when its scheduled
-   period overlaps that date. Property-wide
-   maintenance (room_id IS NULL) blocks all rooms.
 ========================================= */
 
 $sql = "
@@ -129,10 +143,6 @@ if (!$stmt) {
     exit('Unable to prepare room availability query.');
 }
 
-/*
- * Two parameters for maintenance date range,
- * two parameters for booking date range.
- */
 $stmt->bind_param(
     'ssss',
     $selectedDate,
@@ -156,6 +166,8 @@ $occupiedRooms = 0;
 $reservedRooms = 0;
 $pendingRooms = 0;
 $unavailableRooms = 0;
+$maintenanceRooms = 0;
+$restrictedRooms = 0;
 
 while ($room = $result->fetch_assoc()) {
 
@@ -178,11 +190,13 @@ while ($room = $result->fetch_assoc()) {
 
         $room['availability'] = 'unavailable';
         $unavailableRooms++;
+        $restrictedRooms++;
 
     } elseif ($maintenanceBlocked) {
 
         $room['availability'] = 'maintenance';
         $unavailableRooms++;
+        $maintenanceRooms++;
 
     } elseif (!empty($room['booking_id']) && $bookingStatus === 'confirmed') {
 
@@ -205,157 +219,244 @@ while ($room = $result->fetch_assoc()) {
         $availableRooms++;
     }
 
+    $room['room_status'] = $room['room_status'] ?? '';
+
     $rooms[] = $room;
 }
 
 $stmt->close();
+
+/* =========================================
+   SUMMARY CALCULATIONS
+========================================= */
+
+$unavailablePercentage = $totalRooms > 0
+    ? round(($unavailableRooms / $totalRooms) * 100)
+    : 0;
+
+$availabilityPercentage = $totalRooms > 0
+    ? round(($availableRooms / $totalRooms) * 100)
+    : 0;
 
 ?>
 
 <?php include __DIR__ . '/../../includes/header.php'; ?>
 
 <style>
+/* =========================================
+   HOTEL LUX - ROOM AVAILABILITY
+========================================= */
+
 .availability-page {
-    padding: 28px;
-    color: #25243a;
     max-width: 1600px;
     margin: 0 auto;
+    padding: 28px;
+    color: #25263a;
+    font-family: inherit;
+}
+
+.availability-page * {
+    box-sizing: border-box;
 }
 
 .availability-header {
     display: flex;
+    align-items: flex-start;
     justify-content: space-between;
-    align-items: center;
-    gap: 20px;
+    gap: 22px;
     flex-wrap: wrap;
     margin-bottom: 25px;
 }
 
-.availability-heading h1 {
-    font-size: 27px;
+.availability-heading {
+    min-width: 250px;
+}
+
+.availability-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #7164aa;
+    font-size: 10px;
     font-weight: 750;
-    letter-spacing: -0.6px;
-    margin: 0 0 7px;
-    color: #25243a;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    margin-bottom: 9px;
+}
+
+.availability-heading h1 {
+    margin: 0;
+    color: #25263a;
+    font-size: 27px;
+    line-height: 1.25;
+    font-weight: 750;
+    letter-spacing: -0.7px;
 }
 
 .availability-heading p {
-    color: #858395;
-    font-size: 14px;
-    margin: 0;
+    margin: 8px 0 0;
+    color: #85869a;
+    font-size: 13px;
+    line-height: 1.6;
 }
 
 .date-filter {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 9px;
     flex-wrap: wrap;
-    padding: 12px;
+    padding: 11px;
     background: #fff;
-    border: 1px solid #e9e7f0;
-    border-radius: 12px;
+    border: 1px solid #e9e8f0;
+    border-radius: 11px;
     box-shadow: 0 3px 12px rgba(35, 30, 70, 0.035);
 }
 
 .date-filter label {
-    font-size: 13px;
+    padding-left: 5px;
+    color: #626277;
+    font-size: 12px;
     font-weight: 650;
-    color: #55536b;
 }
 
 .date-filter input {
-    border: 1px solid #dedce8;
-    border-radius: 8px;
-    padding: 10px 11px;
-    font-size: 13px;
-    color: #333147;
+    min-height: 39px;
+    padding: 8px 11px;
+    border: 1px solid #e4e2ec;
+    border-radius: 7px;
     background: #fff;
+    color: #35354a;
+    font-size: 12px;
     outline: none;
 }
 
 .date-filter input:focus {
-    border-color: #6254a5;
-    box-shadow: 0 0 0 3px rgba(98, 84, 165, 0.10);
+    border-color: #7769b5;
+    box-shadow: 0 0 0 3px rgba(119, 105, 181, .10);
 }
 
-.date-filter button {
-    background: #6254a5;
+.availability-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 39px;
+    padding: 9px 15px;
     border: 1px solid #6254a5;
+    border-radius: 7px;
+    background: #6254a5;
     color: #fff;
-    padding: 10px 17px;
-    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
     cursor: pointer;
-    font-size: 13px;
-    font-weight: 650;
-    transition: 0.2s ease;
+    transition: .2s ease;
 }
 
-.date-filter button:hover {
+.availability-btn:hover {
     background: #51448f;
     border-color: #51448f;
 }
 
+.date-shortcuts {
+    display: flex;
+    gap: 7px;
+    margin-bottom: 20px;
+}
+
+.date-shortcut {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 7px 11px;
+    border: 1px solid #e8e6ef;
+    border-radius: 7px;
+    background: #fff;
+    color: #626277;
+    font-size: 11px;
+    font-weight: 650;
+    text-decoration: none;
+    transition: .2s ease;
+}
+
+.date-shortcut:hover {
+    color: #6254a5;
+    border-color: #c9c2e2;
+    background: #f8f6fc;
+}
+
+.date-shortcut.active {
+    color: #6254a5;
+    background: #f1eef9;
+    border-color: #e3def2;
+}
+
+/* STATS */
+
 .availability-stats {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 14px;
-    margin-bottom: 26px;
+    gap: 13px;
+    margin-bottom: 23px;
 }
 
 .availability-stat {
-    background: #fff;
-    border: 1px solid #eae8f0;
-    border-radius: 13px;
-    padding: 18px;
+    position: relative;
     min-width: 0;
+    padding: 17px;
     overflow: hidden;
-    box-shadow: 0 3px 12px rgba(35, 30, 70, 0.025);
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    background: #fff;
+    border: 1px solid #eae9f0;
+    border-radius: 11px;
+    box-shadow: 0 3px 12px rgba(35, 30, 70, .025);
+    transition: .2s ease;
 }
 
 .availability-stat:hover {
     transform: translateY(-2px);
-    box-shadow: 0 7px 20px rgba(35, 30, 70, 0.07);
+    box-shadow: 0 7px 18px rgba(35, 30, 70, .06);
 }
 
 .stat-top {
     display: flex;
-    align-items: center;
     justify-content: space-between;
+    align-items: center;
     gap: 8px;
     margin-bottom: 14px;
 }
 
 .stat-label {
-    color: #77758a;
-    font-size: 11px;
-    font-weight: 650;
+    color: #77788d;
+    font-size: 10px;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: .45px;
 }
 
 .stat-icon {
-    width: 31px;
-    height: 31px;
+    width: 32px;
+    height: 32px;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 9px;
-    font-size: 15px;
-    font-weight: 700;
     flex-shrink: 0;
+    border-radius: 8px;
+    font-size: 15px;
 }
 
 .stat-value {
+    color: #292a40;
     font-size: 28px;
+    line-height: 1;
     font-weight: 750;
-    line-height: 1.1;
-    letter-spacing: -0.8px;
-    color: #28263d;
+    letter-spacing: -1px;
 }
 
 .stat-description {
+    margin-top: 9px;
+    color: #9696a7;
     font-size: 10px;
-    color: #9997a7;
-    margin-top: 8px;
     line-height: 1.5;
 }
 
@@ -370,7 +471,7 @@ $stmt->close();
 }
 
 .stat-occupied .stat-icon {
-    color: #c47713;
+    color: #bd7416;
     background: #fff3df;
 }
 
@@ -390,138 +491,307 @@ $stmt->close();
 }
 
 .stat-available .stat-value { color: #16865b; }
-.stat-occupied .stat-value { color: #c47713; }
+.stat-occupied .stat-value { color: #bd7416; }
 .stat-reserved .stat-value { color: #315caa; }
 .stat-pending .stat-value { color: #6254a5; }
 .stat-unavailable .stat-value { color: #b54747; }
 
-.rooms-section {
+/* AVAILABILITY SUMMARY */
+
+.availability-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+    padding: 17px 20px;
+    margin-bottom: 23px;
     background: #fff;
-    border: 1px solid #e9e7ef;
-    border-radius: 14px;
-    overflow: hidden;
-    box-shadow: 0 3px 14px rgba(35, 30, 70, 0.035);
+    border: 1px solid #eae9f0;
+    border-radius: 11px;
 }
 
-.rooms-section-header {
-    padding: 21px 23px;
-    border-bottom: 1px solid #eeedf2;
+.summary-information {
+    min-width: 200px;
+}
+
+.summary-information strong {
+    display: block;
+    color: #303047;
+    font-size: 13px;
+    font-weight: 750;
+}
+
+.summary-information span {
+    display: block;
+    margin-top: 5px;
+    color: #9292a3;
+    font-size: 11px;
+}
+
+.summary-progress {
+    flex: 1;
+    min-width: 180px;
+    max-width: 450px;
+}
+
+.summary-progress-top {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    gap: 14px;
-    flex-wrap: wrap;
-}
-
-.rooms-section-title h2 {
-    font-size: 17px;
-    font-weight: 750;
-    color: #29273e;
-    margin: 0 0 5px;
-}
-
-.rooms-section-title p {
-    font-size: 12px;
-    color: #9290a0;
-    margin: 0;
-}
-
-.rooms-section-date {
-    background: #f5f3fa;
-    color: #6254a5;
-    border: 1px solid #ebe7f5;
-    padding: 8px 12px;
-    border-radius: 8px;
-    font-size: 12px;
+    gap: 10px;
+    margin-bottom: 8px;
+    color: #77788d;
+    font-size: 10px;
     font-weight: 650;
 }
 
+.summary-progress-top strong {
+    color: #16865b;
+}
+
+.progress-track {
+    width: 100%;
+    height: 7px;
+    overflow: hidden;
+    border-radius: 20px;
+    background: #eeedf3;
+}
+
+.progress-fill {
+    height: 100%;
+    border-radius: 20px;
+    background: linear-gradient(90deg, #16865b, #49a87e);
+    transition: width .3s ease;
+}
+
+.summary-date {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 12px;
+    color: #6254a5;
+    background: #f3f0fa;
+    border: 1px solid #e9e4f4;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+/* ROOM SECTION */
+
+.rooms-section {
+    overflow: hidden;
+    background: #fff;
+    border: 1px solid #e9e8f0;
+    border-radius: 12px;
+    box-shadow: 0 3px 14px rgba(35, 30, 70, .035);
+}
+
+.rooms-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 20px 22px;
+    border-bottom: 1px solid #eeedf3;
+}
+
+.rooms-section-title h2 {
+    margin: 0;
+    color: #2b2b42;
+    font-size: 16px;
+    font-weight: 750;
+}
+
+.rooms-section-title p {
+    margin: 5px 0 0;
+    color: #9292a3;
+    font-size: 11px;
+}
+
+.rooms-section-tools {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+}
+
+.room-search {
+    position: relative;
+    width: 210px;
+}
+
+.room-search input {
+    width: 100%;
+    min-height: 37px;
+    padding: 8px 12px 8px 34px;
+    border: 1px solid #e6e5ed;
+    border-radius: 7px;
+    background: #fff;
+    color: #37374c;
+    font-size: 11px;
+    outline: none;
+}
+
+.room-search input:focus {
+    border-color: #8b80bd;
+    box-shadow: 0 0 0 3px rgba(119, 105, 181, .08);
+}
+
+.room-search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #9292a3;
+    font-size: 12px;
+    pointer-events: none;
+}
+
+.room-filter {
+    min-height: 37px;
+    min-width: 145px;
+    padding: 8px 10px;
+    border: 1px solid #e6e5ed;
+    border-radius: 7px;
+    background: #fff;
+    color: #55556b;
+    font-size: 11px;
+    outline: none;
+    cursor: pointer;
+}
+
+.room-filter:focus {
+    border-color: #8b80bd;
+}
+
+.rooms-count {
+    padding: 8px 10px;
+    color: #6254a5;
+    background: #f3f0fa;
+    border: 1px solid #e9e4f4;
+    border-radius: 7px;
+    font-size: 10px;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+/* ROOM GRID */
+
 .rooms-grid {
-    padding: 21px;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 18px;
+    gap: 17px;
+    padding: 21px;
 }
 
 .room-card {
-    border: 1px solid #e9e7ef;
-    border-radius: 12px;
+    min-width: 0;
     overflow: hidden;
     background: #fff;
-    min-width: 0;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    border: 1px solid #e9e8f0;
+    border-radius: 10px;
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
 }
 
 .room-card:hover {
     transform: translateY(-3px);
-    box-shadow: 0 8px 22px rgba(35, 30, 70, 0.075);
+    border-color: #dcd7ed;
+    box-shadow: 0 9px 23px rgba(35, 30, 70, .075);
+}
+
+.room-card[hidden] {
+    display: none !important;
 }
 
 .room-card-image {
-    height: 165px;
-    background: #f1f0f6;
-    overflow: hidden;
     position: relative;
+    height: 175px;
+    overflow: hidden;
+    background: #f1f0f6;
 }
 
 .room-card-image img {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    display: block;
-    transition: transform 0.35s ease;
+    transition: transform .4s ease;
 }
 
 .room-card:hover .room-card-image img {
-    transform: scale(1.04);
+    transform: scale(1.045);
 }
 
 .room-image-placeholder {
-    height: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #aaa6bd;
-    font-size: 13px;
-    background: linear-gradient(135deg, #f4f2f9, #ebe8f3);
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, #f5f3fa, #eae7f2);
+    color: #9995ae;
+    font-size: 12px;
+}
+
+.room-image-placeholder i {
+    margin-right: 7px;
+    font-size: 16px;
+}
+
+.room-image-label {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    padding: 6px 9px;
+    border: 1px solid rgba(255,255,255,.35);
+    border-radius: 5px;
+    background: rgba(30, 29, 47, .68);
+    color: #fff;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .4px;
+    backdrop-filter: blur(6px);
 }
 
 .room-card-content {
-    padding: 17px;
+    padding: 16px;
 }
 
 .room-card-top {
     display: flex;
-    justify-content: space-between;
     align-items: flex-start;
-    gap: 10px;
+    justify-content: space-between;
+    gap: 9px;
     margin-bottom: 14px;
 }
 
 .room-card h3 {
     margin: 0;
-    font-size: 15px;
+    color: #303047;
+    font-size: 14px;
     font-weight: 750;
-    color: #302e43;
     line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
 .room-id {
-    font-size: 11px;
-    color: #9997a7;
     margin-top: 5px;
+    color: #9999a9;
+    font-size: 10px;
 }
 
 .status-badge {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 9px;
-    border-radius: 6px;
-    font-size: 10px;
+    flex-shrink: 0;
+    padding: 6px 8px;
+    border-radius: 5px;
+    font-size: 9px;
     font-weight: 750;
     white-space: nowrap;
-    letter-spacing: 0.1px;
 }
 
 .status-badge::before {
@@ -563,49 +833,53 @@ $stmt->close();
 }
 
 .room-price {
-    font-size: 17px;
-    font-weight: 750;
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
     color: #6254a5;
-    margin-bottom: 13px;
+    font-size: 18px;
+    font-weight: 750;
+    letter-spacing: -.4px;
 }
 
 .room-price small {
-    font-size: 11px;
-    color: #9290a0;
+    color: #9292a3;
+    font-size: 10px;
     font-weight: 500;
+    letter-spacing: 0;
 }
 
 .booking-info {
-    border-top: 1px solid #eeedf2;
     padding-top: 13px;
-    margin-top: 12px;
-    font-size: 12px;
-    color: #77758a;
-    line-height: 1.9;
+    margin-top: 13px;
+    border-top: 1px solid #eeedf3;
+    color: #77788d;
+    font-size: 11px;
+    line-height: 1.8;
     overflow-wrap: anywhere;
 }
 
 .booking-info strong {
-    color: #3c3a50;
+    color: #44445a;
     font-weight: 650;
 }
 
-.booking-info .booking-info-heading {
+.booking-info-heading {
     display: block;
-    font-size: 11px;
-    font-weight: 750;
-    color: #6254a5;
     margin-bottom: 7px;
+    color: #6254a5;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .8px;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
 }
 
 .booking-info-row {
     display: flex;
     justify-content: space-between;
     gap: 10px;
-    border-bottom: 1px dashed #efedf3;
-    padding: 3px 0;
+    padding: 4px 0;
+    border-bottom: 1px dashed #eeedf3;
 }
 
 .booking-info-row:last-child {
@@ -613,66 +887,95 @@ $stmt->close();
 }
 
 .booking-info-row span:last-child {
-    text-align: right;
-    color: #454358;
+    max-width: 65%;
+    color: #44445a;
     font-weight: 550;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.booking-info-note,
+.booking-info-warning,
+.booking-info-maintenance {
+    padding: 11px;
+    margin-top: 13px;
+    border-radius: 7px;
+    font-size: 11px;
+    line-height: 1.65;
 }
 
 .booking-info-note {
     color: #16865b;
-    font-size: 12px;
-    line-height: 1.6;
     background: #eff8f3;
-    border-radius: 8px;
-    padding: 10px;
-    margin-top: 12px;
+    border: 1px solid #e1f1e7;
 }
 
 .booking-info-warning {
     color: #a33d3d;
-    font-size: 12px;
-    line-height: 1.6;
     background: #fff3f3;
-    border-radius: 8px;
-    padding: 10px;
-    margin-top: 12px;
+    border: 1px solid #f6e0e0;
 }
 
 .booking-info-maintenance {
     color: #9a4d13;
-    font-size: 12px;
-    line-height: 1.6;
     background: #fff6eb;
     border: 1px solid #f6dfc3;
-    border-radius: 8px;
-    padding: 10px;
-    margin-top: 12px;
 }
+
+/* EMPTY STATES */
 
 .empty-rooms {
     padding: 65px 20px;
     text-align: center;
-    color: #858395;
+}
+
+.empty-rooms-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 15px;
+    border-radius: 14px;
+    background: #f2eff9;
+    color: #7164aa;
+    font-size: 21px;
 }
 
 .empty-rooms h3 {
-    color: #343247;
-    font-size: 17px;
-    margin: 0 0 8px;
+    margin: 0 0 7px;
+    color: #34344b;
+    font-size: 16px;
+    font-weight: 750;
 }
 
 .empty-rooms p {
-    font-size: 13px;
     margin: 0;
+    color: #9292a3;
+    font-size: 12px;
 }
+
+.availability-no-results {
+    display: none;
+    padding: 45px 20px;
+    text-align: center;
+    color: #85869a;
+    font-size: 12px;
+}
+
+.availability-no-results.show {
+    display: block;
+}
+
+/* LEGEND AND FOOTER */
 
 .availability-legend {
     display: flex;
-    gap: 20px;
     flex-wrap: wrap;
-    padding: 0 23px 21px;
-    font-size: 11px;
-    color: #77758a;
+    gap: 17px;
+    padding: 0 22px 20px;
+    color: #77788d;
+    font-size: 10px;
 }
 
 .legend-item {
@@ -682,100 +985,187 @@ $stmt->close();
 }
 
 .legend-dot {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
 }
+
+.rooms-section-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 13px 22px;
+    border-top: 1px solid #eeedf3;
+    background: #fcfcfe;
+    color: #9999a9;
+    font-size: 10px;
+}
+
+.rooms-section-footer strong {
+    color: #55556b;
+}
+
+/* RESPONSIVE */
 
 @media (max-width: 1400px) {
     .availability-stats {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-}
 
-@media (max-width: 1250px) {
     .rooms-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 850px) {
     .availability-page {
-        padding: 18px;
+        padding: 20px;
     }
 
     .availability-header {
-        align-items: flex-start;
-    }
-
-    .availability-heading h1 {
-        font-size: 23px;
-    }
-
-    .availability-stats {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 11px;
-    }
-
-    .availability-stat {
-        padding: 15px;
-    }
-
-    .stat-value {
-        font-size: 25px;
-    }
-
-    .rooms-grid {
-        padding: 14px;
-        gap: 13px;
-    }
-}
-
-@media (max-width: 560px) {
-    .availability-page {
-        padding: 14px;
+        align-items: stretch;
     }
 
     .date-filter {
         width: 100%;
     }
 
-    .date-filter label,
+    .availability-summary {
+        align-items: stretch;
+    }
+
+    .summary-progress {
+        max-width: none;
+    }
+
+    .rooms-section-tools {
+        width: 100%;
+    }
+
+    .room-search {
+        flex: 1;
+        min-width: 150px;
+    }
+}
+
+@media (max-width: 600px) {
+    .availability-page {
+        padding: 14px;
+    }
+
+    .availability-heading h1 {
+        font-size: 23px;
+    }
+
+    .date-filter {
+        display: grid;
+        grid-template-columns: 1fr;
+    }
+
+    .date-filter label {
+        padding: 0 0 2px;
+    }
+
     .date-filter input,
     .date-filter button {
         width: 100%;
     }
 
+    .date-shortcuts {
+        overflow-x: auto;
+        padding-bottom: 3px;
+    }
+
+    .date-shortcut {
+        flex-shrink: 0;
+    }
+
     .availability-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .availability-stat {
+        padding: 14px;
+    }
+
+    .stat-value {
+        font-size: 25px;
+    }
+
+    .stat-label {
+        font-size: 9px;
     }
 
     .rooms-grid {
         grid-template-columns: 1fr;
+        padding: 13px;
+        gap: 13px;
     }
 
     .rooms-section-header {
-        padding: 17px;
+        padding: 16px;
+    }
+
+    .rooms-section-tools {
+        display: grid;
+        grid-template-columns: 1fr;
+    }
+
+    .room-search,
+    .room-filter {
+        width: 100%;
+    }
+
+    .rooms-count {
+        text-align: center;
     }
 
     .availability-legend {
-        padding: 0 17px 17px;
+        padding: 0 15px 17px;
         gap: 12px;
+    }
+
+    .rooms-section-footer {
+        padding: 12px 15px;
+    }
+
+    .summary-date {
+        width: 100%;
+        justify-content: center;
     }
 }
 </style>
 
 <div class="availability-page">
 
+    <!-- PAGE HEADER -->
+
     <div class="availability-header">
 
         <div class="availability-heading">
+
+            <div class="availability-eyebrow">
+                <i class="fa-solid fa-building"></i>
+                Hotel Operations
+            </div>
+
             <h1>Room Availability</h1>
-            <p>Monitor room occupancy, reservations, temporary holds, maintenance and administrative restrictions.</p>
+
+            <p>
+                Monitor room inventory, guest reservations, temporary holds and maintenance restrictions.
+            </p>
+
         </div>
 
         <form method="GET" class="date-filter">
-            <label for="date">Check availability for</label>
+
+            <label for="date">
+                <i class="fa-regular fa-calendar"></i>
+                Check availability
+            </label>
 
             <input
                 type="date"
@@ -785,160 +1175,346 @@ $stmt->close();
                 required
             >
 
-            <button type="submit">Check Availability</button>
+            <button type="submit" class="availability-btn">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                Check Date
+            </button>
+
         </form>
 
     </div>
+
+    <!-- DATE SHORTCUTS -->
+
+    <div class="date-shortcuts">
+
+        <a
+            href="?date=<?= hotelLuxAvailabilityEscape($previousDate) ?>"
+            class="date-shortcut"
+        >
+            <i class="fa-solid fa-chevron-left"></i>
+            Previous Day
+        </a>
+
+        <a
+            href="?date=<?= hotelLuxAvailabilityEscape($today) ?>"
+            class="date-shortcut <?= $selectedDate === $today ? 'active' : '' ?>"
+        >
+            <i class="fa-solid fa-calendar-day"></i>
+            Today
+        </a>
+
+        <a
+            href="?date=<?= hotelLuxAvailabilityEscape($nextDate) ?>"
+            class="date-shortcut"
+        >
+            Next Day
+            <i class="fa-solid fa-chevron-right"></i>
+        </a>
+
+    </div>
+
+    <!-- AVAILABILITY STATISTICS -->
 
     <div class="availability-stats">
 
         <div class="availability-stat stat-total">
             <div class="stat-top">
                 <div class="stat-label">Total Rooms</div>
-                <div class="stat-icon">#</div>
+                <div class="stat-icon">
+                    <i class="fa-solid fa-bed"></i>
+                </div>
             </div>
+
             <div class="stat-value"><?= (int)$totalRooms ?></div>
-            <div class="stat-description">Registered room inventory</div>
+
+            <div class="stat-description">
+                Registered room inventory
+            </div>
         </div>
 
         <div class="availability-stat stat-available">
             <div class="stat-top">
-                <div class="stat-label">Available Rooms</div>
-                <div class="stat-icon">✓</div>
+                <div class="stat-label">Available</div>
+                <div class="stat-icon">
+                    <i class="fa-solid fa-check"></i>
+                </div>
             </div>
+
             <div class="stat-value"><?= (int)$availableRooms ?></div>
-            <div class="stat-description">Free on the selected date</div>
+
+            <div class="stat-description">
+                Free on the selected date
+            </div>
         </div>
 
         <div class="availability-stat stat-occupied">
             <div class="stat-top">
-                <div class="stat-label">Occupied Rooms</div>
-                <div class="stat-icon">●</div>
+                <div class="stat-label">
+                    <?= $isFutureDate ? 'Booked / Reserved' : 'Occupied' ?>
+                </div>
+                <div class="stat-icon">
+                    <i class="fa-solid fa-user-check"></i>
+                </div>
             </div>
-            <div class="stat-value"><?= (int)$occupiedRooms ?></div>
-            <div class="stat-description">Confirmed stays for past or current dates</div>
+
+            <div class="stat-value">
+                <?= (int)($occupiedRooms + $reservedRooms) ?>
+            </div>
+
+            <div class="stat-description">
+                Confirmed guest reservations
+            </div>
         </div>
 
         <div class="availability-stat stat-reserved">
             <div class="stat-top">
-                <div class="stat-label">Reserved Rooms</div>
-                <div class="stat-icon">◆</div>
+                <div class="stat-label">Future Reservations</div>
+                <div class="stat-icon">
+                    <i class="fa-regular fa-calendar-check"></i>
+                </div>
             </div>
+
             <div class="stat-value"><?= (int)$reservedRooms ?></div>
-            <div class="stat-description">Confirmed future reservations</div>
+
+            <div class="stat-description">
+                Confirmed bookings on future dates
+            </div>
         </div>
 
         <div class="availability-stat stat-pending">
             <div class="stat-top">
                 <div class="stat-label">Temporary Holds</div>
-                <div class="stat-icon">◷</div>
+                <div class="stat-icon">
+                    <i class="fa-regular fa-clock"></i>
+                </div>
             </div>
+
             <div class="stat-value"><?= (int)$pendingRooms ?></div>
-            <div class="stat-description">Pending bookings within 15 minutes</div>
+
+            <div class="stat-description">
+                Pending bookings within 15 minutes
+            </div>
         </div>
 
         <div class="availability-stat stat-unavailable">
             <div class="stat-top">
                 <div class="stat-label">Unavailable</div>
-                <div class="stat-icon">!</div>
+                <div class="stat-icon">
+                    <i class="fa-solid fa-ban"></i>
+                </div>
             </div>
+
             <div class="stat-value"><?= (int)$unavailableRooms ?></div>
-            <div class="stat-description">Maintenance or restricted rooms</div>
+
+            <div class="stat-description">
+                <?= (int)$maintenanceRooms ?> maintenance,
+                <?= (int)$restrictedRooms ?> restricted
+            </div>
         </div>
 
     </div>
 
+    <!-- AVAILABILITY SUMMARY -->
+
+    <div class="availability-summary">
+
+        <div class="summary-information">
+            <strong>Inventory Availability</strong>
+
+            <span>
+                <?= (int)$availableRooms ?> of <?= (int)$totalRooms ?>
+                rooms are available
+            </span>
+        </div>
+
+        <div class="summary-progress">
+
+            <div class="summary-progress-top">
+                <span>Availability rate</span>
+
+                <strong>
+                    <?= (int)$availabilityPercentage ?>%
+                </strong>
+            </div>
+
+            <div
+                class="progress-track"
+                role="progressbar"
+                aria-valuenow="<?= (int)$availabilityPercentage ?>"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-label="Room availability percentage"
+            >
+                <div
+                    class="progress-fill"
+                    style="width: <?= (int)$availabilityPercentage ?>%;"
+                ></div>
+            </div>
+
+        </div>
+
+        <div class="summary-date">
+            <i class="fa-regular fa-calendar"></i>
+
+            <?= hotelLuxAvailabilityEscape($displayDate) ?>
+
+            <?php if ($isFutureDate): ?>
+                <span>· Future</span>
+            <?php elseif ($isPastDate): ?>
+                <span>· Past</span>
+            <?php else: ?>
+                <span>· Today</span>
+            <?php endif; ?>
+
+        </div>
+
+    </div>
+
+    <!-- ROOM OVERVIEW -->
+
     <div class="rooms-section">
 
         <div class="rooms-section-header">
+
             <div class="rooms-section-title">
                 <h2>Room Overview</h2>
-                <p>Room-by-room availability for the selected date</p>
+
+                <p>
+                    Detailed availability and booking information for each room
+                </p>
             </div>
 
-            <div class="rooms-section-date">
-                <?= hotelLuxAvailabilityEscape($displayDate) ?>
+            <div class="rooms-section-tools">
+
+                <div class="room-search">
+                    <i class="fa-solid fa-magnifying-glass room-search-icon"></i>
+
+                    <input
+                        type="search"
+                        id="roomSearch"
+                        placeholder="Search room name or ID..."
+                        autocomplete="off"
+                        aria-label="Search rooms"
+                    >
+                </div>
+
+                <select
+                    id="roomStatusFilter"
+                    class="room-filter"
+                    aria-label="Filter rooms by availability"
+                >
+                    <option value="all">All Room Statuses</option>
+                    <option value="available">Available</option>
+                    <option value="occupied">Occupied</option>
+                    <option value="reserved">Reserved</option>
+                    <option value="pending">Temporary Hold</option>
+                    <option value="maintenance">Under Maintenance</option>
+                    <option value="unavailable">Admin Unavailable</option>
+                </select>
+
+                <div class="rooms-count" id="roomsCount">
+                    <?= (int)$totalRooms ?> Rooms
+                </div>
+
             </div>
+
         </div>
 
         <?php if (!empty($rooms)): ?>
 
-            <div class="rooms-grid">
+            <div class="rooms-grid" id="roomsGrid">
 
                 <?php foreach ($rooms as $room): ?>
 
-                    <div class="room-card">
+                    <?php
+                        $availability = $room['availability'];
+
+                        $statusLabels = [
+                            'available' => 'Available',
+                            'occupied' => 'Occupied',
+                            'reserved' => 'Reserved',
+                            'pending' => 'Temporary Hold',
+                            'maintenance' => 'Under Maintenance',
+                            'unavailable' => 'Unavailable'
+                        ];
+
+                        $statusLabel = $statusLabels[$availability] ?? 'Unavailable';
+
+                        if ($availability === 'unavailable') {
+                            $statusLabel = $room['room_status'] !== ''
+                                ? ucwords(str_replace('_', ' ', $room['room_status']))
+                                : 'Unavailable';
+                        }
+
+                        $imageUrl = hotelLuxAvailabilityImage($room['image'] ?? '');
+
+                        $searchText = strtolower(
+                            ($room['name'] ?? '') . ' ' . $room['id']
+                        );
+                    ?>
+
+                    <article
+                        class="room-card"
+                        data-status="<?= hotelLuxAvailabilityEscape($availability) ?>"
+                        data-search="<?= hotelLuxAvailabilityEscape($searchText) ?>"
+                    >
+
+                        <!-- ROOM IMAGE -->
 
                         <div class="room-card-image">
 
-                            <?php if (!empty($room['image'])): ?>
+                            <?php if ($imageUrl !== ''): ?>
 
                                 <img
-                                    src="/hotel-booking/<?= hotelLuxAvailabilityEscape(ltrim($room['image'], '/')) ?>"
+                                    src="<?= hotelLuxAvailabilityEscape($imageUrl) ?>"
                                     alt="<?= hotelLuxAvailabilityEscape($room['name']) ?>"
-                                    onerror="this.parentElement.innerHTML='<div class=\'room-image-placeholder\'>Room image unavailable</div>';"
+                                    loading="lazy"
+                                    onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
                                 >
+
+                                <div
+                                    class="room-image-placeholder"
+                                    style="display:none;"
+                                >
+                                    <i class="fa-regular fa-image"></i>
+                                    Image unavailable
+                                </div>
 
                             <?php else: ?>
 
                                 <div class="room-image-placeholder">
+                                    <i class="fa-regular fa-image"></i>
                                     No room image available
                                 </div>
 
                             <?php endif; ?>
 
+                            <div class="room-image-label">
+                                ROOM #<?= (int)$room['id'] ?>
+                            </div>
+
                         </div>
+
+                        <!-- ROOM DETAILS -->
 
                         <div class="room-card-content">
 
                             <div class="room-card-top">
 
                                 <div>
-                                    <h3><?= hotelLuxAvailabilityEscape($room['name']) ?></h3>
-                                    <div class="room-id">Room ID: #<?= (int)$room['id'] ?></div>
+                                    <h3>
+                                        <?= hotelLuxAvailabilityEscape($room['name']) ?>
+                                    </h3>
+
+                                    <div class="room-id">
+                                        Room ID: #<?= (int)$room['id'] ?>
+                                    </div>
                                 </div>
 
-                                <?php if ($room['availability'] === 'maintenance'): ?>
-
-                                    <span class="status-badge status-maintenance">
-                                        Under Maintenance
-                                    </span>
-
-                                <?php elseif ($room['availability'] === 'occupied'): ?>
-
-                                    <span class="status-badge status-occupied">
-                                        Occupied
-                                    </span>
-
-                                <?php elseif ($room['availability'] === 'reserved'): ?>
-
-                                    <span class="status-badge status-reserved">
-                                        Reserved
-                                    </span>
-
-                                <?php elseif ($room['availability'] === 'pending'): ?>
-
-                                    <span class="status-badge status-pending">
-                                        Temporary Hold
-                                    </span>
-
-                                <?php elseif ($room['availability'] === 'available'): ?>
-
-                                    <span class="status-badge status-available">
-                                        Available
-                                    </span>
-
-                                <?php else: ?>
-
-                                    <span class="status-badge status-unavailable">
-                                        <?= hotelLuxAvailabilityEscape(
-                                            $room['room_status'] !== ''
-                                                ? ucwords($room['room_status'])
-                                                : 'Unavailable'
-                                        ) ?>
-                                    </span>
-
-                                <?php endif; ?>
+                                <span class="status-badge status-<?= hotelLuxAvailabilityEscape($availability) ?>">
+                                    <?= hotelLuxAvailabilityEscape($statusLabel) ?>
+                                </span>
 
                             </div>
 
@@ -947,17 +1523,30 @@ $stmt->close();
                                 <small>/ night</small>
                             </div>
 
-                            <?php if ($room['availability'] === 'maintenance'): ?>
+                            <!-- MAINTENANCE INFORMATION -->
+
+                            <?php if ($availability === 'maintenance'): ?>
 
                                 <div class="booking-info-maintenance">
-                                    This room is blocked due to scheduled maintenance
-                                    covering <strong><?= hotelLuxAvailabilityEscape($displayDate) ?></strong>.
-                                    It is excluded from available room counts.
+
+                                    <strong>
+                                        <i class="fa-solid fa-screwdriver-wrench"></i>
+                                        Maintenance restriction
+                                    </strong>
+
+                                    <div style="margin-top:5px;">
+                                        This room is blocked due to scheduled maintenance
+                                        covering <?= hotelLuxAvailabilityEscape($displayDate) ?>.
+                                        It is excluded from available room counts.
+                                    </div>
+
                                 </div>
+
+                            <!-- BOOKING INFORMATION -->
 
                             <?php elseif (
                                 in_array(
-                                    $room['availability'],
+                                    $availability,
                                     ['occupied', 'reserved', 'pending'],
                                     true
                                 )
@@ -966,64 +1555,130 @@ $stmt->close();
                                 <div class="booking-info">
 
                                     <span class="booking-info-heading">
+                                        <i class="fa-solid fa-clipboard-list"></i>
                                         Booking Information
                                     </span>
 
                                     <div class="booking-info-row">
                                         <strong>Guest</strong>
-                                        <span><?= hotelLuxAvailabilityEscape($room['user_name'] ?? 'N/A') ?></span>
+
+                                        <span>
+                                            <?= hotelLuxAvailabilityEscape($room['user_name'] ?? 'N/A') ?>
+                                        </span>
                                     </div>
 
                                     <div class="booking-info-row">
                                         <strong>Booking ID</strong>
-                                        <span>#<?= (int)$room['booking_id'] ?></span>
+
+                                        <span>
+                                            #<?= (int)$room['booking_id'] ?>
+                                        </span>
                                     </div>
 
                                     <div class="booking-info-row">
                                         <strong>Status</strong>
-                                        <span><?= hotelLuxAvailabilityEscape(ucwords($room['booking_status'])) ?></span>
+
+                                        <span>
+                                            <?= hotelLuxAvailabilityEscape(ucwords($room['booking_status'] ?? 'N/A')) ?>
+                                        </span>
                                     </div>
 
                                     <div class="booking-info-row">
                                         <strong>Check-in</strong>
-                                        <span><?= hotelLuxAvailabilityEscape(date('d M Y', strtotime($room['booking_date']))) ?></span>
+
+                                        <span>
+                                            <?= hotelLuxAvailabilityEscape(
+                                                !empty($room['booking_date'])
+                                                    ? date('d M Y', strtotime($room['booking_date']))
+                                                    : 'N/A'
+                                            ) ?>
+                                        </span>
                                     </div>
 
                                     <div class="booking-info-row">
                                         <strong>Check-out</strong>
-                                        <span><?= hotelLuxAvailabilityEscape(date('d M Y', strtotime($room['check_out']))) ?></span>
+
+                                        <span>
+                                            <?= hotelLuxAvailabilityEscape(
+                                                !empty($room['check_out'])
+                                                    ? date('d M Y', strtotime($room['check_out']))
+                                                    : 'N/A'
+                                            ) ?>
+                                        </span>
                                     </div>
 
                                     <div class="booking-info-row">
                                         <strong>Email</strong>
-                                        <span><?= hotelLuxAvailabilityEscape($room['email'] ?? 'N/A') ?></span>
+
+                                        <span>
+                                            <?= hotelLuxAvailabilityEscape($room['email'] ?? 'N/A') ?>
+                                        </span>
                                     </div>
 
                                 </div>
 
-                            <?php elseif ($room['availability'] === 'unavailable'): ?>
+                            <!-- ADMIN RESTRICTION -->
+
+                            <?php elseif ($availability === 'unavailable'): ?>
 
                                 <div class="booking-info-warning">
-                                    This room is administratively marked as
-                                    <strong><?= hotelLuxAvailabilityEscape($room['room_status'] ?: 'unavailable') ?></strong>.
-                                    It is excluded from available room counts.
+
+                                    <strong>
+                                        <i class="fa-solid fa-lock"></i>
+                                        Administrative restriction
+                                    </strong>
+
+                                    <div style="margin-top:5px;">
+                                        This room is administratively marked as
+                                        <?= hotelLuxAvailabilityEscape(
+                                            $room['room_status'] ?: 'unavailable'
+                                        ) ?>.
+                                        It is excluded from available room counts.
+                                    </div>
+
                                 </div>
+
+                            <!-- AVAILABLE -->
 
                             <?php else: ?>
 
                                 <div class="booking-info-note">
-                                    No confirmed booking or active temporary hold covers this date. This room is available.
+
+                                    <strong>
+                                        <i class="fa-solid fa-circle-check"></i>
+                                        Room available
+                                    </strong>
+
+                                    <div style="margin-top:5px;">
+                                        No confirmed booking or active temporary hold
+                                        covers this date.
+                                    </div>
+
                                 </div>
 
                             <?php endif; ?>
 
                         </div>
 
-                    </div>
+                    </article>
 
                 <?php endforeach; ?>
 
             </div>
+
+            <div class="availability-no-results" id="noMatchingRooms">
+                <i class="fa-solid fa-magnifying-glass" style="font-size:22px;margin-bottom:12px;"></i>
+
+                <div style="font-weight:700;color:#45455a;margin-bottom:5px;">
+                    No matching rooms found
+                </div>
+
+                <div>
+                    Try changing your search term or availability filter.
+                </div>
+            </div>
+
+            <!-- STATUS LEGEND -->
 
             <div class="availability-legend">
 
@@ -1049,7 +1704,7 @@ $stmt->close();
 
                 <div class="legend-item">
                     <span class="legend-dot" style="background:#9a4d13;"></span>
-                    Under Maintenance
+                    Maintenance
                 </div>
 
                 <div class="legend-item">
@@ -1059,11 +1714,34 @@ $stmt->close();
 
             </div>
 
+            <div class="rooms-section-footer">
+
+                <span>
+                    Showing <strong id="visibleRoomCount"><?= (int)$totalRooms ?></strong>
+                    of <strong><?= (int)$totalRooms ?></strong> rooms
+                </span>
+
+                <span>
+                    Availability checked for
+                    <strong><?= hotelLuxAvailabilityEscape($displayDate) ?></strong>
+                </span>
+
+            </div>
+
         <?php else: ?>
 
             <div class="empty-rooms">
+
+                <div class="empty-rooms-icon">
+                    <i class="fa-solid fa-bed"></i>
+                </div>
+
                 <h3>No Rooms Found</h3>
-                <p>Add rooms to your HotelLux database to view availability.</p>
+
+                <p>
+                    Add rooms to your HotelLux inventory to view availability.
+                </p>
+
             </div>
 
         <?php endif; ?>
@@ -1071,5 +1749,74 @@ $stmt->close();
     </div>
 
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const searchInput = document.getElementById('roomSearch');
+    const statusFilter = document.getElementById('roomStatusFilter');
+    const roomCards = Array.from(document.querySelectorAll('.room-card'));
+
+    const visibleCount = document.getElementById('visibleRoomCount');
+    const roomsCount = document.getElementById('roomsCount');
+    const noResults = document.getElementById('noMatchingRooms');
+
+    if (!searchInput || !statusFilter) {
+        return;
+    }
+
+    function filterRooms() {
+
+        const searchValue = searchInput.value
+            .trim()
+            .toLowerCase();
+
+        const selectedStatus = statusFilter.value;
+
+        let visible = 0;
+
+        roomCards.forEach(function (card) {
+
+            const roomSearch = card.dataset.search || '';
+            const roomStatus = card.dataset.status || '';
+
+            const matchesSearch = roomSearch.includes(searchValue);
+
+            const matchesStatus =
+                selectedStatus === 'all' ||
+                roomStatus === selectedStatus;
+
+            const shouldShow = matchesSearch && matchesStatus;
+
+            card.hidden = !shouldShow;
+
+            if (shouldShow) {
+                visible++;
+            }
+
+        });
+
+        if (visibleCount) {
+            visibleCount.textContent = visible;
+        }
+
+        if (roomsCount) {
+            roomsCount.textContent =
+                visible + (visible === 1 ? ' Room' : ' Rooms');
+        }
+
+        if (noResults) {
+            noResults.classList.toggle(
+                'show',
+                visible === 0 && roomCards.length > 0
+            );
+        }
+    }
+
+    searchInput.addEventListener('input', filterRooms);
+    statusFilter.addEventListener('change', filterRooms);
+
+});
+</script>
 
 <?php include __DIR__ . '/../../includes/footer.php'; ?>

@@ -1,6 +1,11 @@
 
 <?php
+
 date_default_timezone_set('Asia/Kolkata');
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 
 require_once __DIR__ . '/../../includes/auth_check.php';
 require_once __DIR__ . '/../../includes/db.php';
@@ -8,25 +13,83 @@ require_once __DIR__ . '/../../includes/db.php';
 /* =========================================
    CSRF TOKEN
 ========================================= */
+
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
 /* =========================================
+   HELPER FUNCTIONS
+========================================= */
+
+function e($value): string
+{
+    return htmlspecialchars(
+        (string)($value ?? ''),
+        ENT_QUOTES,
+        'UTF-8'
+    );
+}
+
+function formatBookingDate($date): string
+{
+    if (empty($date)) {
+        return '—';
+    }
+
+    $timestamp = strtotime($date);
+
+    return $timestamp
+        ? date('d M Y', $timestamp)
+        : '—';
+}
+
+function formatBookingMoney($amount): string
+{
+    return '₹' . number_format((float)$amount, 2);
+}
+
+function bookingStatusClass($status): string
+{
+    $status = strtolower(trim((string)($status ?? '')));
+
+    if ($status === 'confirmed') {
+        return 'confirmed';
+    }
+
+    if ($status === 'cancelled') {
+        return 'cancelled';
+    }
+
+    if ($status === 'pending') {
+        return 'pending';
+    }
+
+    return 'unknown';
+}
+
+/* =========================================
    FLASH MESSAGES
 ========================================= */
+
 $successMessage = $_SESSION['success'] ?? '';
-$errorMessage   = $_SESSION['error'] ?? '';
+$errorMessage = $_SESSION['error'] ?? '';
 
 unset($_SESSION['success'], $_SESSION['error']);
 
 /* =========================================
    SEARCH & FILTER
 ========================================= */
+
 $search = trim($_GET['search'] ?? '');
 $filter = strtolower(trim($_GET['status'] ?? 'all'));
 
-$allowedFilters = ['all', 'active', 'pending', 'cancelled'];
+$allowedFilters = [
+    'all',
+    'active',
+    'pending',
+    'cancelled'
+];
 
 if (!in_array($filter, $allowedFilters, true)) {
     $filter = 'all';
@@ -34,16 +97,13 @@ if (!in_array($filter, $allowedFilters, true)) {
 
 /* =========================================
    BOOKING STATISTICS
-   Active pending holds = created within 15 minutes.
-   Expired pending records are excluded from the
-   Pending count but remain in All Reservations.
 ========================================= */
+
 $stats = [
-    'total'         => 0,
-    'active'        => 0,
-    'pending'       => 0,
-    'pending_total' => 0,
-    'cancelled'     => 0
+    'total' => 0,
+    'active' => 0,
+    'pending' => 0,
+    'cancelled' => 0
 ];
 
 $statsQuery = "
@@ -67,14 +127,6 @@ $statsQuery = "
 
         COALESCE(SUM(
             CASE
-                WHEN LOWER(TRIM(COALESCE(booking_status, ''))) = 'pending'
-                 AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
-                THEN 1 ELSE 0
-            END
-        ), 0) AS pending_total,
-
-        COALESCE(SUM(
-            CASE
                 WHEN LOWER(TRIM(COALESCE(booking_status, ''))) = 'cancelled'
                 THEN 1 ELSE 0
             END
@@ -86,18 +138,24 @@ $statsQuery = "
 $statsResult = $conn->query($statsQuery);
 
 if ($statsResult) {
+
     $statsRow = $statsResult->fetch_assoc();
 
     foreach ($stats as $key => $value) {
         $stats[$key] = (int)($statsRow[$key] ?? 0);
     }
+
 } else {
-    error_log('Booking statistics query failed: ' . $conn->error);
+
+    error_log(
+        'Booking statistics query failed: ' . $conn->error
+    );
 }
 
 /* =========================================
    BOOKING QUERY
 ========================================= */
+
 $sql = "
     SELECT
         o.id,
@@ -129,6 +187,7 @@ $types = '';
 /* =========================================
    STATUS FILTER
 ========================================= */
+
 if ($filter === 'active') {
 
     $sql .= "
@@ -140,7 +199,6 @@ if ($filter === 'active') {
 
 } elseif ($filter === 'pending') {
 
-    // Only show pending holds created within 15 minutes.
     $sql .= "
         AND LOWER(TRIM(COALESCE(o.booking_status, ''))) = ?
         AND o.created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
@@ -162,6 +220,7 @@ if ($filter === 'active') {
 /* =========================================
    SEARCH
 ========================================= */
+
 if ($search !== '') {
 
     $sql .= "
@@ -186,6 +245,7 @@ if ($search !== '') {
 /* =========================================
    SORTING
 ========================================= */
+
 $sql .= "
     ORDER BY o.created_at DESC, o.id DESC
 ";
@@ -193,22 +253,36 @@ $sql .= "
 /* =========================================
    PREPARE QUERY
 ========================================= */
+
 $stmt = $conn->prepare($sql);
 
 if (!$stmt) {
-    error_log('Booking query preparation failed: ' . $conn->error);
+
+    error_log(
+        'Booking query preparation failed: ' . $conn->error
+    );
+
+    http_response_code(500);
     die('Unable to load reservations. Please try again later.');
 }
 
 /* BIND PARAMETERS */
+
 if (!empty($params)) {
     $stmt->bind_param($types, ...$params);
 }
 
 /* EXECUTE QUERY */
+
 if (!$stmt->execute()) {
-    error_log('Booking query execution failed: ' . $stmt->error);
+
+    error_log(
+        'Booking query execution failed: ' . $stmt->error
+    );
+
     $stmt->close();
+
+    http_response_code(500);
     die('Unable to load reservations. Please try again later.');
 }
 
@@ -223,58 +297,21 @@ while ($bookingRow = $result->fetch_assoc()) {
 $stmt->close();
 
 /* =========================================
-   HELPER FUNCTIONS
-========================================= */
-function e($value) {
-    return htmlspecialchars(
-        (string)($value ?? ''),
-        ENT_QUOTES,
-        'UTF-8'
-    );
-}
-
-function formatBookingDate($date) {
-    if (empty($date)) {
-        return '—';
-    }
-
-    $timestamp = strtotime($date);
-
-    return $timestamp
-        ? date('d M Y', $timestamp)
-        : '—';
-}
-
-function formatBookingMoney($amount) {
-    return '₹' . number_format((float)$amount, 2);
-}
-
-function bookingStatusClass($status) {
-    $status = strtolower(trim((string)($status ?? '')));
-
-    if ($status === 'confirmed') {
-        return 'confirmed';
-    }
-
-    if ($status === 'cancelled') {
-        return 'cancelled';
-    }
-
-    if ($status === 'pending') {
-        return 'pending';
-    }
-
-    return 'unknown';
-}
-
-/* =========================================
    FILTER LABELS
 ========================================= */
+
 $filterLabels = [
-    'all'       => 'All Reservations',
-    'active'    => 'Confirmed',
-    'pending'   => 'Pending',
+    'all' => 'All Reservations',
+    'active' => 'Confirmed',
+    'pending' => 'Pending',
     'cancelled' => 'Cancelled'
+];
+
+$filterCounts = [
+    'all' => $stats['total'],
+    'active' => $stats['active'],
+    'pending' => $stats['pending'],
+    'cancelled' => $stats['cancelled']
 ];
 
 ?>
@@ -282,16 +319,18 @@ $filterLabels = [
 <?php require_once __DIR__ . '/../../includes/header.php'; ?>
 
 <style>
+
 /* =========================================
-   RESERVATION MANAGEMENT
+   HOTEL LUX - RESERVATION MANAGEMENT
 ========================================= */
 
 .booking-page {
     width: 100%;
+    max-width: 1700px;
+    margin: 0 auto;
     padding: 28px;
-    color: #202b3c;
+    color: #25263a;
     font-family: inherit;
-    box-sizing: border-box;
 }
 
 .booking-page *,
@@ -307,20 +346,37 @@ $filterLabels = [
     justify-content: space-between;
     align-items: flex-start;
     gap: 20px;
+    flex-wrap: wrap;
     margin-bottom: 25px;
+}
+
+.booking-heading {
+    min-width: 250px;
+}
+
+.booking-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 9px;
+    color: #7164aa;
+    font-size: 10px;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
 }
 
 .booking-heading h1 {
     margin: 0;
-    color: #172235;
-    font-size: 26px;
+    color: #25263a;
+    font-size: 27px;
     font-weight: 750;
     letter-spacing: -0.7px;
 }
 
 .booking-heading p {
     margin: 8px 0 0;
-    color: #8791a2;
+    color: #85869a;
     font-size: 13px;
     line-height: 1.6;
 }
@@ -329,9 +385,9 @@ $filterLabels = [
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 9px 13px;
+    padding: 10px 13px;
     background: #ffffff;
-    border: 1px solid #e8ebf1;
+    border: 1px solid #e9e8f0;
     border-radius: 9px;
     color: #647087;
     font-size: 11px;
@@ -340,7 +396,7 @@ $filterLabels = [
 }
 
 .header-meta i {
-    color: #7162c5;
+    color: #7164aa;
 }
 
 /* ALERTS */
@@ -377,23 +433,24 @@ $filterLabels = [
 .stats-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 16px;
-    margin-bottom: 25px;
+    gap: 14px;
+    margin-bottom: 24px;
 }
 
 .stat-card {
     position: relative;
     min-width: 0;
-    padding: 19px 20px;
+    padding: 19px;
     background: #ffffff;
-    border: 1px solid #e8ebf1;
-    border-radius: 12px;
-    transition: border-color 0.2s, transform 0.2s;
+    border: 1px solid #eae9f0;
+    border-radius: 11px;
+    box-shadow: 0 3px 12px rgba(35, 30, 70, .025);
+    transition: .2s ease;
 }
 
 .stat-card:hover {
-    border-color: #d6d0f1;
     transform: translateY(-2px);
+    box-shadow: 0 7px 18px rgba(35, 30, 70, .06);
 }
 
 .stat-top {
@@ -401,111 +458,117 @@ $filterLabels = [
     justify-content: space-between;
     align-items: center;
     gap: 10px;
-    margin-bottom: 17px;
+    margin-bottom: 16px;
 }
 
 .stat-label {
-    color: #8791a2;
-    font-size: 11px;
-    font-weight: 650;
+    color: #77788d;
+    font-size: 10px;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: .45px;
 }
 
 .stat-icon {
-    width: 35px;
-    height: 35px;
+    width: 34px;
+    height: 34px;
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
     border-radius: 9px;
     font-size: 14px;
 }
 
 .stat-icon.purple {
-    color: #6d5bc0;
-    background: #f0edff;
+    color: #6254a5;
+    background: #f0edfa;
 }
 
 .stat-icon.green {
-    color: #21865c;
-    background: #eaf7ef;
+    color: #16865b;
+    background: #e6f5ed;
 }
 
 .stat-icon.orange {
-    color: #bd7c24;
-    background: #fff5e5;
+    color: #bd7416;
+    background: #fff3df;
 }
 
 .stat-icon.red {
-    color: #c34c4c;
-    background: #fff0f0;
+    color: #b54747;
+    background: #fdeaea;
 }
 
 .stat-number {
-    color: #19263a;
+    color: #292a40;
     font-size: 28px;
     font-weight: 750;
-    line-height: 1.2;
-    letter-spacing: -0.8px;
+    line-height: 1;
+    letter-spacing: -1px;
 }
 
 .stat-description {
-    margin-top: 7px;
-    color: #9aa3b1;
+    margin-top: 9px;
+    color: #9696a7;
     font-size: 10px;
+    line-height: 1.5;
 }
 
-/* MAIN PANEL */
+/* PANEL */
 
 .booking-panel {
     overflow: hidden;
     background: #ffffff;
-    border: 1px solid #e8ebf1;
+    border: 1px solid #e9e8f0;
     border-radius: 12px;
+    box-shadow: 0 3px 14px rgba(35, 30, 70, .035);
 }
 
 .panel-header {
     display: flex;
-    align-items: center;
     justify-content: space-between;
+    align-items: center;
     gap: 15px;
-    padding: 21px 23px;
-    border-bottom: 1px solid #edf0f4;
+    padding: 21px 22px;
+    border-bottom: 1px solid #eeedf3;
 }
 
 .panel-heading h2 {
     margin: 0;
-    color: #1d293b;
+    color: #2b2b42;
     font-size: 16px;
     font-weight: 750;
 }
 
 .panel-heading p {
-    margin: 6px 0 0;
-    color: #929baa;
+    margin: 5px 0 0;
+    color: #9292a3;
     font-size: 11px;
     line-height: 1.5;
 }
 
 .record-count {
-    padding: 7px 11px;
+    padding: 8px 11px;
+    color: #6254a5;
+    background: #f3f0fa;
+    border: 1px solid #e9e4f4;
     border-radius: 7px;
-    background: #f5f4fb;
-    color: #6b5bb5;
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 750;
     white-space: nowrap;
 }
 
-/* FILTER AND SEARCH */
+/* FILTERS */
 
 .filter-area {
     display: flex;
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
-    gap: 15px;
-    padding: 16px 22px;
-    border-bottom: 1px solid #edf0f4;
+    gap: 14px;
+    padding: 16px 21px;
+    border-bottom: 1px solid #eeedf3;
 }
 
 .filter-tabs {
@@ -519,47 +582,49 @@ $filterLabels = [
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 9px 12px;
-    color: #687488;
-    background: #ffffff;
-    border: 1px solid #e9edf2;
+    padding: 9px 11px;
+    color: #77788d;
+    background: #fff;
+    border: 1px solid #e9e8f0;
     border-radius: 7px;
     text-decoration: none;
-    font-size: 11px;
-    font-weight: 650;
-    transition: all 0.2s;
+    font-size: 10px;
+    font-weight: 700;
+    transition: .2s ease;
 }
 
 .filter-tab:hover {
-    color: #6656b7;
-    border-color: #d8d1f3;
-    background: #faf9ff;
+    color: #6254a5;
+    border-color: #d9d2ef;
+    background: #faf9fd;
 }
 
 .filter-tab.active {
-    color: #ffffff;
-    background: #6556b8;
-    border-color: #6556b8;
+    color: #fff;
+    background: #6254a5;
+    border-color: #6254a5;
 }
 
 .filter-count {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 19px;
+    min-width: 20px;
     height: 19px;
     padding: 0 5px;
     border-radius: 5px;
-    background: #f0f1f5;
-    color: #6d7889;
+    color: #6e6e84;
+    background: #f0eff4;
     font-size: 9px;
     font-weight: 750;
 }
 
 .filter-tab.active .filter-count {
-    color: #ffffff;
-    background: rgba(255,255,255,0.19);
+    color: #fff;
+    background: rgba(255,255,255,.19);
 }
+
+/* SEARCH */
 
 .search-form {
     display: flex;
@@ -579,7 +644,7 @@ $filterLabels = [
     position: absolute;
     top: 50%;
     left: 12px;
-    color: #929bab;
+    color: #9292a3;
     font-size: 12px;
     transform: translateY(-50%);
     pointer-events: none;
@@ -589,23 +654,23 @@ $filterLabels = [
     width: 100%;
     height: 38px;
     padding: 0 12px 0 34px;
-    color: #283448;
-    background: #ffffff;
-    border: 1px solid #e5e9ef;
+    color: #35354a;
+    background: #fff;
+    border: 1px solid #e6e5ed;
     border-radius: 7px;
     outline: none;
     font-family: inherit;
     font-size: 11px;
-    transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-.search-form input::placeholder {
-    color: #a0a8b5;
+    transition: .2s ease;
 }
 
 .search-form input:focus {
-    border-color: #8274cd;
-    box-shadow: 0 0 0 3px rgba(101,86,184,0.09);
+    border-color: #8b80bd;
+    box-shadow: 0 0 0 3px rgba(119,105,181,.08);
+}
+
+.search-form input::placeholder {
+    color: #a0a0b0;
 }
 
 .search-btn {
@@ -615,19 +680,19 @@ $filterLabels = [
     gap: 7px;
     height: 38px;
     padding: 0 14px;
-    color: #ffffff;
-    background: #6556b8;
-    border: 1px solid #6556b8;
+    color: #fff;
+    background: #6254a5;
+    border: 1px solid #6254a5;
     border-radius: 7px;
     cursor: pointer;
     font-family: inherit;
     font-size: 11px;
     font-weight: 700;
-    transition: background 0.2s;
+    transition: .2s ease;
 }
 
 .search-btn:hover {
-    background: #5546a5;
+    background: #51448f;
 }
 
 /* TABLE */
@@ -639,37 +704,37 @@ $filterLabels = [
 
 .booking-table {
     width: 100%;
-    min-width: 1080px;
+    min-width: 1100px;
     border-collapse: collapse;
 }
 
 .booking-table thead th {
-    padding: 14px 17px;
-    color: #8490a1;
-    background: #f8f9fb;
-    border-bottom: 1px solid #e9edf2;
+    padding: 14px 16px;
+    color: #85869a;
+    background: #f8f8fb;
+    border-bottom: 1px solid #eae9f0;
     text-align: left;
     text-transform: uppercase;
-    letter-spacing: 0.55px;
+    letter-spacing: .55px;
     font-size: 9px;
     font-weight: 750;
     white-space: nowrap;
 }
 
 .booking-table tbody td {
-    padding: 16px 17px;
-    color: #4d596c;
-    border-bottom: 1px solid #f0f2f5;
+    padding: 15px 16px;
+    color: #55556b;
+    border-bottom: 1px solid #f0eff4;
     vertical-align: middle;
     font-size: 11px;
 }
 
 .booking-table tbody tr {
-    transition: background 0.15s;
+    transition: background .15s ease;
 }
 
 .booking-table tbody tr:hover {
-    background: #fafaff;
+    background: #faf9fd;
 }
 
 .booking-table tbody tr:last-child td {
@@ -682,8 +747,9 @@ $filterLabels = [
     display: inline-flex;
     align-items: center;
     padding: 6px 8px;
-    color: #6556b8;
-    background: #f3f0ff;
+    color: #6254a5;
+    background: #f2effa;
+    border: 1px solid #e9e4f4;
     border-radius: 6px;
     font-size: 10px;
     font-weight: 750;
@@ -693,18 +759,18 @@ $filterLabels = [
 /* GUEST */
 
 .guest-info {
-    min-width: 155px;
+    min-width: 150px;
 }
 
 .guest-name {
     margin-bottom: 5px;
-    color: #263247;
+    color: #303047;
     font-size: 11px;
     font-weight: 750;
 }
 
 .guest-email {
-    color: #929cab;
+    color: #9292a3;
     font-size: 10px;
     overflow-wrap: anywhere;
 }
@@ -713,44 +779,44 @@ $filterLabels = [
 
 .room-name {
     margin-bottom: 5px;
-    color: #354258;
+    color: #3e3e55;
     font-size: 11px;
     font-weight: 700;
 }
 
 .room-id {
-    color: #98a1ae;
+    color: #9999a9;
     font-size: 10px;
 }
 
-/* DATES */
+/* DATE */
 
 .date-info {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 6px;
     white-space: nowrap;
 }
 
 .date-line {
     display: flex;
     align-items: center;
-    gap: 7px;
-    color: #647187;
+    gap: 8px;
+    color: #626277;
     font-size: 10px;
 }
 
 .date-line strong {
-    width: 24px;
-    color: #929baa;
+    width: 25px;
+    color: #9292a3;
     font-size: 9px;
-    font-weight: 700;
+    font-weight: 750;
 }
 
 /* AMOUNT */
 
 .amount-text {
-    color: #25334a;
+    color: #303047;
     font-size: 11px;
     font-weight: 750;
     white-space: nowrap;
@@ -779,8 +845,8 @@ $filterLabels = [
 }
 
 .status-badge.confirmed {
-    color: #208052;
-    background: #eaf7ef;
+    color: #13764e;
+    background: #e6f5ed;
 }
 
 .status-badge.pending {
@@ -789,8 +855,8 @@ $filterLabels = [
 }
 
 .status-badge.cancelled {
-    color: #c24c4c;
-    background: #fff0f0;
+    color: #a33d3d;
+    background: #fdeaea;
 }
 
 .status-badge.unknown {
@@ -805,7 +871,7 @@ $filterLabels = [
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
-    min-width: 235px;
+    min-width: 220px;
 }
 
 .action-btn {
@@ -823,7 +889,7 @@ $filterLabels = [
     font-size: 9px;
     font-weight: 700;
     white-space: nowrap;
-    transition: all 0.2s;
+    transition: .2s ease;
 }
 
 .action-btn:hover {
@@ -831,13 +897,13 @@ $filterLabels = [
 }
 
 .view-btn {
-    color: #6556b8;
-    background: #f2efff;
-    border-color: #e9e4ff;
+    color: #6254a5;
+    background: #f2effa;
+    border-color: #e9e4f4;
 }
 
 .view-btn:hover {
-    background: #e9e4ff;
+    background: #e9e4f4;
 }
 
 .manage-btn {
@@ -851,9 +917,9 @@ $filterLabels = [
 }
 
 .cancel-btn {
-    color: #bd4848;
+    color: #a33d3d;
     background: #fff1f1;
-    border-color: #f8e0e0;
+    border-color: #f6dfdf;
 }
 
 .cancel-btn:hover {
@@ -865,18 +931,23 @@ $filterLabels = [
     margin: 0;
 }
 
-/* TABLE FOOTER */
+/* RESULTS FOOTER */
 
 .results-footer {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 12px;
-    padding: 14px 21px;
-    background: #ffffff;
-    border-top: 1px solid #edf0f4;
-    color: #8993a2;
+    flex-wrap: wrap;
+    padding: 13px 21px;
+    color: #9999a9;
+    background: #fcfcfe;
+    border-top: 1px solid #eeedf3;
     font-size: 10px;
+}
+
+.results-footer strong {
+    color: #55556b;
 }
 
 /* EMPTY STATE */
@@ -887,30 +958,31 @@ $filterLabels = [
 }
 
 .empty-icon {
-    width: 54px;
-    height: 54px;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin: 0 auto 16px;
-    color: #8172c9;
-    background: #f2efff;
+    width: 54px;
+    height: 54px;
+    margin: 0 auto 15px;
+    color: #7164aa;
+    background: #f2eff9;
     border-radius: 14px;
-    font-size: 20px;
+    font-size: 21px;
 }
 
 .empty-state h3 {
     margin: 0 0 7px;
-    color: #283448;
-    font-size: 15px;
+    color: #34344b;
+    font-size: 16px;
     font-weight: 750;
 }
 
 .empty-state p {
-    margin: 0;
-    color: #929baa;
-    font-size: 11px;
-    line-height: 1.6;
+    max-width: 430px;
+    margin: 0 auto;
+    color: #9292a3;
+    font-size: 12px;
+    line-height: 1.7;
 }
 
 /* RESPONSIVE */
@@ -938,16 +1010,15 @@ $filterLabels = [
 
 @media (max-width: 600px) {
     .booking-page {
-        padding: 15px;
+        padding: 14px;
+    }
+
+    .booking-heading h1 {
+        font-size: 23px;
     }
 
     .booking-header {
         flex-direction: column;
-        gap: 12px;
-    }
-
-    .booking-heading h1 {
-        font-size: 22px;
     }
 
     .stats-grid {
@@ -958,23 +1029,16 @@ $filterLabels = [
         padding: 14px;
     }
 
-    .stat-top {
-        align-items: flex-start;
-        flex-direction: column-reverse;
-        gap: 9px;
-        margin-bottom: 12px;
-    }
-
     .stat-number {
-        font-size: 23px;
+        font-size: 25px;
     }
 
-    .stat-description {
+    .stat-label {
         font-size: 9px;
     }
 
     .panel-header {
-        padding: 17px;
+        padding: 16px;
     }
 
     .filter-area {
@@ -991,7 +1055,7 @@ $filterLabels = [
     }
 
     .results-footer {
-        padding: 13px 15px;
+        padding: 12px 15px;
     }
 }
 
@@ -1001,24 +1065,31 @@ $filterLabels = [
     }
 
     .stat-top {
-        flex-direction: row;
-        align-items: center;
-    }
-
-    .search-btn {
-        padding: 0 10px;
+        margin-bottom: 12px;
     }
 }
+
 </style>
 
 <div class="booking-page">
 
     <!-- PAGE HEADER -->
+
     <div class="booking-header">
 
         <div class="booking-heading">
+
+            <div class="booking-eyebrow">
+                <i class="fa-solid fa-hotel"></i>
+                Hotel Operations
+            </div>
+
             <h1>Reservation Management</h1>
-            <p>Monitor reservations, review guest details and manage booking operations.</p>
+
+            <p>
+                Manage guest reservations, monitor booking activity and review reservation records.
+            </p>
+
         </div>
 
         <div class="header-meta">
@@ -1028,27 +1099,41 @@ $filterLabels = [
 
     </div>
 
-    <!-- NOTIFICATIONS -->
+    <!-- FLASH MESSAGES -->
+
     <?php if ($successMessage !== ''): ?>
+
         <div class="booking-alert success">
             <i class="fa-solid fa-circle-check"></i>
-            <span><?php echo e($successMessage); ?></span>
+
+            <span>
+                <?php echo e($successMessage); ?>
+            </span>
         </div>
+
     <?php endif; ?>
 
     <?php if ($errorMessage !== ''): ?>
+
         <div class="booking-alert error">
             <i class="fa-solid fa-circle-exclamation"></i>
-            <span><?php echo e($errorMessage); ?></span>
+
+            <span>
+                <?php echo e($errorMessage); ?>
+            </span>
         </div>
+
     <?php endif; ?>
 
     <!-- STATISTICS -->
+
     <div class="stats-grid">
 
         <div class="stat-card">
+
             <div class="stat-top">
                 <span class="stat-label">Total Reservations</span>
+
                 <div class="stat-icon purple">
                     <i class="fa-solid fa-calendar-days"></i>
                 </div>
@@ -1061,11 +1146,14 @@ $filterLabels = [
             <div class="stat-description">
                 All reservation records
             </div>
+
         </div>
 
         <div class="stat-card">
+
             <div class="stat-top">
                 <span class="stat-label">Confirmed Reservations</span>
+
                 <div class="stat-icon green">
                     <i class="fa-solid fa-circle-check"></i>
                 </div>
@@ -1078,11 +1166,14 @@ $filterLabels = [
             <div class="stat-description">
                 Successfully confirmed bookings
             </div>
+
         </div>
 
         <div class="stat-card">
+
             <div class="stat-top">
                 <span class="stat-label">Active Pending Holds</span>
+
                 <div class="stat-icon orange">
                     <i class="fa-solid fa-clock"></i>
                 </div>
@@ -1093,13 +1184,16 @@ $filterLabels = [
             </div>
 
             <div class="stat-description">
-                Pending reservations created within 15 minutes
+                Pending bookings within 15 minutes
             </div>
+
         </div>
 
         <div class="stat-card">
+
             <div class="stat-top">
                 <span class="stat-label">Cancelled Reservations</span>
+
                 <div class="stat-icon red">
                     <i class="fa-solid fa-ban"></i>
                 </div>
@@ -1112,18 +1206,25 @@ $filterLabels = [
             <div class="stat-description">
                 Cancelled reservation records
             </div>
+
         </div>
 
     </div>
 
     <!-- RESERVATION PANEL -->
+
     <section class="booking-panel">
 
         <div class="panel-header">
 
             <div class="panel-heading">
-                <h2>All Reservations</h2>
-                <p>Access booking records and manage individual reservations.</p>
+
+                <h2>Reservation Records</h2>
+
+                <p>
+                    Review booking information and manage individual reservations.
+                </p>
+
             </div>
 
             <div class="record-count">
@@ -1133,18 +1234,10 @@ $filterLabels = [
         </div>
 
         <!-- FILTERS AND SEARCH -->
+
         <div class="filter-area">
 
             <div class="filter-tabs">
-
-                <?php
-                $filterCounts = [
-                    'all'       => $stats['total'],
-                    'active'    => $stats['active'],
-                    'pending'   => $stats['pending_total'],
-                    'cancelled' => $stats['cancelled']
-                ];
-                ?>
 
                 <?php foreach ($filterLabels as $key => $label): ?>
 
@@ -1152,11 +1245,13 @@ $filterLabels = [
                         href="?status=<?php echo e($key); ?>&search=<?php echo urlencode($search); ?>"
                         class="filter-tab <?php echo $filter === $key ? 'active' : ''; ?>"
                     >
+
                         <?php echo e($label); ?>
 
                         <span class="filter-count">
                             <?php echo number_format($filterCounts[$key]); ?>
                         </span>
+
                     </a>
 
                 <?php endforeach; ?>
@@ -1172,14 +1267,17 @@ $filterLabels = [
                 >
 
                 <div class="search-input-wrap">
+
                     <i class="fa-solid fa-magnifying-glass"></i>
 
                     <input
-                        type="text"
+                        type="search"
                         name="search"
-                        placeholder="Search ID, guest, email or room..."
+                        placeholder="Search booking, guest, email or room..."
                         value="<?php echo e($search); ?>"
+                        autocomplete="off"
                     >
+
                 </div>
 
                 <button type="submit" class="search-btn">
@@ -1192,6 +1290,7 @@ $filterLabels = [
         </div>
 
         <!-- RESERVATION TABLE -->
+
         <?php if (count($bookings) > 0): ?>
 
             <div class="table-wrapper">
@@ -1215,12 +1314,16 @@ $filterLabels = [
                         <?php foreach ($bookings as $row): ?>
 
                             <?php
+
                             $status = strtolower(
                                 trim($row['booking_status'] ?? 'pending')
                             );
+
                             ?>
 
                             <tr>
+
+                                <!-- BOOKING ID -->
 
                                 <td>
                                     <span class="booking-id">
@@ -1228,7 +1331,10 @@ $filterLabels = [
                                     </span>
                                 </td>
 
+                                <!-- GUEST -->
+
                                 <td>
+
                                     <div class="guest-info">
 
                                         <div class="guest-name">
@@ -1240,9 +1346,13 @@ $filterLabels = [
                                         </div>
 
                                     </div>
+
                                 </td>
 
+                                <!-- ROOM -->
+
                                 <td>
+
                                     <div class="room-name">
                                         <?php echo e($row['room_name'] ?: 'Room unavailable'); ?>
                                     </div>
@@ -1250,13 +1360,18 @@ $filterLabels = [
                                     <div class="room-id">
                                         Room ID: <?php echo (int)$row['room_id']; ?>
                                     </div>
+
                                 </td>
 
+                                <!-- STAY PERIOD -->
+
                                 <td>
+
                                     <div class="date-info">
 
                                         <div class="date-line">
                                             <strong>IN</strong>
+
                                             <span>
                                                 <?php echo e(formatBookingDate($row['booking_date'])); ?>
                                             </span>
@@ -1264,13 +1379,17 @@ $filterLabels = [
 
                                         <div class="date-line">
                                             <strong>OUT</strong>
+
                                             <span>
                                                 <?php echo e(formatBookingDate($row['check_out'])); ?>
                                             </span>
                                         </div>
 
                                     </div>
+
                                 </td>
+
+                                <!-- AMOUNT -->
 
                                 <td>
                                     <span class="amount-text">
@@ -1278,11 +1397,17 @@ $filterLabels = [
                                     </span>
                                 </td>
 
+                                <!-- STATUS -->
+
                                 <td>
+
                                     <span class="status-badge <?php echo e(bookingStatusClass($status)); ?>">
                                         <?php echo e($status); ?>
                                     </span>
+
                                 </td>
+
+                                <!-- ACTIONS -->
 
                                 <td>
 
@@ -1354,17 +1479,25 @@ $filterLabels = [
 
             </div>
 
+            <!-- RESULTS FOOTER -->
+
             <div class="results-footer">
+
                 <span>
-                    Displaying <?php echo number_format(count($bookings)); ?> reservation(s)
+                    Displaying
+                    <strong><?php echo number_format(count($bookings)); ?></strong>
+                    reservation(s)
                 </span>
 
                 <span>
                     Sorted by latest booking
                 </span>
+
             </div>
 
         <?php else: ?>
+
+            <!-- EMPTY STATE -->
 
             <div class="empty-state">
 
@@ -1372,15 +1505,22 @@ $filterLabels = [
                     <i class="fa-solid fa-calendar-xmark"></i>
                 </div>
 
-                <h3>No reservations found</h3>
+                <h3>No Reservations Found</h3>
 
                 <p>
+
                     <?php if ($search !== ''): ?>
-                        No reservations match "<?php echo e($search); ?>".
+
+                        No reservations match
+                        "<?php echo e($search); ?>".
                         Try another search term or change the selected filter.
+
                     <?php else: ?>
+
                         There are currently no reservations in this category.
+
                     <?php endif; ?>
+
                 </p>
 
             </div>

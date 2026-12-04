@@ -13,22 +13,147 @@ hotelLuxRequirePermission('calendar');
 
 require_once __DIR__ . '/../../includes/db.php';
 
+/* =========================================================
+   HELPERS
+========================================================= */
+
 if (!function_exists('e')) {
-    function e($value) {
-        return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+    function e($value): string
+    {
+        return htmlspecialchars(
+            (string)($value ?? ''),
+            ENT_QUOTES,
+            'UTF-8'
+        );
     }
+}
+
+function calendarFetchReservations(
+    mysqli $conn,
+    string $startDate,
+    string $endDate
+): array {
+
+    $sql = "
+        SELECT
+            o.id,
+            o.user_name,
+            o.email,
+            o.room_id,
+            o.booking_date,
+            o.check_out,
+            o.booking_status,
+            o.created_at,
+            r.name AS room_name
+        FROM orders o
+        LEFT JOIN rooms r ON o.room_id = r.id
+        WHERE o.booking_date < ?
+          AND o.check_out > ?
+          AND (
+              LOWER(TRIM(COALESCE(o.booking_status, '')))
+                  IN ('confirmed', 'cancelled')
+              OR (
+                  LOWER(TRIM(COALESCE(o.booking_status, ''))) = 'pending'
+                  AND o.created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+              )
+          )
+        ORDER BY o.booking_date ASC, o.id ASC
+    ";
+
+    $stmt = $conn->prepare($sql);
+
+    if (!$stmt) {
+        error_log(
+            'Reservation calendar query preparation failed: '
+            . $conn->error
+        );
+
+        throw new RuntimeException(
+            'Unable to prepare reservation calendar query.'
+        );
+    }
+
+    $stmt->bind_param('ss', $endDate, $startDate);
+
+    if (!$stmt->execute()) {
+        error_log(
+            'Reservation calendar query execution failed: '
+            . $stmt->error
+        );
+
+        $stmt->close();
+
+        throw new RuntimeException(
+            'Unable to execute reservation calendar query.'
+        );
+    }
+
+    $result = $stmt->get_result();
+
+    $rows = [];
+
+    while ($row = $result->fetch_assoc()) {
+        $rows[] = $row;
+    }
+
+    $stmt->close();
+
+    return $rows;
+}
+
+function calendarBookingStatus(array $booking): string
+{
+    $status = strtolower(
+        trim((string)($booking['booking_status'] ?? ''))
+    );
+
+    return in_array(
+        $status,
+        ['confirmed', 'pending', 'cancelled'],
+        true
+    ) ? $status : 'unknown';
+}
+
+function calendarRoomName(array $booking): string
+{
+    $roomName = trim((string)($booking['room_name'] ?? ''));
+
+    if ($roomName !== '') {
+        return $roomName;
+    }
+
+    $roomId = (int)($booking['room_id'] ?? 0);
+
+    return $roomId > 0 ? 'Room ' . $roomId : 'Room unavailable';
+}
+
+function calendarGuestName(array $booking): string
+{
+    $name = trim((string)($booking['user_name'] ?? ''));
+
+    return $name !== '' ? $name : 'Guest';
 }
 
 /* =========================================================
    MONTH NAVIGATION
 ========================================================= */
 
-$month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('m');
-$year  = isset($_GET['year']) ? (int)$_GET['year'] : (int)date('Y');
+$month = isset($_GET['month'])
+    ? (int)$_GET['month']
+    : (int)date('m');
 
-if ($month < 1 || $month > 12 || $year < 2000 || $year > 2100) {
+$year = isset($_GET['year'])
+    ? (int)$_GET['year']
+    : (int)date('Y');
+
+if (
+    $month < 1 ||
+    $month > 12 ||
+    $year < 2000 ||
+    $year > 2100
+) {
     $month = (int)date('m');
-    $year  = (int)date('Y');
+    $year = (int)date('Y');
 }
 
 $currentDate = new DateTimeImmutable(
@@ -36,101 +161,66 @@ $currentDate = new DateTimeImmutable(
 );
 
 $firstDay = $currentDate->modify('first day of this month');
-$lastDay  = $currentDate->modify('last day of this month');
+$lastDay = $currentDate->modify('last day of this month');
 
 $daysInMonth = (int)$lastDay->format('d');
 $startingDay = (int)$firstDay->format('N') - 1;
 
 $previousMonth = $currentDate->modify('-1 month');
-$nextMonth     = $currentDate->modify('+1 month');
+$nextMonth = $currentDate->modify('+1 month');
 
 $previousUrl = '?month=' . $previousMonth->format('n')
-             . '&year=' . $previousMonth->format('Y');
+    . '&year=' . $previousMonth->format('Y');
 
 $nextUrl = '?month=' . $nextMonth->format('n')
-         . '&year=' . $nextMonth->format('Y');
+    . '&year=' . $nextMonth->format('Y');
 
 $today = date('Y-m-d');
 
-$startDate = $firstDay->format('Y-m-d');
-$endDate   = $lastDay->modify('+1 day')->format('Y-m-d');
+$todayStart = new DateTimeImmutable($today);
+$tomorrow = $todayStart->modify('+1 day');
 
+$startDate = $firstDay->format('Y-m-d');
+$endDate = $lastDay->modify('+1 day')->format('Y-m-d');
+
+$todayUrl = '?month=' . date('n') . '&year=' . date('Y');
 
 /* =========================================================
    FETCH MONTHLY RESERVATIONS
-
-   Confirmed and cancelled reservations remain visible.
-
-   Pending reservations are displayed only when created
-   within the last 15 minutes.
 ========================================================= */
 
-$sql = "
-    SELECT
-        o.id,
-        o.user_name,
-        o.email,
-        o.room_id,
-        o.booking_date,
-        o.check_out,
-        o.booking_status,
-        o.created_at,
-        r.name AS room_name
-    FROM orders o
-    LEFT JOIN rooms r ON o.room_id = r.id
-    WHERE o.booking_date < ?
-      AND o.check_out > ?
-      AND (
-          LOWER(TRIM(COALESCE(o.booking_status, ''))) IN ('confirmed', 'cancelled')
-          OR (
-              LOWER(TRIM(COALESCE(o.booking_status, ''))) = 'pending'
-              AND o.created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
-          )
-      )
-    ORDER BY o.booking_date ASC, o.id ASC
-";
+try {
 
-$stmt = $conn->prepare($sql);
+    $bookings = calendarFetchReservations(
+        $conn,
+        $startDate,
+        $endDate
+    );
 
-if (!$stmt) {
-    error_log('Reservation calendar query preparation failed: ' . $conn->error);
+} catch (Throwable $exception) {
+
+    error_log(
+        'Reservation calendar error: ' . $exception->getMessage()
+    );
+
     http_response_code(500);
-    exit('Unable to load calendar reservations.');
+    exit('Unable to load calendar reservations. Please try again later.');
 }
-
-$stmt->bind_param('ss', $endDate, $startDate);
-
-if (!$stmt->execute()) {
-    error_log('Reservation calendar query execution failed: ' . $stmt->error);
-    $stmt->close();
-    http_response_code(500);
-    exit('Unable to load calendar reservations.');
-}
-
-$result = $stmt->get_result();
-
-$bookings = [];
-
-while ($row = $result->fetch_assoc()) {
-    $bookings[] = $row;
-}
-
-$stmt->close();
-
 
 /* =========================================================
-   PREPARE CALENDAR DATA
+   PREPARE MONTHLY CALENDAR DATA
 ========================================================= */
 
 $calendarBookings = [];
 
 $confirmedCount = 0;
-$pendingCount   = 0;
+$pendingCount = 0;
 $cancelledCount = 0;
+$unknownCount = 0;
 
 foreach ($bookings as $booking) {
 
-    $status = strtolower(trim($booking['booking_status'] ?? 'pending'));
+    $status = calendarBookingStatus($booking);
 
     if ($status === 'confirmed') {
         $confirmedCount++;
@@ -138,23 +228,51 @@ foreach ($bookings as $booking) {
         $pendingCount++;
     } elseif ($status === 'cancelled') {
         $cancelledCount++;
+    } else {
+        $unknownCount++;
+    }
+
+    /*
+     * Invalid or empty dates should not break the calendar.
+     */
+
+    try {
+
+        $bookingStart = new DateTimeImmutable(
+            (string)$booking['booking_date']
+        );
+
+        $bookingEnd = new DateTimeImmutable(
+            (string)$booking['check_out']
+        );
+
+    } catch (Throwable $exception) {
+
+        error_log(
+            'Invalid booking date for reservation ID '
+            . (int)$booking['id']
+        );
+
+        continue;
     }
 
     /*
      * Checkout date is excluded.
-     * Cancelled reservations remain visible in history.
-     * Expired pending holds are excluded by the SQL query.
+     * Invalid or zero-night date ranges are skipped.
      */
 
-    $bookingStart = new DateTimeImmutable($booking['booking_date']);
-    $bookingEnd   = new DateTimeImmutable($booking['check_out']);
+    if ($bookingEnd <= $bookingStart) {
+        continue;
+    }
 
     $visibleStart = $bookingStart < $firstDay
         ? $firstDay
         : $bookingStart;
 
-    $visibleEnd = $bookingEnd > $lastDay->modify('+1 day')
-        ? $lastDay->modify('+1 day')
+    $monthEndExclusive = $lastDay->modify('+1 day');
+
+    $visibleEnd = $bookingEnd > $monthEndExclusive
+        ? $monthEndExclusive
         : $bookingEnd;
 
     for (
@@ -162,6 +280,7 @@ foreach ($bookings as $booking) {
         $date < $visibleEnd;
         $date = $date->modify('+1 day')
     ) {
+
         $dateKey = $date->format('Y-m-d');
 
         if (!isset($calendarBookings[$dateKey])) {
@@ -172,15 +291,54 @@ foreach ($bookings as $booking) {
     }
 }
 
-
 /* =========================================================
    TODAY'S RESERVATIONS
 ========================================================= */
 
-$todayBookings = $calendarBookings[$today] ?? [];
+/*
+ * IMPORTANT:
+ *
+ * Today's reservations must not depend on the month currently
+ * selected in the calendar.
+ *
+ * If today's date is inside the selected month, reuse the
+ * monthly calendar data.
+ *
+ * Otherwise, fetch today's reservations separately.
+ */
+
+$selectedMonthStart = $firstDay->format('Y-m-d');
+$selectedMonthEnd = $lastDay->format('Y-m-d');
+
+if (
+    $today >= $selectedMonthStart &&
+    $today <= $selectedMonthEnd
+) {
+
+    $todayBookings = $calendarBookings[$today] ?? [];
+
+} else {
+
+    try {
+
+        $todayBookings = calendarFetchReservations(
+            $conn,
+            $tomorrow->format('Y-m-d'),
+            $todayStart->format('Y-m-d')
+        );
+
+    } catch (Throwable $exception) {
+
+        error_log(
+            'Today reservation query failed: '
+            . $exception->getMessage()
+        );
+
+        $todayBookings = [];
+    }
+}
 
 $totalBookings = count($bookings);
-
 
 /* =========================================================
    BUILD CALENDAR CELLS
@@ -203,7 +361,6 @@ while (count($calendarCells) % 7 !== 0) {
 ?>
 
 <?php require_once __DIR__ . '/../../includes/header.php'; ?>
-
 
 <style>
 
@@ -233,7 +390,6 @@ while (count($calendarCells) % 7 !== 0) {
 .calendar-page *::after {
     box-sizing: border-box;
 }
-
 
 /* PAGE HEADER */
 
@@ -277,7 +433,6 @@ while (count($calendarCells) % 7 !== 0) {
     font-size: 13px;
     line-height: 1.6;
 }
-
 
 /* HEADER ACTIONS */
 
@@ -324,10 +479,16 @@ while (count($calendarCells) % 7 !== 0) {
     color: #fff;
 }
 
+.calendar-btn:focus-visible,
+.booking-item:focus-visible,
+.today-booking:focus-visible {
+    outline: 3px solid rgba(105, 86, 201, 0.3);
+    outline-offset: 3px;
+}
+
 .calendar-btn i {
     font-size: 11px;
 }
-
 
 /* STATISTICS */
 
@@ -339,7 +500,6 @@ while (count($calendarCells) % 7 !== 0) {
 }
 
 .calendar-stat {
-    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -410,7 +570,6 @@ while (count($calendarCells) % 7 !== 0) {
     background: #fff0f0;
 }
 
-
 /* CALENDAR CARD */
 
 .calendar-card {
@@ -450,7 +609,6 @@ while (count($calendarCells) % 7 !== 0) {
     font-size: 11px;
 }
 
-
 /* LEGEND */
 
 .calendar-legend {
@@ -486,7 +644,6 @@ while (count($calendarCells) % 7 !== 0) {
 .dot-cancelled {
     background: #d65b5b;
 }
-
 
 /* CALENDAR GRID */
 
@@ -569,7 +726,6 @@ while (count($calendarCells) % 7 !== 0) {
     text-transform: uppercase;
 }
 
-
 /* BOOKING ITEMS */
 
 .booking-item {
@@ -635,6 +791,13 @@ while (count($calendarCells) % 7 !== 0) {
     text-decoration: line-through;
 }
 
+.booking-item.unknown {
+    color: #596579;
+    background: #f0f2f5;
+    border-color: #dfe3e9;
+    border-left-color: #929baa;
+}
+
 .more-bookings {
     padding: 5px 7px;
     color: var(--cal-primary);
@@ -648,7 +811,6 @@ while (count($calendarCells) % 7 !== 0) {
     font-size: 10px;
     font-weight: 550;
 }
-
 
 /* TODAY'S RESERVATIONS */
 
@@ -747,7 +909,6 @@ while (count($calendarCells) % 7 !== 0) {
     white-space: nowrap;
 }
 
-
 /* STATUS BADGES */
 
 .calendar-page .status-badge {
@@ -777,6 +938,10 @@ while (count($calendarCells) % 7 !== 0) {
     background: #fff0f0;
 }
 
+.calendar-page .status-badge.unknown {
+    color: #596579;
+    background: #f0f2f5;
+}
 
 /* EMPTY STATE */
 
@@ -808,11 +973,9 @@ while (count($calendarCells) % 7 !== 0) {
     font-size: 10px;
 }
 
-
 /* RESPONSIVE DESIGN */
 
 @media (max-width: 1100px) {
-
     .calendar-page {
         padding: 22px;
     }
@@ -824,11 +987,9 @@ while (count($calendarCells) % 7 !== 0) {
     .calendar-day {
         min-height: 125px;
     }
-
 }
 
 @media (max-width: 850px) {
-
     .calendar-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -836,11 +997,9 @@ while (count($calendarCells) % 7 !== 0) {
     .today-list {
         grid-template-columns: 1fr;
     }
-
 }
 
 @media (max-width: 600px) {
-
     .calendar-page {
         padding: 15px;
     }
@@ -907,11 +1066,9 @@ while (count($calendarCells) % 7 !== 0) {
     .today-section {
         padding: 16px;
     }
-
 }
 
 @media (max-width: 380px) {
-
     .calendar-page {
         padding: 11px;
     }
@@ -936,11 +1093,9 @@ while (count($calendarCells) % 7 !== 0) {
     .calendar-btn {
         font-size: 9px;
     }
-
 }
 
 </style>
-
 
 <div class="calendar-page">
 
@@ -963,23 +1118,28 @@ while (count($calendarCells) % 7 !== 0) {
 
         </div>
 
-
         <div class="calendar-actions">
 
             <a
-                href="?month=<?php echo date('n'); ?>&year=<?php echo date('Y'); ?>"
+                href="<?php echo e($todayUrl); ?>"
                 class="calendar-btn today-btn"
             >
                 <i class="fa-solid fa-calendar-check"></i>
                 Today
             </a>
 
-            <a href="<?php echo e($previousUrl); ?>" class="calendar-btn">
+            <a
+                href="<?php echo e($previousUrl); ?>"
+                class="calendar-btn"
+            >
                 <i class="fa-solid fa-chevron-left"></i>
                 Previous
             </a>
 
-            <a href="<?php echo e($nextUrl); ?>" class="calendar-btn">
+            <a
+                href="<?php echo e($nextUrl); ?>"
+                class="calendar-btn"
+            >
                 Next
                 <i class="fa-solid fa-chevron-right"></i>
             </a>
@@ -987,7 +1147,6 @@ while (count($calendarCells) % 7 !== 0) {
         </div>
 
     </div>
-
 
     <!-- MONTHLY STATISTICS -->
 
@@ -997,7 +1156,7 @@ while (count($calendarCells) % 7 !== 0) {
 
             <div class="stat-content">
                 <span class="stat-label">Monthly Reservations</span>
-                <strong><?php echo $totalBookings; ?></strong>
+                <strong><?php echo (int)$totalBookings; ?></strong>
             </div>
 
             <div class="stat-icon total">
@@ -1006,12 +1165,11 @@ while (count($calendarCells) % 7 !== 0) {
 
         </div>
 
-
         <div class="calendar-stat">
 
             <div class="stat-content">
                 <span class="stat-label">Confirmed Reservations</span>
-                <strong><?php echo $confirmedCount; ?></strong>
+                <strong><?php echo (int)$confirmedCount; ?></strong>
             </div>
 
             <div class="stat-icon confirmed">
@@ -1020,12 +1178,11 @@ while (count($calendarCells) % 7 !== 0) {
 
         </div>
 
-
         <div class="calendar-stat">
 
             <div class="stat-content">
                 <span class="stat-label">Active Pending Holds</span>
-                <strong><?php echo $pendingCount; ?></strong>
+                <strong><?php echo (int)$pendingCount; ?></strong>
             </div>
 
             <div class="stat-icon pending">
@@ -1034,12 +1191,11 @@ while (count($calendarCells) % 7 !== 0) {
 
         </div>
 
-
         <div class="calendar-stat">
 
             <div class="stat-content">
                 <span class="stat-label">Cancelled Reservations</span>
-                <strong><?php echo $cancelledCount; ?></strong>
+                <strong><?php echo (int)$cancelledCount; ?></strong>
             </div>
 
             <div class="stat-icon cancelled">
@@ -1049,7 +1205,6 @@ while (count($calendarCells) % 7 !== 0) {
         </div>
 
     </div>
-
 
     <!-- RESERVATION CALENDAR -->
 
@@ -1068,7 +1223,6 @@ while (count($calendarCells) % 7 !== 0) {
                 </p>
 
             </div>
-
 
             <div class="calendar-legend">
 
@@ -1090,7 +1244,6 @@ while (count($calendarCells) % 7 !== 0) {
             </div>
 
         </div>
-
 
         <div class="calendar-scroll">
 
@@ -1117,7 +1270,6 @@ while (count($calendarCells) % 7 !== 0) {
                     </div>
 
                 <?php endforeach; ?>
-
 
                 <?php foreach ($calendarCells as $day): ?>
 
@@ -1148,14 +1300,13 @@ while (count($calendarCells) % 7 !== 0) {
 
                             <div class="day-number">
 
-                                <span><?php echo $day; ?></span>
+                                <span><?php echo (int)$day; ?></span>
 
                                 <?php if ($isToday): ?>
                                     <small class="today-indicator">Today</small>
                                 <?php endif; ?>
 
                             </div>
-
 
                             <?php if (!empty($dayBookings)): ?>
 
@@ -1166,26 +1317,25 @@ while (count($calendarCells) % 7 !== 0) {
 
                                     <?php
 
-                                    $bookingStatus = strtolower(
-                                        trim($booking['booking_status'] ?? 'pending')
+                                    $bookingStatus = calendarBookingStatus(
+                                        $booking
                                     );
 
-                                    $bookingStatusClass = in_array(
-                                        $bookingStatus,
-                                        ['confirmed', 'pending', 'cancelled'],
-                                        true
-                                    ) ? $bookingStatus : 'pending';
+                                    $guestName = calendarGuestName($booking);
+                                    $roomName = calendarRoomName($booking);
 
                                     ?>
 
                                     <a
                                         href="view.php?id=<?php echo (int)$booking['id']; ?>"
-                                        class="booking-item <?php echo e($bookingStatusClass); ?>"
+                                        class="booking-item <?php echo e($bookingStatus); ?>"
                                         title="<?php
                                             echo e(
-                                                ($booking['user_name'] ?: 'Guest')
+                                                '#' . (int)$booking['id']
                                                 . ' - '
-                                                . ($booking['room_name'] ?: 'Room ' . $booking['room_id'])
+                                                . $guestName
+                                                . ' - '
+                                                . $roomName
                                                 . ' - '
                                                 . ucfirst($bookingStatus)
                                             );
@@ -1194,32 +1344,27 @@ while (count($calendarCells) % 7 !== 0) {
 
                                         <strong>
                                             #<?php echo (int)$booking['id']; ?>
-                                            · <?php echo e($booking['user_name'] ?: 'Guest'); ?>
+                                            · <?php echo e($guestName); ?>
                                         </strong>
 
                                         <small>
-                                            <?php
-                                            echo e(
-                                                $booking['room_name']
-                                                ?: 'Room ' . $booking['room_id']
-                                            );
-                                            ?>
+                                            <?php echo e($roomName); ?>
                                         </small>
 
                                     </a>
 
                                 <?php endforeach; ?>
 
-
                                 <?php if (count($dayBookings) > $maxVisible): ?>
 
                                     <div class="more-bookings">
-                                        +<?php echo count($dayBookings) - $maxVisible; ?>
+                                        +<?php
+                                            echo count($dayBookings) - $maxVisible;
+                                        ?>
                                         more reservations
                                     </div>
 
                                 <?php endif; ?>
-
 
                             <?php else: ?>
 
@@ -1241,7 +1386,6 @@ while (count($calendarCells) % 7 !== 0) {
 
     </section>
 
-
     <!-- TODAY'S RESERVATIONS -->
 
     <section class="today-section">
@@ -1253,7 +1397,7 @@ while (count($calendarCells) % 7 !== 0) {
                 <h2>Today's Reservations</h2>
 
                 <p>
-                    <?php echo e(date('d F Y')); ?>
+                    <?php echo e($todayStart->format('d F Y')); ?>
                     · Reservations overlapping today's date
                 </p>
 
@@ -1265,7 +1409,6 @@ while (count($calendarCells) % 7 !== 0) {
 
         </div>
 
-
         <?php if (!empty($todayBookings)): ?>
 
             <div class="today-list">
@@ -1274,15 +1417,10 @@ while (count($calendarCells) % 7 !== 0) {
 
                     <?php
 
-                    $status = strtolower(
-                        trim($booking['booking_status'] ?? 'pending')
-                    );
+                    $status = calendarBookingStatus($booking);
 
-                    $statusClass = in_array(
-                        $status,
-                        ['confirmed', 'pending', 'cancelled'],
-                        true
-                    ) ? $status : 'pending';
+                    $guestName = calendarGuestName($booking);
+                    $roomName = calendarRoomName($booking);
 
                     ?>
 
@@ -1294,27 +1432,19 @@ while (count($calendarCells) % 7 !== 0) {
                         <div class="today-booking-info">
 
                             <strong>
-                                <?php echo e($booking['user_name'] ?: 'Guest'); ?>
+                                <?php echo e($guestName); ?>
                             </strong>
 
                             <small>
                                 #HL-<?php echo (int)$booking['id']; ?>
-
                                 ·
-
-                                <?php
-                                echo e(
-                                    $booking['room_name']
-                                    ?: 'Room ' . $booking['room_id']
-                                );
-                                ?>
+                                <?php echo e($roomName); ?>
                             </small>
 
                         </div>
 
-
-                        <span class="status-badge <?php echo e($statusClass); ?>">
-                            <?php echo e($status); ?>
+                        <span class="status-badge <?php echo e($status); ?>">
+                            <?php echo e(ucfirst($status)); ?>
                         </span>
 
                     </a>
@@ -1322,7 +1452,6 @@ while (count($calendarCells) % 7 !== 0) {
                 <?php endforeach; ?>
 
             </div>
-
 
         <?php else: ?>
 
@@ -1343,3 +1472,5 @@ while (count($calendarCells) % 7 !== 0) {
     </section>
 
 </div>
+
+<?php require_once __DIR__ . '/../../includes/footer.php'; ?>

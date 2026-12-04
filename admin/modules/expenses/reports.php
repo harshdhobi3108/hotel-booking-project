@@ -282,35 +282,93 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <style>
 .exp-report-page {
+    --erp-primary: #6957c8;
+    --erp-primary-dark: #5543b1;
+    --erp-text: #20243a;
+    --erp-muted: #858da0;
+    --erp-border: #e9eaf1;
+    --erp-surface: #ffffff;
+    --erp-background: #f7f7fb;
+
     max-width: 1600px;
     margin: 0 auto;
-    color: #20243a;
+    padding: 24px;
+    color: var(--erp-text);
+    font-family: inherit;
 }
 
-.exp-report-page * {
+.exp-report-page *,
+.exp-report-page *::before,
+.exp-report-page *::after {
     box-sizing: border-box;
 }
 
 .exp-report-heading {
     display: flex;
-    align-items: flex-start;
     justify-content: space-between;
-    gap: 18px;
+    align-items: flex-start;
+    gap: 20px;
     flex-wrap: wrap;
-    margin-bottom: 23px;
+    margin-bottom: 25px;
+}
+
+.exp-report-heading-main {
+    min-width: 0;
+}
+
+.exp-report-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--erp-primary);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.15px;
+    text-transform: uppercase;
+    margin-bottom: 9px;
+}
+
+.exp-report-eyebrow i {
+    font-size: 11px;
 }
 
 .exp-report-heading h1 {
-    font-size: 26px;
+    margin: 0;
+    font-size: 27px;
+    line-height: 1.25;
     font-weight: 800;
-    letter-spacing: -.7px;
-    color: #20243a;
+    letter-spacing: -.85px;
+    color: var(--erp-text);
 }
 
 .exp-report-heading p {
-    color: #8992a3;
+    margin: 8px 0 0;
+    color: var(--erp-muted);
     font-size: 12.5px;
-    margin-top: 6px;
+    line-height: 1.6;
+}
+
+.exp-report-period {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 9px 12px;
+    background: #fff;
+    border: 1px solid var(--erp-border);
+    border-radius: 8px;
+    color: #798196;
+    font-size: 11px;
+}
+
+.exp-report-period i {
+    color: var(--erp-primary);
+}
+
+.exp-report-period strong {
+    color: #3b4357;
+    font-weight: 750;
 }
 
 .exp-report-actions {
@@ -320,85 +378,97 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .exp-report-btn {
+    min-height: 41px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 11px 15px;
+    padding: 0 15px;
+    border: 1px solid transparent;
     border-radius: 8px;
-    font-size: 12px;
-    font-weight: 700;
-    text-decoration: none;
-    transition: .2s ease;
+    font-size: 11.5px;
+    font-weight: 750;
+    text-decoration: none !important;
+    transition: background .2s ease, border-color .2s ease, transform .2s ease, box-shadow .2s ease;
 }
 
 .exp-report-btn-primary {
-    background: #6957c8;
+    background: var(--erp-primary);
     color: #fff !important;
     box-shadow: 0 5px 14px rgba(105,87,200,.17);
 }
 
 .exp-report-btn-primary:hover {
-    background: #5745b4;
+    background: var(--erp-primary-dark);
     transform: translateY(-1px);
+    box-shadow: 0 8px 18px rgba(105,87,200,.23);
 }
 
 .exp-report-btn-light {
-    border: 1px solid #e7e9ef;
+    border-color: var(--erp-border);
     background: #fff;
-    color: #626d80 !important;
+    color: #5e687d !important;
 }
 
 .exp-report-btn-light:hover {
-    border-color: #cfc8f4;
-    color: #6957c8 !important;
-}
-
-.exp-report-period {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    margin-top: 12px;
-    padding: 8px 11px;
-    border: 1px solid #e9eaf0;
-    background: #fff;
-    border-radius: 7px;
-    color: #778195;
-    font-size: 11px;
+    border-color: #d5cef7;
+    color: var(--erp-primary) !important;
+    background: #fbfaff;
 }
 
 .exp-report-filters {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
-    gap: 12px;
+    gap: 13px;
     align-items: end;
-    padding: 17px;
+    padding: 18px;
     margin-bottom: 20px;
-    background: #fff;
-    border: 1px solid #e9eaf0;
+    background: var(--erp-surface);
+    border: 1px solid var(--erp-border);
     border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(27,35,60,.025);
+}
+
+.exp-report-filter-heading {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 1px;
+    color: #344057;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.exp-report-filter-heading i {
+    color: var(--erp-primary);
+}
+
+.exp-report-field {
+    min-width: 0;
 }
 
 .exp-report-field label {
     display: block;
     margin-bottom: 7px;
+    color: #707b90;
     font-size: 10.5px;
-    font-weight: 700;
-    color: #788296;
+    font-weight: 750;
 }
 
 .exp-report-field input,
 .exp-report-field select {
     width: 100%;
-    height: 39px;
-    border: 1px solid #e4e7ee;
+    height: 40px;
+    border: 1px solid #e3e6ee;
     border-radius: 7px;
-    padding: 0 10px;
+    padding: 0 11px;
     background: #fff;
     color: #354052;
     outline: none;
     font-family: inherit;
-    font-size: 12px;
+    font-size: 11.5px;
+    transition: border .2s ease, box-shadow .2s ease;
 }
 
 .exp-report-field input:focus,
@@ -414,63 +484,101 @@ require_once __DIR__ . '/../../includes/header.php';
 
 .exp-report-filter-buttons button,
 .exp-report-filter-buttons a {
-    height: 39px;
+    height: 40px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 7px;
+    border: 0;
     border-radius: 7px;
     padding: 0 14px;
-    border: 0;
-    background: #6957c8;
+    background: var(--erp-primary);
     color: #fff;
     font-family: inherit;
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 750;
     text-decoration: none;
     cursor: pointer;
+    transition: background .2s ease, transform .2s ease;
+}
+
+.exp-report-filter-buttons button:hover {
+    background: var(--erp-primary-dark);
 }
 
 .exp-report-filter-buttons a {
-    background: #f3f4f8;
-    color: #6e788b;
-    padding: 0 12px;
+    width: 40px;
+    padding: 0;
+    background: #f1f2f7;
+    color: #687287;
+}
+
+.exp-report-filter-buttons a:hover {
+    background: #ebe7ff;
+    color: var(--erp-primary);
 }
 
 .exp-report-stats {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 14px;
+    gap: 15px;
     margin-bottom: 20px;
 }
 
 .exp-report-stat {
-    background: #fff;
-    border: 1px solid #e9eaf0;
-    border-radius: 12px;
-    padding: 18px;
+    position: relative;
     min-width: 0;
+    overflow: hidden;
+    padding: 19px;
+    background: var(--erp-surface);
+    border: 1px solid var(--erp-border);
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(27,35,60,.025);
+    transition: transform .2s ease, box-shadow .2s ease;
 }
+
+.exp-report-stat:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 9px 22px rgba(27,35,60,.065);
+}
+
+.exp-report-stat::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 3px;
+    height: 100%;
+    background: var(--stat-accent, var(--erp-primary));
+    opacity: .85;
+}
+
+.exp-report-stat:nth-child(1) { --stat-accent: #6957c8; }
+.exp-report-stat:nth-child(2) { --stat-accent: #259c68; }
+.exp-report-stat:nth-child(3) { --stat-accent: #d99739; }
+.exp-report-stat:nth-child(4) { --stat-accent: #4384d5; }
 
 .exp-report-stat-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
 }
 
 .exp-report-stat-label {
-    color: #8790a0;
+    color: #818b9e;
     font-size: 11px;
-    font-weight: 650;
+    font-weight: 700;
 }
 
 .exp-report-stat-icon {
-    width: 36px;
-    height: 36px;
-    border-radius: 9px;
+    flex-shrink: 0;
+    width: 38px;
+    height: 38px;
     display: flex;
     align-items: center;
     justify-content: center;
+    border-radius: 10px;
     font-size: 14px;
 }
 
@@ -495,32 +603,36 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .exp-report-stat-value {
-    margin-top: 14px;
+    margin-top: 15px;
     color: #202a3d;
-    font-size: 23px;
+    font-size: 24px;
+    line-height: 1.3;
     font-weight: 800;
-    letter-spacing: -.6px;
+    letter-spacing: -.7px;
     overflow-wrap: anywhere;
 }
 
 .exp-report-stat-note {
     margin-top: 6px;
-    color: #a0a7b3;
+    color: #9aa2b1;
     font-size: 10.5px;
+    line-height: 1.5;
 }
 
 .exp-report-payment {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 14px;
+    gap: 15px;
     margin-bottom: 20px;
 }
 
 .exp-report-payment-card {
+    min-width: 0;
+    padding: 19px;
     background: #fff;
-    border: 1px solid #e9eaf0;
+    border: 1px solid var(--erp-border);
     border-radius: 12px;
-    padding: 18px;
+    box-shadow: 0 3px 12px rgba(27,35,60,.025);
 }
 
 .exp-report-payment-top {
@@ -533,14 +645,15 @@ require_once __DIR__ . '/../../includes/header.php';
 .exp-report-payment-title {
     color: #788296;
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 750;
 }
 
 .exp-report-payment-amount {
-    font-size: 19px;
-    font-weight: 800;
-    margin-top: 9px;
+    margin-top: 8px;
     color: #263148;
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: -.4px;
 }
 
 .exp-report-payment-percent {
@@ -554,21 +667,22 @@ require_once __DIR__ . '/../../includes/header.php';
     border-radius: 10px;
     background: #f0f1f5;
     overflow: hidden;
-    margin-top: 13px;
+    margin-top: 15px;
 }
 
 .exp-report-progress span {
     display: block;
     height: 100%;
     border-radius: inherit;
+    transition: width .4s ease;
 }
 
 .exp-report-paid-bar {
-    background: #28a66b;
+    background: linear-gradient(90deg, #239b61, #42bd83);
 }
 
 .exp-report-pending-bar {
-    background: #e6a03c;
+    background: linear-gradient(90deg, #d78b2d, #edb65d);
 }
 
 .exp-report-chart-grid {
@@ -579,42 +693,64 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .exp-report-panel {
-    background: #fff;
-    border: 1px solid #e9eaf0;
-    border-radius: 12px;
-    overflow: hidden;
     min-width: 0;
+    overflow: hidden;
+    background: #fff;
+    border: 1px solid var(--erp-border);
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(27,35,60,.025);
 }
 
 .exp-report-panel-header {
+    min-height: 68px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 18px 19px;
+    padding: 16px 19px;
     border-bottom: 1px solid #eef0f4;
 }
 
 .exp-report-panel-header h2 {
+    margin: 0;
+    color: #273147;
     font-size: 13px;
     font-weight: 800;
-    color: #273147;
 }
 
 .exp-report-panel-header p {
-    font-size: 10.5px;
+    margin: 5px 0 0;
     color: #9aa2b0;
-    margin-top: 5px;
+    font-size: 10.5px;
+    line-height: 1.5;
+}
+
+.exp-report-panel-icon {
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    background: #f2efff;
+    color: #8273d0;
+    font-size: 13px;
 }
 
 .exp-report-chart {
     position: relative;
-    height: 285px;
-    padding: 18px;
+    height: 295px;
+    padding: 19px;
 }
 
 .exp-report-chart-small {
-    height: 285px;
+    height: 295px;
+}
+
+.exp-report-chart canvas {
+    position: relative;
+    z-index: 1;
 }
 
 .exp-report-bottom-grid {
@@ -635,26 +771,36 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .exp-report-table th {
-    background: #f9fafe;
-    padding: 12px 15px;
+    background: #f8f9fc;
+    padding: 13px 15px;
     text-align: left;
-    color: #929aaa;
+    color: #8993a5;
     font-size: 9.5px;
+    font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: .45px;
+    letter-spacing: .5px;
     white-space: nowrap;
 }
 
 .exp-report-table td {
-    padding: 13px 15px;
+    padding: 14px 15px;
     border-top: 1px solid #f0f1f5;
     color: #596478;
     font-size: 11px;
+    vertical-align: middle;
+}
+
+.exp-report-table tbody tr {
+    transition: background .15s ease;
+}
+
+.exp-report-table tbody tr:hover {
+    background: #fbfaff;
 }
 
 .exp-report-table td strong {
     color: #273147;
-    font-weight: 700;
+    font-weight: 750;
 }
 
 .exp-report-table .amount {
@@ -664,12 +810,22 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .exp-report-status {
-    display: inline-block;
-    padding: 5px 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 9px;
     border-radius: 20px;
     font-size: 9px;
     font-weight: 800;
     text-transform: capitalize;
+}
+
+.exp-report-status::before {
+    content: '';
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
 }
 
 .exp-report-status.paid {
@@ -687,6 +843,7 @@ require_once __DIR__ . '/../../includes/header.php';
     text-align: center;
     color: #929aaa;
     font-size: 11px;
+    line-height: 1.6;
 }
 
 .exp-report-empty i {
@@ -697,7 +854,7 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .exp-report-category-list {
-    padding: 4px 18px 15px;
+    padding: 5px 19px 15px;
 }
 
 .exp-report-category-row {
@@ -705,7 +862,7 @@ require_once __DIR__ . '/../../includes/header.php';
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 12px 0;
+    padding: 13px 0;
     border-bottom: 1px solid #f0f1f5;
 }
 
@@ -714,9 +871,9 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .exp-report-category-name {
-    color: #556075;
+    color: #4f5b71;
     font-size: 11px;
-    font-weight: 650;
+    font-weight: 700;
     overflow-wrap: anywhere;
 }
 
@@ -733,7 +890,7 @@ require_once __DIR__ . '/../../includes/header.php';
     margin-top: 4px;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1150px) {
     .exp-report-filters {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
@@ -743,14 +900,26 @@ require_once __DIR__ . '/../../includes/header.php';
     }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 850px) {
+    .exp-report-page {
+        padding: 18px;
+    }
+
     .exp-report-chart-grid,
     .exp-report-bottom-grid {
         grid-template-columns: 1fr;
     }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 600px) {
+    .exp-report-page {
+        padding: 15px 12px;
+    }
+
+    .exp-report-heading {
+        margin-bottom: 19px;
+    }
+
     .exp-report-heading h1 {
         font-size: 23px;
     }
@@ -761,11 +930,13 @@ require_once __DIR__ . '/../../includes/header.php';
 
     .exp-report-actions a {
         flex: 1;
+        padding: 0 10px;
     }
 
     .exp-report-filters {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        padding: 13px;
+        gap: 11px;
+        padding: 14px;
     }
 
     .exp-report-filter-buttons {
@@ -777,39 +948,45 @@ require_once __DIR__ . '/../../includes/header.php';
     }
 
     .exp-report-stats {
-        gap: 9px;
+        gap: 10px;
     }
 
     .exp-report-stat {
-        padding: 14px;
+        padding: 15px;
     }
 
     .exp-report-stat-value {
-        font-size: 19px;
+        font-size: 20px;
     }
 
     .exp-report-stat-icon {
-        width: 31px;
-        height: 31px;
+        width: 33px;
+        height: 33px;
     }
 
     .exp-report-payment {
         grid-template-columns: 1fr;
-        gap: 9px;
+        gap: 10px;
     }
 
     .exp-report-chart {
-        height: 250px;
-        padding: 12px;
+        height: 260px;
+        padding: 13px;
     }
 
     .exp-report-panel-header {
         padding: 15px;
     }
+
+    .exp-report-category-list {
+        padding-left: 15px;
+        padding-right: 15px;
+    }
 }
 
-@media (max-width: 360px) {
-    .exp-report-filters {
+@media (max-width: 370px) {
+    .exp-report-filters,
+    .exp-report-stats {
         grid-template-columns: 1fr;
     }
 
@@ -817,8 +994,8 @@ require_once __DIR__ . '/../../includes/header.php';
         grid-column: auto;
     }
 
-    .exp-report-stats {
-        grid-template-columns: 1fr;
+    .exp-report-stat-value {
+        font-size: 22px;
     }
 }
 </style>
@@ -826,9 +1003,17 @@ require_once __DIR__ . '/../../includes/header.php';
 <div class="exp-report-page">
 
     <div class="exp-report-heading">
-        <div>
+        <div class="exp-report-heading-main">
+            <div class="exp-report-eyebrow">
+                <i class="fa-solid fa-chart-pie"></i>
+                Financial Intelligence
+            </div>
+
             <h1>Expense Reports &amp; Analytics</h1>
-            <p>Financial overview, spending patterns and payment performance.</p>
+
+            <p>
+                Monitor operational spending, analyse expense patterns and review payment performance.
+            </p>
 
             <div class="exp-report-period">
                 <i class="fa-regular fa-calendar"></i>
@@ -855,6 +1040,11 @@ require_once __DIR__ . '/../../includes/header.php';
     </div>
 
     <form method="GET" class="exp-report-filters">
+
+        <div class="exp-report-filter-heading">
+            <i class="fa-solid fa-sliders"></i>
+            Report Filters
+        </div>
 
         <div class="exp-report-field">
             <label>From Date</label>
@@ -892,6 +1082,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 <i class="fa-solid fa-filter"></i>
                 Apply Filters
             </button>
+
             <a href="<?= expenseReportsEscape($baseUrl); ?>reports.php" title="Reset filters">
                 <i class="fa-solid fa-rotate-left"></i>
             </a>
@@ -953,6 +1144,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     <i class="fa-solid fa-check"></i>
                 </span>
             </div>
+
             <div class="exp-report-progress">
                 <span class="exp-report-paid-bar" style="width:<?= min(100, max(0, $paidPercentage)); ?>%"></span>
             </div>
@@ -968,6 +1160,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     <i class="fa-solid fa-hourglass-half"></i>
                 </span>
             </div>
+
             <div class="exp-report-progress">
                 <span class="exp-report-pending-bar" style="width:<?= min(100, max(0, $pendingPercentage)); ?>%"></span>
             </div>
@@ -983,10 +1176,14 @@ require_once __DIR__ . '/../../includes/header.php';
                     <h2>Monthly Expense Trend</h2>
                     <p>Monthly spending across the selected reporting period</p>
                 </div>
-                <i class="fa-solid fa-chart-area" style="color:#8273d0;"></i>
+                <span class="exp-report-panel-icon">
+                    <i class="fa-solid fa-chart-area"></i>
+                </span>
             </div>
+
             <div class="exp-report-chart">
                 <canvas id="monthlyExpenseChart"></canvas>
+
                 <?php if (empty($monthlyValues)): ?>
                     <div class="exp-report-empty" id="monthlyChartEmpty">
                         <i class="fa-solid fa-chart-line"></i>
@@ -1002,10 +1199,14 @@ require_once __DIR__ . '/../../includes/header.php';
                     <h2>Category Distribution</h2>
                     <p>Expense contribution by category</p>
                 </div>
-                <i class="fa-solid fa-chart-pie" style="color:#8273d0;"></i>
+                <span class="exp-report-panel-icon">
+                    <i class="fa-solid fa-chart-pie"></i>
+                </span>
             </div>
+
             <div class="exp-report-chart exp-report-chart-small">
                 <canvas id="categoryExpenseChart"></canvas>
+
                 <?php if (empty($categoryValues)): ?>
                     <div class="exp-report-empty">
                         <i class="fa-solid fa-chart-pie"></i>
@@ -1025,7 +1226,9 @@ require_once __DIR__ . '/../../includes/header.php';
                     <h2>Highest Expense Records</h2>
                     <p>Top 8 expenses by recorded amount</p>
                 </div>
-                <i class="fa-solid fa-ranking-star" style="color:#8273d0;"></i>
+                <span class="exp-report-panel-icon">
+                    <i class="fa-solid fa-ranking-star"></i>
+                </span>
             </div>
 
             <div class="exp-report-table-wrap">
@@ -1039,14 +1242,21 @@ require_once __DIR__ . '/../../includes/header.php';
                             <th>Status</th>
                         </tr>
                     </thead>
+
                     <tbody>
                     <?php if (!empty($topExpenses)): ?>
                         <?php foreach ($topExpenses as $expense): ?>
                             <tr>
-                                <td><strong><?= expenseReportsEscape($expense['title']); ?></strong></td>
+                                <td>
+                                    <strong><?= expenseReportsEscape($expense['title']); ?></strong>
+                                </td>
+
                                 <td><?= expenseReportsEscape($expense['category']); ?></td>
+
                                 <td><?= date('d M Y', strtotime($expense['expense_date'])); ?></td>
+
                                 <td class="amount"><?= expenseReportsMoney($expense['amount']); ?></td>
+
                                 <td>
                                     <span class="exp-report-status <?= expenseReportsEscape($expense['status']); ?>">
                                         <?= expenseReportsEscape($expense['status']); ?>
@@ -1075,7 +1285,9 @@ require_once __DIR__ . '/../../includes/header.php';
                     <h2>Category Performance</h2>
                     <p>Categories ranked by total spending</p>
                 </div>
-                <i class="fa-solid fa-layer-group" style="color:#8273d0;"></i>
+                <span class="exp-report-panel-icon">
+                    <i class="fa-solid fa-layer-group"></i>
+                </span>
             </div>
 
             <div class="exp-report-category-list">
@@ -1087,12 +1299,20 @@ require_once __DIR__ . '/../../includes/header.php';
                             ? ($categoryAmount / $summary['total']) * 100
                             : 0;
                         ?>
+
                         <div class="exp-report-category-row">
                             <div>
-                                <div class="exp-report-category-name"><?= expenseReportsEscape($categoryName); ?></div>
-                                <div class="exp-report-category-share"><?= number_format($categoryShare, 1); ?>% of filtered total</div>
+                                <div class="exp-report-category-name">
+                                    <?= expenseReportsEscape($categoryName); ?>
+                                </div>
+                                <div class="exp-report-category-share">
+                                    <?= number_format($categoryShare, 1); ?>% of filtered total
+                                </div>
                             </div>
-                            <div class="exp-report-category-amount"><?= expenseReportsMoney($categoryAmount); ?></div>
+
+                            <div class="exp-report-category-amount">
+                                <?= expenseReportsMoney($categoryAmount); ?>
+                            </div>
                         </div>
                     <?php endforeach; ?>
                 <?php else: ?>
@@ -1127,6 +1347,12 @@ document.addEventListener('DOMContentLoaded', function () {
     Chart.defaults.font.family = "'DM Sans', sans-serif";
     Chart.defaults.color = '#8992a3';
 
+    const currency = function(value) {
+        return '₹' + Number(value).toLocaleString('en-IN', {
+            maximumFractionDigits: 0
+        });
+    };
+
     const monthlyCanvas = document.getElementById('monthlyExpenseChart');
 
     if (monthlyCanvas && monthlyValues.length) {
@@ -1144,18 +1370,30 @@ document.addEventListener('DOMContentLoaded', function () {
                     tension: .35,
                     pointRadius: 3,
                     pointHoverRadius: 6,
-                    pointBackgroundColor: '#7664cf'
+                    pointBackgroundColor: '#7664cf',
+                    pointBorderColor: '#ffffff',
+                    pointBorderWidth: 2
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                interaction: {
+                    intersect: false,
+                    mode: 'index'
+                },
                 plugins: {
                     legend: { display: false },
                     tooltip: {
+                        backgroundColor: '#25213d',
+                        titleColor: '#ffffff',
+                        bodyColor: '#f0edff',
+                        padding: 11,
+                        cornerRadius: 8,
+                        displayColors: false,
                         callbacks: {
                             label: function(context) {
-                                return ' ₹' + Number(context.raw).toLocaleString('en-IN', {
+                                return ' ' + '₹' + Number(context.raw).toLocaleString('en-IN', {
                                     minimumFractionDigits: 2,
                                     maximumFractionDigits: 2
                                 });
@@ -1166,7 +1404,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 scales: {
                     x: {
                         grid: { display: false },
-                        border: { display: false }
+                        border: { display: false },
+                        ticks: {
+                            maxRotation: 0,
+                            autoSkip: true
+                        }
                     },
                     y: {
                         beginAtZero: true,
@@ -1174,7 +1416,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         border: { display: false },
                         ticks: {
                             callback: function(value) {
-                                return '₹' + Number(value).toLocaleString('en-IN');
+                                return currency(value);
                             }
                         }
                     }
@@ -1225,6 +1467,11 @@ document.addEventListener('DOMContentLoaded', function () {
                         }
                     },
                     tooltip: {
+                        backgroundColor: '#25213d',
+                        titleColor: '#ffffff',
+                        bodyColor: '#f0edff',
+                        padding: 11,
+                        cornerRadius: 8,
                         callbacks: {
                             label: function(context) {
                                 return ' ' + context.label + ': ₹' +
