@@ -1,8 +1,7 @@
-
 <?php
 /* =========================================================
    HOTEL LUX - PROFESSIONAL ROLE-BASED DASHBOARD
-   Timezone, Authentication & Database
+   Premium Dashboard | RBAC | Operational Analytics
 ========================================================= */
 
 date_default_timezone_set('Asia/Kolkata');
@@ -17,7 +16,7 @@ require_once __DIR__ . '/includes/db.php';
    STAFF INFORMATION
 ========================================================= */
 
-$adminId = (int)($_SESSION['admin_id'] ?? 0);
+$adminId   = (int)($_SESSION['admin_id'] ?? 0);
 $adminName = $_SESSION['admin_name'] ?? 'Staff';
 $adminRole = $_SESSION['admin_role'] ?? 'admin';
 
@@ -31,11 +30,11 @@ $roleLabels = [
 
 $adminRoleLabel = $roleLabels[$adminRole] ?? 'Staff';
 
-$isAdmin = $adminRole === 'admin';
-$isManager = $adminRole === 'manager';
+$isAdmin        = $adminRole === 'admin';
+$isManager      = $adminRole === 'manager';
 $isReceptionist = $adminRole === 'receptionist';
 $isHousekeeping = $adminRole === 'housekeeping';
-$isAccountant = $adminRole === 'accountant';
+$isAccountant   = $adminRole === 'accountant';
 
 $isManagement = $isAdmin || $isManager;
 
@@ -43,23 +42,16 @@ $isManagement = $isAdmin || $isManager;
    PERMISSIONS
 ========================================================= */
 
-$canViewRooms = hotelLuxCanAccess('rooms');
+$canViewRooms        = hotelLuxCanAccess('rooms');
 $canViewAvailability = hotelLuxCanAccess('availability');
-$canViewBookings = hotelLuxCanAccess('bookings');
-$canViewCustomers = hotelLuxCanAccess('customers');
-$canViewRevenue = hotelLuxCanAccess('revenue');
-$canViewCalendar = hotelLuxCanAccess('calendar');
-$canViewStaff = hotelLuxCanAccess('staff');
+$canViewBookings     = hotelLuxCanAccess('bookings');
+$canViewCustomers    = hotelLuxCanAccess('customers');
+$canViewRevenue      = hotelLuxCanAccess('revenue');
+$canViewCalendar     = hotelLuxCanAccess('calendar');
+$canViewStaff        = hotelLuxCanAccess('staff');
 
 $canManageMaintenance = hotelLuxCanAccess('maintenance_manage');
 $canUpdateMaintenance = hotelLuxCanAccess('maintenance_update');
-
-/*
-   Different permission maps may use different names for
-   the receptionist's maintenance reporting permission.
-
-   Only an explicitly granted permission enables reporting.
-*/
 
 $canReportMaintenance =
     hotelLuxCanAccess('maintenance_create') ||
@@ -183,10 +175,9 @@ if ($hour < 12) {
     $greeting = 'Good evening';
 }
 
-$today = $now->format('Y-m-d');
-$monthStart = $now->format('Y-m-01');
-$chartStart = $now->modify('-6 days')->format('Y-m-d');
-
+$today        = $now->format('Y-m-d');
+$monthStart   = $now->format('Y-m-01');
+$chartStart   = $now->modify('-6 days')->format('Y-m-d');
 $formattedDate = $now->format('l, d F Y');
 
 /* =========================================================
@@ -197,6 +188,7 @@ $totalCustomers = 0;
 
 $totalRooms = 0;
 $availableRooms = 0;
+$availabilityPercentage = 0;
 
 $totalOrders = 0;
 $confirmedOrders = 0;
@@ -238,7 +230,6 @@ $chartValues = [];
 ========================================================= */
 
 if ($canViewCustomers) {
-
     $totalCustomers = (int)dashValue(
         $conn,
         "SELECT COUNT(*) AS total FROM users"
@@ -248,13 +239,6 @@ if ($canViewCustomers) {
 /* =========================================================
    ROOM METRICS
 ========================================================= */
-
-/*
-   Housekeeping needs a basic room overview even when
-   it does not have permission to manage rooms.
-
-   This query exposes only aggregate room counts.
-*/
 
 $shouldLoadRoomOverview =
     $canViewRooms ||
@@ -273,7 +257,6 @@ if ($shouldLoadRoomOverview) {
         $conn,
         "
         SELECT COUNT(*) AS total
-
         FROM rooms r
 
         WHERE LOWER(TRIM(COALESCE(r.status, ''))) IN (
@@ -282,13 +265,10 @@ if ($shouldLoadRoomOverview) {
         )
 
         AND NOT EXISTS (
-
             SELECT 1
-
             FROM orders o
 
             WHERE o.room_id = r.id
-
               AND o.booking_date <= '$today'
               AND o.check_out > '$today'
 
@@ -296,13 +276,8 @@ if ($shouldLoadRoomOverview) {
                   LOWER(TRIM(COALESCE(o.booking_status, ''))) = 'confirmed'
 
                   OR (
-
                       LOWER(TRIM(COALESCE(o.booking_status, ''))) = 'pending'
-
-                      AND o.created_at >= DATE_SUB(
-                          NOW(),
-                          INTERVAL 15 MINUTE
-                      )
+                      AND o.created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
                   )
               )
         )
@@ -358,13 +333,12 @@ if ($canViewBookings) {
         "
         SELECT COUNT(*) AS total
         FROM orders
-        WHERE
-            LOWER(TRIM(COALESCE(booking_status, ''))) = 'expired'
+        WHERE LOWER(TRIM(COALESCE(booking_status, ''))) = 'expired'
 
-            OR (
-                LOWER(TRIM(COALESCE(booking_status, ''))) = 'pending'
-                AND created_at < DATE_SUB(NOW(), INTERVAL 15 MINUTE)
-            )
+           OR (
+               LOWER(TRIM(COALESCE(booking_status, ''))) = 'pending'
+               AND created_at < DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+           )
         "
     );
 }
@@ -425,7 +399,6 @@ if ($canViewRevenue) {
           AND DATE(created_at) <= '$today'
 
         GROUP BY DATE(created_at)
-
         ORDER BY payment_date ASC
     ";
 
@@ -434,14 +407,11 @@ if ($canViewRevenue) {
     $chartResult = $conn->query($chartSql);
 
     if ($chartResult) {
-
         while ($row = $chartResult->fetch_assoc()) {
             $revenueByDate[$row['payment_date']] =
                 (float)$row['daily_total'];
         }
-
     } else {
-
         error_log('HotelLux revenue chart error: ' . $conn->error);
     }
 
@@ -456,39 +426,22 @@ if ($canViewRevenue) {
 }
 
 /* =========================================================
-   MAINTENANCE METRICS
+   MAINTENANCE ACCESS SCOPE
 ========================================================= */
-
-/*
-   Access rules:
-
-   ADMIN / MANAGER:
-   All maintenance requests.
-
-   HOUSEKEEPING:
-   Only requests assigned to the logged-in staff member.
-
-   RECEPTIONIST:
-   Only requests reported by the logged-in staff member.
-
-   ACCOUNTANT:
-   No maintenance information.
-*/
 
 $maintenanceScope = '';
 
 if ($isManagement && $canManageMaintenance) {
-
     $maintenanceScope = 'all';
-
 } elseif ($isHousekeeping && $canUpdateMaintenance) {
-
     $maintenanceScope = 'assigned';
-
 } elseif ($isReceptionist && $canReportMaintenance) {
-
     $maintenanceScope = 'reported';
 }
+
+/* =========================================================
+   MAINTENANCE METRICS
+========================================================= */
 
 if ($maintenanceScope !== '' && $adminId > 0) {
 
@@ -501,47 +454,27 @@ if ($maintenanceScope !== '' && $adminId > 0) {
 
         $openMaintenance = (int)dashValue(
             $conn,
-            "
-            SELECT COUNT(*) AS total
-            FROM maintenance_requests
-            WHERE status = 'open'
-            "
+            "SELECT COUNT(*) AS total FROM maintenance_requests WHERE status = 'open'"
         );
 
         $assignedMaintenance = (int)dashValue(
             $conn,
-            "
-            SELECT COUNT(*) AS total
-            FROM maintenance_requests
-            WHERE status = 'assigned'
-            "
+            "SELECT COUNT(*) AS total FROM maintenance_requests WHERE status = 'assigned'"
         );
 
         $inProgressMaintenance = (int)dashValue(
             $conn,
-            "
-            SELECT COUNT(*) AS total
-            FROM maintenance_requests
-            WHERE status = 'in_progress'
-            "
+            "SELECT COUNT(*) AS total FROM maintenance_requests WHERE status = 'in_progress'"
         );
 
         $onHoldMaintenance = (int)dashValue(
             $conn,
-            "
-            SELECT COUNT(*) AS total
-            FROM maintenance_requests
-            WHERE status = 'on_hold'
-            "
+            "SELECT COUNT(*) AS total FROM maintenance_requests WHERE status = 'on_hold'"
         );
 
         $completedMaintenance = (int)dashValue(
             $conn,
-            "
-            SELECT COUNT(*) AS total
-            FROM maintenance_requests
-            WHERE status = 'completed'
-            "
+            "SELECT COUNT(*) AS total FROM maintenance_requests WHERE status = 'completed'"
         );
 
         $overdueMaintenance = (int)dashValue(
@@ -570,7 +503,7 @@ if ($maintenanceScope !== '' && $adminId > 0) {
             "
             SELECT COALESCE(SUM(estimated_cost), 0) AS total
             FROM maintenance_requests
-            WHERE status NOT IN ('cancelled')
+            WHERE status != 'cancelled'
             "
         );
 
@@ -680,19 +613,15 @@ if ($maintenanceScope !== '' && $adminId > 0) {
               AND status = 'completed'
             "
         );
-
     }
 
-    /* Recent maintenance - strictly filtered by role */
+    /* Recent maintenance is filtered by role */
 
     $maintenanceWhere = '';
 
     if ($maintenanceScope === 'assigned') {
-
         $maintenanceWhere = "WHERE m.assigned_to = $adminId";
-
     } elseif ($maintenanceScope === 'reported') {
-
         $maintenanceWhere = "WHERE m.reported_by = $adminId";
     }
 
@@ -714,8 +643,7 @@ if ($maintenanceScope !== '' && $adminId > 0) {
 
         FROM maintenance_requests m
 
-        LEFT JOIN rooms r
-            ON m.room_id = r.id
+        LEFT JOIN rooms r ON m.room_id = r.id
 
         $maintenanceWhere
 
@@ -724,12 +652,14 @@ if ($maintenanceScope !== '' && $adminId > 0) {
                 WHEN m.status IN ('completed', 'cancelled') THEN 1
                 ELSE 0
             END ASC,
+
             CASE
                 WHEN m.priority = 'urgent' THEN 1
                 WHEN m.priority = 'high' THEN 2
                 WHEN m.priority = 'medium' THEN 3
                 ELSE 4
             END ASC,
+
             m.reported_at DESC
 
         LIMIT 6
@@ -759,11 +689,9 @@ if ($canViewBookings) {
 
         FROM orders o
 
-        LEFT JOIN rooms r
-            ON o.room_id = r.id
+        LEFT JOIN rooms r ON o.room_id = r.id
 
         ORDER BY o.created_at DESC
-
         LIMIT 6
         "
     );
@@ -811,7 +739,7 @@ if ($isManagement && $canManageMaintenance) {
             'type' => 'warning',
             'icon' => 'fa-clock',
             'title' => 'Overdue maintenance',
-            'message' => $overdueMaintenance . ' active maintenance request(s) are past their due date.'
+            'message' => $overdueMaintenance . ' active request(s) are past their due date.'
         ];
     }
 
@@ -825,8 +753,11 @@ if ($isManagement && $canManageMaintenance) {
     }
 }
 
-if ($isHousekeeping && $canUpdateMaintenance && $overdueMaintenance > 0) {
-
+if (
+    $isHousekeeping &&
+    $canUpdateMaintenance &&
+    $overdueMaintenance > 0
+) {
     $dashboardAlerts[] = [
         'type' => 'warning',
         'icon' => 'fa-clock',
@@ -846,97 +777,157 @@ require_once __DIR__ . '/includes/header.php';
 ?>
 
 <style>
+/* =========================================================
+   HOTEL LUX - PREMIUM DASHBOARD UI
+========================================================= */
+
 .dashboard-page {
+    --dash-primary: #7563c7;
+    --dash-primary-dark: #55449f;
+    --dash-text: #202536;
+    --dash-muted: #8790a1;
+    --dash-border: #e9ebf1;
+    --dash-surface: #ffffff;
+
     width: 100%;
-    color: #202536;
+    color: var(--dash-text);
+    padding-bottom: 25px;
 }
 
+.dashboard-page * {
+    box-sizing: border-box;
+}
+
+/* WELCOME */
+
 .dashboard-welcome {
+    position: relative;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 20px;
-    margin-bottom: 26px;
-    padding: 28px 30px;
-    background: linear-gradient(115deg, #171b35, #29234c);
-    border-radius: 16px;
+    gap: 24px;
+    overflow: hidden;
+    margin-bottom: 28px;
+    padding: 32px;
+    border: 1px solid rgba(255,255,255,.08);
+    border-radius: 18px;
     color: #fff;
-    box-shadow: 0 8px 25px rgba(24,27,53,.12);
+    background:
+        radial-gradient(circle at 85% 10%, rgba(151,129,231,.28), transparent 32%),
+        linear-gradient(115deg, #171b35 0%, #29234c 58%, #393064 100%);
+    box-shadow: 0 10px 30px rgba(24,27,53,.13);
+}
+
+.dashboard-welcome::after {
+    content: "";
+    position: absolute;
+    right: -65px;
+    bottom: -150px;
+    width: 300px;
+    height: 300px;
+    border: 1px solid rgba(255,255,255,.09);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.dashboard-welcome-content,
+.dashboard-welcome-meta {
+    position: relative;
+    z-index: 1;
 }
 
 .dashboard-welcome h1 {
-    margin: 0 0 8px;
-    font-size: 25px;
-    font-weight: 700;
-    letter-spacing: -.5px;
+    margin: 0 0 9px;
+    color: #fff;
+    font-size: 27px;
+    font-weight: 750;
+    letter-spacing: -.7px;
 }
 
 .dashboard-welcome p {
+    max-width: 570px;
     margin: 0;
     color: rgba(255,255,255,.72);
     font-size: 13px;
+    line-height: 1.7;
 }
 
 .dashboard-welcome-meta {
-    text-align: right;
     flex-shrink: 0;
+    padding: 13px 17px;
+    border: 1px solid rgba(255,255,255,.13);
+    border-radius: 12px;
+    background: rgba(255,255,255,.07);
+    text-align: right;
+    backdrop-filter: blur(8px);
 }
 
 .dashboard-welcome-meta strong {
     display: block;
-    font-size: 14px;
     margin-bottom: 5px;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
 }
 
 .dashboard-welcome-meta span {
     color: rgba(255,255,255,.65);
-    font-size: 12px;
+    font-size: 11px;
 }
 
+/* SECTION HEADERS */
+
 .dashboard-section {
-    margin-bottom: 28px;
+    margin-bottom: 30px;
 }
 
 .dashboard-section-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
+    gap: 15px;
     margin-bottom: 16px;
 }
 
 .dashboard-section-header h2 {
     margin: 0;
+    color: #252b3d;
     font-size: 17px;
-    font-weight: 700;
-    color: #202536;
+    font-weight: 750;
+    letter-spacing: -.25px;
 }
 
 .dashboard-section-header p {
     margin: 5px 0 0;
-    font-size: 12px;
-    color: #8790a1;
+    color: #9299a8;
+    font-size: 11px;
+    line-height: 1.5;
 }
+
+/* KPI CARDS */
 
 .dashboard-kpi-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
+    gap: 15px;
 }
 
 .dashboard-kpi {
-    background: #fff;
-    border: 1px solid #e9ebf1;
-    border-radius: 13px;
-    padding: 20px;
+    position: relative;
     min-width: 0;
-    box-shadow: 0 3px 12px rgba(20,25,45,.035);
-    transition: transform .2s ease, box-shadow .2s ease;
+    padding: 21px;
+    overflow: hidden;
+    border: 1px solid var(--dash-border);
+    border-radius: 14px;
+    background: var(--dash-surface);
+    box-shadow: 0 3px 13px rgba(20,25,45,.035);
+    transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
 }
 
 .dashboard-kpi:hover {
     transform: translateY(-3px);
-    box-shadow: 0 9px 22px rgba(20,25,45,.07);
+    border-color: #d9d2f2;
+    box-shadow: 0 10px 25px rgba(35,30,75,.075);
 }
 
 .dashboard-kpi-top {
@@ -944,26 +935,27 @@ require_once __DIR__ . '/includes/header.php';
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 17px;
+    margin-bottom: 18px;
 }
 
 .dashboard-kpi-label {
     color: #7c8495;
-    font-size: 12px;
-    font-weight: 600;
+    font-size: 11px;
+    font-weight: 650;
+    line-height: 1.5;
 }
 
 .dashboard-kpi-icon {
-    width: 38px;
-    height: 38px;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 10px;
-    font-size: 15px;
+    width: 39px;
+    height: 39px;
+    flex-shrink: 0;
+    border-radius: 11px;
     background: #f0edff;
     color: #6955bc;
-    flex-shrink: 0;
+    font-size: 15px;
 }
 
 .dashboard-kpi-icon.green {
@@ -988,63 +980,73 @@ require_once __DIR__ . '/includes/header.php';
 
 .dashboard-kpi-value {
     color: #202536;
-    font-size: 25px;
-    font-weight: 750;
+    font-size: 26px;
+    font-weight: 780;
     line-height: 1.2;
-    letter-spacing: -.5px;
+    letter-spacing: -.7px;
     overflow-wrap: anywhere;
 }
 
 .dashboard-kpi-note {
     margin-top: 8px;
     color: #9aa1ae;
-    font-size: 11px;
+    font-size: 10px;
+    line-height: 1.5;
 }
+
+/* PANELS */
 
 .dashboard-content-grid {
     display: grid;
     grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr);
-    gap: 18px;
+    gap: 17px;
 }
 
 .dashboard-panel {
-    background: #fff;
-    border: 1px solid #e9ebf1;
-    border-radius: 14px;
-    padding: 22px;
     min-width: 0;
-    box-shadow: 0 3px 12px rgba(20,25,45,.035);
+    padding: 22px;
+    border: 1px solid var(--dash-border);
+    border-radius: 15px;
+    background: #fff;
+    box-shadow: 0 3px 13px rgba(20,25,45,.035);
 }
 
 .dashboard-panel h3 {
     margin: 0;
-    color: #202536;
-    font-size: 15px;
-    font-weight: 700;
+    color: #252b3d;
+    font-size: 14px;
+    font-weight: 750;
 }
 
 .dashboard-panel-subtitle {
     margin: 6px 0 20px;
     color: #9299a8;
-    font-size: 11px;
+    font-size: 10px;
+    line-height: 1.5;
 }
 
 .dashboard-chart-wrap {
     position: relative;
     width: 100%;
-    height: 260px;
+    height: 265px;
 }
+
+/* STATUS PROGRESS */
 
 .dashboard-status-row {
     margin-bottom: 19px;
+}
+
+.dashboard-status-row:last-child {
+    margin-bottom: 0;
 }
 
 .dashboard-status-info {
     display: flex;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 8px;
-    font-size: 12px;
+    margin-bottom: 9px;
+    font-size: 11px;
 }
 
 .dashboard-status-info span:first-child {
@@ -1053,6 +1055,7 @@ require_once __DIR__ . '/includes/header.php';
 
 .dashboard-status-info strong {
     color: #30384a;
+    font-weight: 700;
 }
 
 .dashboard-progress {
@@ -1065,11 +1068,14 @@ require_once __DIR__ . '/includes/header.php';
 .dashboard-progress-fill {
     height: 100%;
     border-radius: 20px;
+    transition: width .4s ease;
 }
+
+/* QUICK ACCESS */
 
 .dashboard-quick-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
 }
 
@@ -1077,47 +1083,53 @@ require_once __DIR__ . '/includes/header.php';
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 15px;
     min-width: 0;
-    text-decoration: none;
-    color: #30384a;
-    border: 1px solid #e9ebf1;
-    border-radius: 11px;
-    transition: .2s ease;
+    padding: 15px;
+    border: 1px solid var(--dash-border);
+    border-radius: 12px;
     background: #fff;
+    color: #30384a;
+    text-decoration: none;
+    transition: .2s ease;
 }
 
 .dashboard-quick-link:hover {
+    transform: translateY(-2px);
     border-color: #c9c0ee;
     background: #faf9ff;
     color: #6955bc;
-    transform: translateY(-2px);
 }
 
 .dashboard-quick-icon {
-    width: 35px;
-    height: 35px;
     display: flex;
     align-items: center;
     justify-content: center;
+    width: 37px;
+    height: 37px;
     flex-shrink: 0;
-    border-radius: 9px;
-    color: #6955bc;
+    border-radius: 10px;
     background: #f0edff;
+    color: #6955bc;
+    font-size: 14px;
 }
 
 .dashboard-quick-link strong {
     display: block;
-    font-size: 12px;
-    font-weight: 650;
+    color: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.4;
 }
 
 .dashboard-quick-link small {
     display: block;
     margin-top: 4px;
     color: #9299a8;
-    font-size: 10px;
+    font-size: 9px;
+    line-height: 1.4;
 }
+
+/* ALERTS */
 
 .dashboard-alert-list {
     display: grid;
@@ -1129,19 +1141,19 @@ require_once __DIR__ . '/includes/header.php';
     align-items: flex-start;
     gap: 13px;
     padding: 15px;
-    border-radius: 11px;
     border: 1px solid #e9ebf1;
+    border-radius: 12px;
     background: #fff;
 }
 
 .dashboard-alert-icon {
-    width: 35px;
-    height: 35px;
-    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 9px;
+    width: 37px;
+    height: 37px;
+    flex-shrink: 0;
+    border-radius: 10px;
     background: #f0edff;
     color: #6955bc;
 }
@@ -1163,47 +1175,60 @@ require_once __DIR__ . '/includes/header.php';
 
 .dashboard-alert strong {
     display: block;
-    color: #30384a;
-    font-size: 12px;
     margin-bottom: 5px;
+    color: #30384a;
+    font-size: 11px;
+    font-weight: 750;
 }
 
 .dashboard-alert p {
     margin: 0;
     color: #858d9c;
-    font-size: 11px;
-    line-height: 1.5;
+    font-size: 10px;
+    line-height: 1.6;
 }
+
+/* TABLES */
 
 .dashboard-table-wrap {
     width: 100%;
     overflow-x: auto;
+    border-radius: 14px;
 }
 
 .dashboard-table {
     width: 100%;
-    border-collapse: collapse;
     min-width: 650px;
+    border-collapse: collapse;
 }
 
 .dashboard-table th {
-    padding: 13px 12px;
+    padding: 14px 13px;
     background: #f8f8fb;
     color: #858d9c;
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 9px;
+    font-weight: 750;
     text-align: left;
     text-transform: uppercase;
-    letter-spacing: .5px;
+    letter-spacing: .55px;
     white-space: nowrap;
 }
 
 .dashboard-table td {
-    padding: 14px 12px;
+    padding: 14px 13px;
     border-bottom: 1px solid #f0f1f5;
     color: #4e5668;
-    font-size: 12px;
+    font-size: 11px;
     white-space: nowrap;
+    vertical-align: middle;
+}
+
+.dashboard-table tbody tr {
+    transition: background .15s ease;
+}
+
+.dashboard-table tbody tr:hover {
+    background: #fbfaff;
 }
 
 .dashboard-table tr:last-child td {
@@ -1212,22 +1237,26 @@ require_once __DIR__ . '/includes/header.php';
 
 .dashboard-guest-name {
     color: #252c3d;
-    font-weight: 650;
+    font-weight: 700;
 }
 
 .dashboard-guest-email {
     margin-top: 4px;
     color: #9aa1ae;
-    font-size: 10px;
+    font-size: 9px;
 }
+
+/* STATUS BADGES */
 
 .dashboard-status {
     display: inline-flex;
+    align-items: center;
     padding: 5px 9px;
     border-radius: 20px;
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 9px;
+    font-weight: 750;
     text-transform: capitalize;
+    white-space: nowrap;
 }
 
 .dashboard-status.confirmed,
@@ -1268,9 +1297,11 @@ require_once __DIR__ . '/includes/header.php';
     color: #697386;
 }
 
+/* PRIORITY */
+
 .dashboard-priority {
-    font-size: 11px;
-    font-weight: 700;
+    font-size: 10px;
+    font-weight: 750;
     text-transform: capitalize;
 }
 
@@ -1287,39 +1318,54 @@ require_once __DIR__ . '/includes/header.php';
     color: #26945e;
 }
 
+/* LINKS */
+
 .dashboard-view-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
     color: #6955bc;
+    font-size: 10px;
+    font-weight: 750;
     text-decoration: none;
-    font-weight: 650;
-    font-size: 12px;
+    white-space: nowrap;
 }
 
 .dashboard-view-link:hover {
+    color: #49378e;
     text-decoration: underline;
 }
 
+/* EMPTY STATES */
+
 .dashboard-empty {
-    padding: 35px 15px;
-    text-align: center;
+    padding: 38px 15px;
     color: #9299a8;
-    font-size: 12px;
+    font-size: 11px;
+    text-align: center;
 }
 
 .dashboard-empty i {
     display: block;
-    font-size: 25px;
-    margin-bottom: 10px;
+    margin-bottom: 11px;
     color: #b6bac5;
+    font-size: 26px;
 }
 
 .dashboard-summary-note {
-    font-size: 11px;
     color: #9299a8;
-    line-height: 1.6;
+    font-size: 10px;
+    line-height: 1.7;
 }
 
-@media (max-width: 1100px) {
+/* RESPONSIVE */
+
+@media (max-width: 1150px) {
     .dashboard-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dashboard-quick-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
@@ -1334,19 +1380,20 @@ require_once __DIR__ . '/includes/header.php';
     .dashboard-welcome {
         align-items: flex-start;
         flex-direction: column;
-        padding: 22px;
+        padding: 23px;
     }
 
     .dashboard-welcome h1 {
-        font-size: 21px;
+        font-size: 22px;
     }
 
     .dashboard-welcome-meta {
+        width: 100%;
         text-align: left;
     }
 
     .dashboard-kpi-grid {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 10px;
     }
 
@@ -1355,7 +1402,17 @@ require_once __DIR__ . '/includes/header.php';
     }
 
     .dashboard-kpi-value {
-        font-size: 20px;
+        font-size: 21px;
+    }
+
+    .dashboard-kpi-label {
+        font-size: 10px;
+    }
+
+    .dashboard-kpi-icon {
+        width: 34px;
+        height: 34px;
+        font-size: 13px;
     }
 
     .dashboard-panel {
@@ -1365,11 +1422,23 @@ require_once __DIR__ . '/includes/header.php';
     .dashboard-quick-grid {
         grid-template-columns: 1fr;
     }
+
+    .dashboard-section-header {
+        align-items: flex-start;
+    }
+
+    .dashboard-section-header h2 {
+        font-size: 15px;
+    }
 }
 
 @media (max-width: 380px) {
     .dashboard-kpi-grid {
         grid-template-columns: 1fr;
+    }
+
+    .dashboard-welcome {
+        padding: 19px;
     }
 }
 </style>
@@ -1380,7 +1449,7 @@ require_once __DIR__ . '/includes/header.php';
 
     <section class="dashboard-welcome">
 
-        <div>
+        <div class="dashboard-welcome-content">
             <h1>
                 <?= dashEscape($greeting) ?>,
                 <?= dashEscape($adminName) ?>
@@ -1506,7 +1575,7 @@ require_once __DIR__ . '/includes/header.php';
                         </div>
 
                         <div class="dashboard-kpi-note">
-                            <?= $availabilityPercentage ?>% of room inventory
+                            <?= (int)$availabilityPercentage ?>% of room inventory
                         </div>
                     </div>
 
@@ -1544,7 +1613,7 @@ require_once __DIR__ . '/includes/header.php';
                         </div>
 
                         <div class="dashboard-kpi-note">
-                            <?= $confirmedPercentage ?>% of total reservations
+                            <?= (int)$confirmedPercentage ?>% of total reservations
                         </div>
                     </div>
 
@@ -1719,7 +1788,7 @@ require_once __DIR__ . '/includes/header.php';
 
     <!-- ACCOUNTANT OVERVIEW -->
 
-    <?php if ($isAccountant): ?>
+    <?php if ($isAccountant && $canViewRevenue): ?>
 
         <section class="dashboard-section">
 
@@ -1804,6 +1873,18 @@ require_once __DIR__ . '/includes/header.php';
 
         </section>
 
+    <?php elseif ($isAccountant): ?>
+
+        <section class="dashboard-section">
+            <div class="dashboard-panel">
+                <h3>Revenue access is not enabled</h3>
+                <p class="dashboard-panel-subtitle">
+                    Your staff account currently does not have permission to view financial information.
+                    Contact an administrator if you believe this is incorrect.
+                </p>
+            </div>
+        </section>
+
     <?php endif; ?>
 
     <!-- MAINTENANCE MANAGEMENT OVERVIEW -->
@@ -1829,141 +1910,92 @@ require_once __DIR__ . '/includes/header.php';
 
             <div class="dashboard-kpi-grid">
 
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">Total Requests</span>
-                        <span class="dashboard-kpi-icon">
-                            <i class="fas fa-clipboard-list"></i>
-                        </span>
+                <?php
+                $maintenanceCards = [
+                    [
+                        'label' => 'Total Requests',
+                        'value' => $totalMaintenance,
+                        'note' => 'All maintenance records',
+                        'icon' => 'fa-clipboard-list',
+                        'class' => ''
+                    ],
+                    [
+                        'label' => 'Open Requests',
+                        'value' => $openMaintenance,
+                        'note' => 'Waiting for assignment',
+                        'icon' => 'fa-inbox',
+                        'class' => 'blue'
+                    ],
+                    [
+                        'label' => 'Assigned Requests',
+                        'value' => $assignedMaintenance,
+                        'note' => 'Assigned to maintenance staff',
+                        'icon' => 'fa-user-check',
+                        'class' => ''
+                    ],
+                    [
+                        'label' => 'In Progress',
+                        'value' => $inProgressMaintenance,
+                        'note' => 'Currently being worked on',
+                        'icon' => 'fa-tools',
+                        'class' => ''
+                    ],
+                    [
+                        'label' => 'On Hold',
+                        'value' => $onHoldMaintenance,
+                        'note' => 'Temporarily paused requests',
+                        'icon' => 'fa-pause-circle',
+                        'class' => 'orange'
+                    ],
+                    [
+                        'label' => 'Completed Requests',
+                        'value' => $completedMaintenance,
+                        'note' => 'Successfully completed requests',
+                        'icon' => 'fa-check-circle',
+                        'class' => 'green'
+                    ],
+                    [
+                        'label' => 'Overdue Requests',
+                        'value' => $overdueMaintenance,
+                        'note' => 'Active requests past their due date',
+                        'icon' => 'fa-clock',
+                        'class' => 'red'
+                    ],
+                    [
+                        'label' => 'Urgent Requests',
+                        'value' => $urgentMaintenance,
+                        'note' => 'Unresolved urgent-priority requests',
+                        'icon' => 'fa-exclamation-triangle',
+                        'class' => 'red'
+                    ]
+                ];
+                ?>
+
+                <?php foreach ($maintenanceCards as $card): ?>
+
+                    <div class="dashboard-kpi">
+
+                        <div class="dashboard-kpi-top">
+                            <span class="dashboard-kpi-label">
+                                <?= dashEscape($card['label']) ?>
+                            </span>
+
+                            <span class="dashboard-kpi-icon <?= dashEscape($card['class']) ?>">
+                                <i class="fas <?= dashEscape($card['icon']) ?>"></i>
+                            </span>
+                        </div>
+
+                        <div class="dashboard-kpi-value">
+                            <?= number_format((int)$card['value']) ?>
+                        </div>
+
+                        <div class="dashboard-kpi-note">
+                            <?= dashEscape($card['note']) ?>
+                        </div>
+
                     </div>
 
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($totalMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        All maintenance records
-                    </div>
-                </div>
-
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">Open Requests</span>
-                        <span class="dashboard-kpi-icon blue">
-                            <i class="fas fa-inbox"></i>
-                        </span>
-                    </div>
-
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($openMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        Waiting for assignment
-                    </div>
-                </div>
-
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">Assigned Requests</span>
-                        <span class="dashboard-kpi-icon">
-                            <i class="fas fa-user-check"></i>
-                        </span>
-                    </div>
-
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($assignedMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        Assigned to maintenance staff
-                    </div>
-                </div>
-
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">In Progress</span>
-                        <span class="dashboard-kpi-icon">
-                            <i class="fas fa-tools"></i>
-                        </span>
-                    </div>
-
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($inProgressMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        Currently being worked on
-                    </div>
-                </div>
-
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">On Hold</span>
-                        <span class="dashboard-kpi-icon orange">
-                            <i class="fas fa-pause-circle"></i>
-                        </span>
-                    </div>
-
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($onHoldMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        Temporarily paused requests
-                    </div>
-                </div>
-
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">Completed Requests</span>
-                        <span class="dashboard-kpi-icon green">
-                            <i class="fas fa-check-circle"></i>
-                        </span>
-                    </div>
-
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($completedMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        Successfully completed requests
-                    </div>
-                </div>
-
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">Overdue Requests</span>
-                        <span class="dashboard-kpi-icon red">
-                            <i class="fas fa-clock"></i>
-                        </span>
-                    </div>
-
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($overdueMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        Active requests past their due date
-                    </div>
-                </div>
-
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">Urgent Requests</span>
-                        <span class="dashboard-kpi-icon red">
-                            <i class="fas fa-exclamation-triangle"></i>
-                        </span>
-                    </div>
-
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($urgentMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        Unresolved urgent-priority requests
-                    </div>
-                </div>
+                <?php endforeach; ?>
 
             </div>
 
@@ -2076,73 +2108,64 @@ require_once __DIR__ . '/includes/header.php';
 
             <div class="dashboard-kpi-grid">
 
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">My Reports</span>
-                        <span class="dashboard-kpi-icon">
-                            <i class="fas fa-clipboard-list"></i>
-                        </span>
+                <?php
+                $reportedCards = [
+                    [
+                        'label' => 'My Reports',
+                        'value' => $myReportedMaintenance,
+                        'note' => 'Maintenance issues reported by you',
+                        'icon' => 'fa-clipboard-list',
+                        'class' => ''
+                    ],
+                    [
+                        'label' => 'Awaiting Action',
+                        'value' => $myOpenMaintenance,
+                        'note' => 'Open or assigned reports',
+                        'icon' => 'fa-clock',
+                        'class' => 'orange'
+                    ],
+                    [
+                        'label' => 'In Progress',
+                        'value' => $myInProgressMaintenance,
+                        'note' => 'Reports currently being handled',
+                        'icon' => 'fa-tools',
+                        'class' => ''
+                    ],
+                    [
+                        'label' => 'Completed Reports',
+                        'value' => $myCompletedMaintenance,
+                        'note' => 'Successfully resolved reports',
+                        'icon' => 'fa-check-circle',
+                        'class' => 'green'
+                    ]
+                ];
+                ?>
+
+                <?php foreach ($reportedCards as $card): ?>
+
+                    <div class="dashboard-kpi">
+
+                        <div class="dashboard-kpi-top">
+                            <span class="dashboard-kpi-label">
+                                <?= dashEscape($card['label']) ?>
+                            </span>
+
+                            <span class="dashboard-kpi-icon <?= dashEscape($card['class']) ?>">
+                                <i class="fas <?= dashEscape($card['icon']) ?>"></i>
+                            </span>
+                        </div>
+
+                        <div class="dashboard-kpi-value">
+                            <?= number_format((int)$card['value']) ?>
+                        </div>
+
+                        <div class="dashboard-kpi-note">
+                            <?= dashEscape($card['note']) ?>
+                        </div>
+
                     </div>
 
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($myReportedMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        Maintenance issues reported by you
-                    </div>
-                </div>
-
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">Awaiting Action</span>
-                        <span class="dashboard-kpi-icon orange">
-                            <i class="fas fa-clock"></i>
-                        </span>
-                    </div>
-
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($myOpenMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        Open or assigned reports
-                    </div>
-                </div>
-
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">In Progress</span>
-                        <span class="dashboard-kpi-icon">
-                            <i class="fas fa-tools"></i>
-                        </span>
-                    </div>
-
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($myInProgressMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        Reports currently being handled
-                    </div>
-                </div>
-
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">Completed Reports</span>
-                        <span class="dashboard-kpi-icon green">
-                            <i class="fas fa-check-circle"></i>
-                        </span>
-                    </div>
-
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($myCompletedMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        Successfully resolved reports
-                    </div>
-                </div>
+                <?php endforeach; ?>
 
             </div>
 
@@ -2157,6 +2180,7 @@ require_once __DIR__ . '/includes/header.php';
         <section class="dashboard-section">
 
             <div class="dashboard-section-header">
+
                 <div>
                     <h2>My Assigned Maintenance Tasks</h2>
                     <p>Work assigned to your staff account</p>
@@ -2167,77 +2191,69 @@ require_once __DIR__ . '/includes/header.php';
                     View My Tasks
                     <i class="fas fa-arrow-right"></i>
                 </a>
+
             </div>
 
             <div class="dashboard-kpi-grid">
 
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">Assigned Tasks</span>
-                        <span class="dashboard-kpi-icon">
-                            <i class="fas fa-clipboard-list"></i>
-                        </span>
+                <?php
+                $assignedCards = [
+                    [
+                        'label' => 'Assigned Tasks',
+                        'value' => $myAssignedMaintenance,
+                        'note' => 'All requests assigned to you',
+                        'icon' => 'fa-clipboard-list',
+                        'class' => ''
+                    ],
+                    [
+                        'label' => 'Waiting / Assigned',
+                        'value' => $myOpenMaintenance,
+                        'note' => 'Tasks awaiting work',
+                        'icon' => 'fa-hourglass-half',
+                        'class' => 'orange'
+                    ],
+                    [
+                        'label' => 'In Progress',
+                        'value' => $myInProgressMaintenance,
+                        'note' => 'Tasks currently being handled',
+                        'icon' => 'fa-tools',
+                        'class' => ''
+                    ],
+                    [
+                        'label' => 'Completed Tasks',
+                        'value' => $myCompletedMaintenance,
+                        'note' => 'Your completed tasks',
+                        'icon' => 'fa-check-circle',
+                        'class' => 'green'
+                    ]
+                ];
+                ?>
+
+                <?php foreach ($assignedCards as $card): ?>
+
+                    <div class="dashboard-kpi">
+
+                        <div class="dashboard-kpi-top">
+                            <span class="dashboard-kpi-label">
+                                <?= dashEscape($card['label']) ?>
+                            </span>
+
+                            <span class="dashboard-kpi-icon <?= dashEscape($card['class']) ?>">
+                                <i class="fas <?= dashEscape($card['icon']) ?>"></i>
+                            </span>
+                        </div>
+
+                        <div class="dashboard-kpi-value">
+                            <?= number_format((int)$card['value']) ?>
+                        </div>
+
+                        <div class="dashboard-kpi-note">
+                            <?= dashEscape($card['note']) ?>
+                        </div>
+
                     </div>
 
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($myAssignedMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        All requests assigned to you
-                    </div>
-                </div>
-
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">Waiting / Assigned</span>
-                        <span class="dashboard-kpi-icon orange">
-                            <i class="fas fa-hourglass-half"></i>
-                        </span>
-                    </div>
-
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($myOpenMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        Tasks awaiting work
-                    </div>
-                </div>
-
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">In Progress</span>
-                        <span class="dashboard-kpi-icon">
-                            <i class="fas fa-tools"></i>
-                        </span>
-                    </div>
-
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($myInProgressMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        Tasks currently being handled
-                    </div>
-                </div>
-
-                <div class="dashboard-kpi">
-                    <div class="dashboard-kpi-top">
-                        <span class="dashboard-kpi-label">Completed Tasks</span>
-                        <span class="dashboard-kpi-icon green">
-                            <i class="fas fa-check-circle"></i>
-                        </span>
-                    </div>
-
-                    <div class="dashboard-kpi-value">
-                        <?= number_format($myCompletedMaintenance) ?>
-                    </div>
-
-                    <div class="dashboard-kpi-note">
-                        Your completed tasks
-                    </div>
-                </div>
+                <?php endforeach; ?>
 
             </div>
 
@@ -2373,12 +2389,14 @@ require_once __DIR__ . '/includes/header.php';
                     <div class="dashboard-status-row">
 
                         <div class="dashboard-status-info">
+
                             <span><?= dashEscape($item['label']) ?></span>
 
                             <strong>
                                 <?= number_format($item['count']) ?>
-                                (<?= $item['percentage'] ?>%)
+                                (<?= (int)$item['percentage'] ?>%)
                             </strong>
+
                         </div>
 
                         <div class="dashboard-progress">
@@ -2606,10 +2624,8 @@ require_once __DIR__ . '/includes/header.php';
 
                 <a href="<?= dashEscape($maintenanceIndexUrl) ?>"
                    class="dashboard-view-link">
-
                     View All
                     <i class="fas fa-arrow-right"></i>
-
                 </a>
 
             </div>
@@ -2647,7 +2663,7 @@ require_once __DIR__ . '/includes/header.php';
                                         trim($maintenance['priority'] ?? 'medium')
                                     );
 
-                                    $location = $maintenance['scope'] === 'property'
+                                    $location = ($maintenance['scope'] ?? '') === 'property'
                                         ? 'Entire Property'
                                         : ($maintenance['room_name'] ?: 'Room unavailable');
                                     ?>
@@ -2733,10 +2749,8 @@ require_once __DIR__ . '/includes/header.php';
 
                 <a href="/hotel-booking/admin/modules/bookings/list.php"
                    class="dashboard-view-link">
-
                     View All
                     <i class="fas fa-arrow-right"></i>
-
                 </a>
 
             </div>
@@ -2883,13 +2897,10 @@ document.addEventListener('DOMContentLoaded', function () {
         type: 'line',
 
         data: {
-
             labels: labels,
 
             datasets: [{
-
                 label: 'Collected Revenue',
-
                 data: values,
 
                 borderColor: '#7563c7',
@@ -2904,15 +2915,18 @@ document.addEventListener('DOMContentLoaded', function () {
                 pointBackgroundColor: '#7563c7',
                 pointBorderColor: '#ffffff',
                 pointBorderWidth: 2
-
             }]
-
         },
 
         options: {
 
             responsive: true,
             maintainAspectRatio: false,
+
+            interaction: {
+                intersect: false,
+                mode: 'index'
+            },
 
             plugins: {
 
@@ -2924,6 +2938,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                     backgroundColor: '#202536',
                     padding: 12,
+                    displayColors: false,
 
                     callbacks: {
 
@@ -2951,14 +2966,16 @@ document.addEventListener('DOMContentLoaded', function () {
                         display: false
                     },
 
-                    ticks: {
+                    border: {
+                        display: false
+                    },
 
+                    ticks: {
                         color: '#9299a8',
 
                         font: {
                             size: 10
                         }
-
                     }
 
                 },
@@ -2971,6 +2988,11 @@ document.addEventListener('DOMContentLoaded', function () {
                         color: '#f0f1f5'
                     },
 
+                    border: {
+                        display: false,
+                        dash: [4, 4]
+                    },
+
                     ticks: {
 
                         color: '#9299a8',
@@ -2980,10 +3002,8 @@ document.addEventListener('DOMContentLoaded', function () {
                         },
 
                         callback: function (value) {
-
                             return '₹' +
                                 Number(value).toLocaleString('en-IN');
-
                         }
 
                     }

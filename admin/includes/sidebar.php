@@ -360,6 +360,23 @@ $adminInitial = strtoupper(
 
                     <?php endif; ?>
 
+
+                    <!-- GUEST SERVICE REQUESTS -->
+                    <a
+                        href="/hotel-booking/admin/modules/guest-services/index.php"
+                        class="nav-link <?= (
+                            strpos($currentPath, '/admin/modules/guest-services/') !== false
+                        ) ? 'active' : '' ?>"
+                    >
+
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-bell-concierge"></i>
+                        </span>
+
+                        <span class="nav-label">Guest Service Requests</span>
+
+                    </a>
+
                 <?php endif; ?>
 
             </nav>

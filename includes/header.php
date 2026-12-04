@@ -30,6 +30,18 @@ $navItems = [
     ['label' => 'About Us', 'url' => '/hotel-booking/about.php', 'page' => 'about.php'],
     ['label' => 'Contact', 'url' => '/hotel-booking/contact.php', 'page' => 'contact.php'],
 ];
+
+/* =========================================
+   GUEST SERVICES - LOGGED-IN CUSTOMERS ONLY
+========================================= */
+
+if ($isLoggedIn) {
+    $navItems[] = [
+        'label' => 'Guest Services',
+        'url'   => '/hotel-booking/guest-services.php',
+        'page'  => 'guest-services.php'
+    ];
+}
 ?>
 
 <!DOCTYPE html>
