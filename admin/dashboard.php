@@ -175,9 +175,9 @@ if ($hour < 12) {
     $greeting = 'Good evening';
 }
 
-$today        = $now->format('Y-m-d');
-$monthStart   = $now->format('Y-m-01');
-$chartStart   = $now->modify('-6 days')->format('Y-m-d');
+$today         = $now->format('Y-m-d');
+$monthStart    = $now->format('Y-m-01');
+$chartStart    = $now->modify('-6 days')->format('Y-m-d');
 $formattedDate = $now->format('l, d F Y');
 
 /* =========================================================
@@ -3020,3 +3020,12 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 
 <?php endif; ?>
+
+
+<!-- =====================================================
+     ADMIN FOOTER + STAFF AI CONCIERGE
+===================================================== -->
+
+<?php
+require_once __DIR__ . '/includes/footer.php';
+?>

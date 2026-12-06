@@ -55,6 +55,8 @@ $hotelLuxPermissions = [
 
     /* ADMIN - FULL ACCESS */
     'admin' => [
+        'ai_assist',
+
         'dashboard',
         'rooms',
         'availability',
@@ -77,6 +79,8 @@ $hotelLuxPermissions = [
 
     /* MANAGER - HOTEL OPERATIONS & FINANCE */
     'manager' => [
+        'ai_assist',
+
         'dashboard',
         'rooms',
         'availability',
@@ -98,6 +102,8 @@ $hotelLuxPermissions = [
 
     /* RECEPTIONIST - FRONT DESK & MAINTENANCE REPORTING */
     'receptionist' => [
+        'ai_assist',
+
         'dashboard',
         'availability',
         'bookings',
@@ -111,6 +117,8 @@ $hotelLuxPermissions = [
 
     /* HOUSEKEEPING - ROOM & MAINTENANCE OPERATIONS */
     'housekeeping' => [
+        'ai_assist',
+
         'dashboard',
         'availability',
 
@@ -120,6 +128,8 @@ $hotelLuxPermissions = [
 
     /* ACCOUNTANT - FINANCIAL MANAGEMENT */
     'accountant' => [
+        'ai_assist',
+
         'dashboard',
 
         'expenses',

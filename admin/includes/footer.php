@@ -1,6 +1,48 @@
-
 <?php
+
+declare(strict_types=1);
+
+/**
+ * =========================================================
+ * HOTEL LUX — ADMIN FOOTER
+ * =========================================================
+ *
+ * Includes:
+ * - Admin footer
+ * - AI Concierge integration
+ * - Staff authentication check
+ * - AI Assist RBAC permission check
+ *
+ */
+
 $currentYear = date('Y');
+
+/**
+ * =========================================================
+ * AI CONCIERGE ACCESS
+ * =========================================================
+ */
+
+$showStaffAIConcierge = false;
+
+if (
+    session_status() === PHP_SESSION_ACTIVE &&
+    !empty($_SESSION['admin_id']) &&
+    !empty($_SESSION['admin_role']) &&
+    function_exists('hotelLuxCanAccess')
+) {
+    try {
+        $showStaffAIConcierge = hotelLuxCanAccess('ai_assist') === true;
+    } catch (Throwable $exception) {
+        error_log(
+            '[HotelLux Admin Footer] AI permission check failed: ' .
+            $exception->getMessage()
+        );
+
+        $showStaffAIConcierge = false;
+    }
+}
+
 ?>
 
 </div><!-- END CONTENT -->
@@ -9,7 +51,7 @@ $currentYear = date('Y');
 
     <div class="hotelux-footer-left">
 
-        <span>&copy; <?= $currentYear ?></span>
+        <span>&copy; <?= htmlspecialchars((string) $currentYear, ENT_QUOTES, 'UTF-8') ?></span>
 
         <span class="footer-brand">
             Hotel<span>Lux</span>
@@ -34,7 +76,44 @@ $currentYear = date('Y');
 
 </main><!-- END MAIN -->
 
+
+<?php
+
+/**
+ * =========================================================
+ * STAFF AI CONCIERGE
+ * =========================================================
+ *
+ * Reuses the existing shared AI widget.
+ *
+ * Widget automatically detects:
+ * - Staff session
+ * - Staff ID
+ * - Staff role
+ *
+ * The API independently verifies authentication
+ * and permissions.
+ *
+ */
+
+if ($showStaffAIConcierge) {
+
+    $aiWidgetPath = dirname(__DIR__, 2) . '/includes/ai-widget.php';
+
+    if (is_file($aiWidgetPath)) {
+        require_once $aiWidgetPath;
+    } else {
+        error_log(
+            '[HotelLux Admin Footer] AI widget file not found.'
+        );
+    }
+}
+
+?>
+
 <style>
+
+/* ================= ADMIN FOOTER ================= */
 
 .hotelux-footer {
     width: 100%;
@@ -95,6 +174,8 @@ $currentYear = date('Y');
     padding-left: 14px;
     border-left: 1px solid #e9eaf0;
 }
+
+/* ================= MOBILE ================= */
 
 @media (max-width: 600px) {
 
