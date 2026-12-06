@@ -21,13 +21,19 @@ declare(strict_types=1);
  * - Conversation ownership
  * - Request size validation
  * - JSON-only API responses
- * - Idempotent request protection
+ * - Mandatory idempotency request IDs
  * - Payload fingerprint validation
  * - Cached response replay
  * - Sanitized usage logging
  *
  * GET  : Generate CSRF token
  * POST : Process AI message
+ */
+
+/**
+ * =========================================================
+ * RESPONSE HEADERS
+ * =========================================================
  */
 
 header('Content-Type: application/json; charset=utf-8');
@@ -139,11 +145,11 @@ function hotelLuxAIVerifyCsrf(): bool
  * PAYLOAD FINGERPRINT
  * =========================================================
  *
- * The fingerprint binds a request ID to:
- * - The submitted message
- * - The conversation ID
+ * Binds a request UUID to:
+ * - Submitted message
+ * - Conversation ID
  *
- * The actual message is not stored in the deduplication table.
+ * The actual message is not stored in the dedup table.
  */
 
 function hotelLuxAICreatePayloadHash(
@@ -426,7 +432,7 @@ if ($mode === 'staff') {
     }
 
     /**
-     * Load central authentication and RBAC.
+     * Central authentication and RBAC.
      */
 
     try {
@@ -649,43 +655,35 @@ if ($conversationId < 0) {
 
 /**
  * =========================================================
- * IDEMPOTENCY REQUEST ID VALIDATION
+ * MANDATORY IDEMPOTENCY REQUEST ID
  * =========================================================
  *
- * request_id is temporarily optional for compatibility
- * with older versions of the chat widget.
+ * Every logical message must have one UUID.
  *
- * The updated widget should send one UUID per logical
- * message submission.
+ * A retry must reuse the original UUID.
+ * Never generate a new UUID for a retry.
  */
 
-$requestId = null;
+$requestId = $payload['request_id'] ?? null;
 
-if (array_key_exists('request_id', $payload)) {
+if (!is_string($requestId)) {
 
-    if (!is_string($payload['request_id'])) {
+    hotelLuxAIResponse(422, [
+        'success' => false,
+        'message' => 'A valid request ID is required.'
+    ]);
+}
 
-        hotelLuxAIResponse(422, [
-            'success' => false,
-            'message' => 'Invalid request ID.'
-        ]);
-    }
+$requestId = strtolower(trim($requestId));
 
-    $requestId = strtolower(
-        trim($payload['request_id'])
-    );
-
-    if (
-        !preg_match(
-            '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/',
-            $requestId
-        )
-    ) {
-        hotelLuxAIResponse(422, [
-            'success' => false,
-            'message' => 'Invalid request ID.'
-        ]);
-    }
+if (!preg_match(
+    '/\A[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/',
+    $requestId
+)) {
+    hotelLuxAIResponse(422, [
+        'success' => false,
+        'message' => 'Invalid request ID.'
+    ]);
 }
 
 /**
@@ -722,25 +720,18 @@ try {
     switch ($mode) {
 
         case 'guest':
-
             $aiEnvironment = hotelLuxCreateGuestAI($conn);
-
             break;
 
         case 'customer':
-
             $aiEnvironment = hotelLuxCreateCustomerAI($conn);
-
             break;
 
         case 'staff':
-
             $aiEnvironment = hotelLuxCreateStaffAI($conn);
-
             break;
 
         default:
-
             throw new RuntimeException('Unsupported AI mode.');
     }
 
@@ -828,26 +819,12 @@ if ($mode === 'guest') {
             'message' => 'Guest identity verification failed.'
         ]);
     }
-
-} else {
-
-    $guestTokenHash = null;
 }
 
 /**
  * =========================================================
  * IDEMPOTENCY - RESERVE OR REPLAY REQUEST
  * =========================================================
- *
- * This happens before rate limiting.
- *
- * - New request: reserve its UUID.
- * - Completed duplicate: replay cached response.
- * - Processing duplicate: return HTTP 409.
- * - Different payload with same UUID: reject.
- *
- * Ownership is always verified before returning a
- * cached response.
  */
 
 $dedupOwned = false;
@@ -987,11 +964,7 @@ if ($requestId !== null) {
             }
 
             /**
-             * Verify that the UUID belongs to the exact
-             * same message and conversation.
-             *
-             * NULL payload hashes from older records are
-             * deliberately rejected rather than trusted.
+             * Verify exact payload fingerprint.
              */
 
             $storedPayloadHash =
@@ -1011,7 +984,7 @@ if ($requestId !== null) {
 
             /**
              * Completed request:
-             * Return the original cached response.
+             * Replay the cached response.
              */
 
             if (
@@ -1042,7 +1015,7 @@ if ($requestId !== null) {
 
             /**
              * Processing request:
-             * Do not execute Groq again.
+             * Never start a second provider call.
              */
 
             if ($existingRequest['status'] === 'processing') {
@@ -1080,12 +1053,6 @@ if ($requestId !== null) {
  * =========================================================
  * RATE LIMITING
  * =========================================================
- *
- * Duplicate requests and completed replays have already
- * returned above, so they do not consume another quota.
- *
- * If a new request is rate-limited, release its reservation
- * so the same request ID can be retried later.
  */
 
 $rateLimiter = $aiEnvironment['rate_limiter'];
@@ -1118,9 +1085,10 @@ try {
 
     if ($allowed !== true) {
 
-        if ($dedupOwned && $requestId !== null) {
+        if ($dedupOwned) {
 
             try {
+
                 hotelLuxAIReleaseDedup(
                     $conn,
                     $requestId
@@ -1149,9 +1117,10 @@ try {
 
 } catch (Throwable $exception) {
 
-    if ($dedupOwned && $requestId !== null) {
+    if ($dedupOwned) {
 
         try {
+
             hotelLuxAIReleaseDedup(
                 $conn,
                 $requestId
@@ -1191,9 +1160,15 @@ $aiCallCompleted = false;
 
 try {
 
+    /**
+     * IMPORTANT:
+     * AIClient must support the third requestId argument.
+     */
+
     $result = $aiClient->sendMessage(
         $message,
-        $conversationId
+        $conversationId,
+        $requestId
     );
 
     if (!is_array($result)) {
@@ -1204,9 +1179,11 @@ try {
         $result['conversation_id'] ?? 0
     );
 
-    $assistantMessageId = $result['assistant_message_id'] ?? null;
+    $assistantMessageId =
+        $result['assistant_message_id'] ?? null;
 
-    $assistantMessage = $result['assistant_message'] ?? '';
+    $assistantMessage =
+        $result['assistant_message'] ?? '';
 
     $modelName = $result['model'] ?? null;
 
@@ -1253,12 +1230,9 @@ try {
 
     /**
      * Save cached response before sending it.
-     *
-     * If this fails, keep the request in processing
-     * state rather than allowing a duplicate AI call.
      */
 
-    if ($dedupOwned && $requestId !== null) {
+    if ($dedupOwned) {
 
         $responseJson = json_encode(
             $responseData,
@@ -1310,18 +1284,22 @@ try {
 } catch (InvalidArgumentException $exception) {
 
     /**
-     * Release a request only if AI processing did not
-     * complete. This allows the same request ID to retry.
+     * Release only if AI processing did not complete.
      */
 
-    if (
-        $dedupOwned &&
-        $requestId !== null &&
-        !$aiCallCompleted
-    ) {
+    if ($dedupOwned && !$aiCallCompleted) {
+
         try {
-            hotelLuxAIReleaseDedup($conn, $requestId);
+
+            hotelLuxAIReleaseDedup(
+                $conn,
+                $requestId
+            );
+
+            $dedupOwned = false;
+
         } catch (Throwable $releaseException) {
+
             error_log(
                 'HotelLux AI request release failed.'
             );
@@ -1353,22 +1331,27 @@ try {
 } catch (Throwable $exception) {
 
     /**
-     * If AI processing did not complete, remove the
+     * If AI processing did not complete, release the
      * reservation so the same request can be retried.
      *
-     * If AI processing completed but caching failed,
-     * keep the processing record to prevent duplicate
-     * execution of an already completed AI operation.
+     * If AI processing completed but response caching failed,
+     * retain the processing reservation to avoid repeating
+     * a completed provider operation.
      */
 
-    if (
-        $dedupOwned &&
-        $requestId !== null &&
-        !$aiCallCompleted
-    ) {
+    if ($dedupOwned && !$aiCallCompleted) {
+
         try {
-            hotelLuxAIReleaseDedup($conn, $requestId);
+
+            hotelLuxAIReleaseDedup(
+                $conn,
+                $requestId
+            );
+
+            $dedupOwned = false;
+
         } catch (Throwable $releaseException) {
+
             error_log(
                 'HotelLux AI request release failed.'
             );

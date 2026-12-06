@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * =========================================================
  * HOTEL LUX - AI CLIENT
@@ -7,13 +9,15 @@
  *
  * Central orchestration layer for HotelLux AI.
  *
- * Supported:
+ * Supports:
  * - Guest AI requests
- * - Customer AI requests
- * - Staff AI requests
+ * - Authenticated customer AI requests
+ * - RBAC-protected staff AI requests
  * - Conversation memory
  * - Context-aware follow-up questions
- * - Meaningful automatic conversation titles
+ * - Automatic conversation titles
+ * - Request-ID based message idempotency
+ * - Safe retry handling
  *
  * SECURITY:
  * - Never accept system prompts from clients.
@@ -21,6 +25,7 @@
  * - Never accept conversation history from clients.
  * - All context is generated server-side.
  * - Conversation ownership is verified before access.
+ * - Assistant messages can only be saved server-side.
  */
 
 final class AIClient
@@ -84,14 +89,16 @@ final class AIClient
      * MAIN CHAT METHOD
      * =====================================================
      *
-     * Pass conversation ID = 0 to create a new conversation.
+     * $conversationId = 0 creates a new conversation.
      *
-     * Conversation memory is loaded from the database.
+     * $requestId must remain identical for every retry
+     * of the same logical user submission.
      */
 
     public function sendMessage(
         string $message,
-        int $conversationId = 0
+        int $conversationId = 0,
+        ?string $requestId = null
     ): array {
 
         $message = trim($message);
@@ -110,6 +117,108 @@ final class AIClient
 
         /*
          * STEP 1:
+         * Validate request ID.
+         *
+         * Legacy calls without request IDs remain supported.
+         */
+
+        if ($requestId !== null) {
+
+            $requestId = strtolower(trim($requestId));
+
+            if (!preg_match(
+                '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/',
+                $requestId
+            )) {
+                throw new InvalidArgumentException(
+                    'Invalid request ID.'
+                );
+            }
+        }
+
+        /*
+         * STEP 2:
+         * Recover an existing request if available.
+         *
+         * This prevents duplicate user messages and
+         * unnecessary AI calls during retries.
+         */
+
+        $userMessageId = 0;
+
+        if ($requestId !== null) {
+
+            $existingUserMessage =
+                $this->conversations->findMessageByRequestId(
+                    $requestId,
+                    'user'
+                );
+
+            if ($existingUserMessage !== null) {
+
+                $existingConversationId = (int) (
+                    $existingUserMessage['conversation_id'] ?? 0
+                );
+
+                $existingContent = (string) (
+                    $existingUserMessage['content']
+                    ?? $existingUserMessage['message_content']
+                    ?? ''
+                );
+
+                if (
+                    $existingConversationId <= 0 ||
+                    !hash_equals($existingContent, $message)
+                ) {
+                    throw new RuntimeException(
+                        'Request ID is already associated with another message.'
+                    );
+                }
+
+                if (!$this->conversations->ownsConversation(
+                    $existingConversationId
+                )) {
+                    throw new RuntimeException(
+                        'Conversation not found or access denied.'
+                    );
+                }
+
+                if (
+                    $conversationId > 0 &&
+                    $conversationId !== $existingConversationId
+                ) {
+                    throw new RuntimeException(
+                        'Request ID belongs to another conversation.'
+                    );
+                }
+
+                $conversationId = $existingConversationId;
+
+                /*
+                 * Return an already completed response.
+                 */
+
+                $existingAssistantMessage =
+                    $this->conversations->findMessageByRequestId(
+                        $requestId,
+                        'assistant'
+                    );
+
+                if ($existingAssistantMessage !== null) {
+
+                    return $this->buildStoredResponse(
+                        $conversationId,
+                        (int) $existingUserMessage['id'],
+                        $existingAssistantMessage
+                    );
+                }
+
+                $userMessageId = (int) $existingUserMessage['id'];
+            }
+        }
+
+        /*
+         * STEP 3:
          * Create or verify conversation ownership.
          */
 
@@ -133,7 +242,36 @@ final class AIClient
         }
 
         /*
-         * STEP 2:
+         * STEP 4:
+         * Save user message exactly once.
+         */
+
+        if ($userMessageId <= 0) {
+
+            if ($requestId !== null) {
+
+                $userMessageId =
+                    $this->conversations->addMessageWithRequestId(
+                        $conversationId,
+                        'user',
+                        $message,
+                        $requestId,
+                        'text'
+                    );
+
+            } else {
+
+                $userMessageId = $this->conversations->addMessage(
+                    $conversationId,
+                    'user',
+                    $message,
+                    'text'
+                );
+            }
+        }
+
+        /*
+         * STEP 5:
          * Generate trusted server-side hotel context.
          */
 
@@ -146,32 +284,15 @@ final class AIClient
         }
 
         /*
-         * STEP 3:
+         * STEP 6:
          * Build account-specific system prompt.
          */
 
         $systemPrompt = $this->buildSystemPrompt($hotelContext);
 
         /*
-         * STEP 4:
-         * Save the new user message.
-         */
-
-        $userMessageId = $this->conversations->addMessage(
-            $conversationId,
-            'user',
-            $message,
-            'text'
-        );
-
-        /*
-         * STEP 5:
-         * Load conversation memory from the database.
-         *
-         * The AI receives the latest 30 stored messages.
-         * This includes the current user message.
-         *
-         * Client-provided history is never accepted.
+         * STEP 7:
+         * Load conversation memory.
          */
 
         $history = $this->conversations->getHistory(
@@ -186,7 +307,7 @@ final class AIClient
         }
 
         /*
-         * STEP 6:
+         * STEP 8:
          * Build context-aware AI messages.
          */
 
@@ -196,7 +317,7 @@ final class AIClient
         );
 
         /*
-         * STEP 7:
+         * STEP 9:
          * Request AI response.
          */
 
@@ -219,18 +340,45 @@ final class AIClient
         $assistantContent = trim($aiResponse['content']);
 
         /*
-         * STEP 8:
+         * STEP 10:
          * Save assistant response.
+         *
+         * IMPORTANT:
+         * This authorization flag is defined only in the
+         * trusted server-side AI orchestration layer.
          */
 
-        $assistantMessageId = $this->saveAssistantMessage(
-            $conversationId,
-            $assistantContent,
-            $aiResponse
-        );
+        if (!defined('HOTELLUX_AI_SERVER_REQUEST')) {
+            define('HOTELLUX_AI_SERVER_REQUEST', true);
+        }
+
+        if ($requestId !== null) {
+
+            $assistantMessageId =
+                $this->conversations->addMessageWithRequestId(
+                    $conversationId,
+                    'assistant',
+                    $assistantContent,
+                    $requestId,
+                    'text',
+                    isset($aiResponse['model'])
+                        ? (string) $aiResponse['model']
+                        : null,
+                    (int) ($aiResponse['prompt_tokens'] ?? 0),
+                    (int) ($aiResponse['completion_tokens'] ?? 0)
+                );
+
+        } else {
+
+            $assistantMessageId = $this->saveAssistantMessage(
+                $conversationId,
+                $assistantContent,
+                $aiResponse
+            );
+        }
 
         /*
-         * STEP 9:
+         * STEP 11:
          * Return structured response.
          */
 
@@ -259,7 +407,71 @@ final class AIClient
                 ),
 
                 'total_tokens' => (int) (
-                    $aiResponse['total_tokens'] ?? 0
+                    $aiResponse['total_tokens'] ??
+                    (
+                        (int) ($aiResponse['prompt_tokens'] ?? 0) +
+                        (int) ($aiResponse['completion_tokens'] ?? 0)
+                    )
+                )
+            ]
+        ];
+    }
+
+    /**
+     * =====================================================
+     * STORED RESPONSE BUILDER
+     * =====================================================
+     *
+     * Returns an already persisted assistant response.
+     */
+
+    private function buildStoredResponse(
+        int $conversationId,
+        int $userMessageId,
+        array $assistantMessage
+    ): array {
+
+        $content = (string) (
+            $assistantMessage['content']
+            ?? $assistantMessage['message_content']
+            ?? ''
+        );
+
+        if (trim($content) === '') {
+            throw new RuntimeException(
+                'Stored assistant response is invalid.'
+            );
+        }
+
+        return [
+            'success' => true,
+
+            'user_type' => $this->userType,
+
+            'conversation_id' => $conversationId,
+
+            'user_message_id' => $userMessageId,
+
+            'assistant_message_id' => (int) (
+                $assistantMessage['id'] ?? 0
+            ),
+
+            'assistant_message' => $content,
+
+            'model' => $assistantMessage['model_name'] ?? null,
+
+            'usage' => [
+                'prompt_tokens' => (int) (
+                    $assistantMessage['prompt_tokens'] ?? 0
+                ),
+
+                'completion_tokens' => (int) (
+                    $assistantMessage['completion_tokens'] ?? 0
+                ),
+
+                'total_tokens' => (int) (
+                    (int) ($assistantMessage['prompt_tokens'] ?? 0) +
+                    (int) ($assistantMessage['completion_tokens'] ?? 0)
                 )
             ]
         ];
@@ -273,29 +485,17 @@ final class AIClient
 
     private function buildSystemPrompt(array $hotelContext): string
     {
-        /*
-         * GUEST PROMPT
-         */
-
         if ($this->userType === 'guest') {
             return $this->promptBuilder->buildGuestPrompt(
                 $hotelContext
             );
         }
 
-        /*
-         * CUSTOMER PROMPT
-         */
-
         if ($this->userType === 'customer') {
             return $this->promptBuilder->buildCustomerPrompt(
                 $hotelContext
             );
         }
-
-        /*
-         * STAFF PROMPT
-         */
 
         if (!$this->permissionManager) {
             throw new RuntimeException(
@@ -318,17 +518,6 @@ final class AIClient
      * =====================================================
      * CHAT HISTORY BUILDER
      * =====================================================
-     *
-     * Supports the current ConversationManager structure:
-     *
-     * [
-     *     'id' => 1,
-     *     'role' => 'user',
-     *     'content' => 'Hello',
-     *     'created_at' => '...'
-     * ]
-     *
-     * Legacy field names are also supported for compatibility.
      */
 
     private function buildChatMessages(
@@ -348,11 +537,6 @@ final class AIClient
             if (!is_array($row)) {
                 continue;
             }
-
-            /*
-             * Current database result fields.
-             * Legacy fallback fields are supported too.
-             */
 
             $sender = $row['role']
                 ?? $row['sender']
@@ -419,9 +603,6 @@ final class AIClient
      * =====================================================
      * AUTOMATIC CONVERSATION TITLE
      * =====================================================
-     *
-     * Generates a concise title from the first user message.
-     * No extra AI request or API cost is required.
      */
 
     private function generateConversationTitle(string $message): string
@@ -432,19 +613,11 @@ final class AIClient
             return 'New Conversation';
         }
 
-        /*
-         * Normalize whitespace.
-         */
-
         $message = preg_replace('/\s+/u', ' ', $message);
 
         if (!is_string($message) || $message === '') {
             return 'New Conversation';
         }
-
-        /*
-         * Remove common conversational openings.
-         */
 
         $message = preg_replace(
             '/^(hi|hello|hey|please|can you|could you|would you|i want to|i would like to)\s+/iu',
@@ -458,15 +631,7 @@ final class AIClient
             return 'HotelLux Conversation';
         }
 
-        /*
-         * Remove trailing question marks and unnecessary punctuation.
-         */
-
         $message = preg_replace('/[?!.,;:]+$/u', '', $message);
-
-        /*
-         * Limit title length while preserving complete words.
-         */
 
         $words = preg_split('/\s+/u', $message);
 
@@ -487,11 +652,8 @@ final class AIClient
 
         $title = implode(' ', $titleWords);
 
-        /*
-         * Keep titles readable and within database-friendly length.
-         */
-
         if (mb_strlen($title) > 55) {
+
             $title = mb_substr($title, 0, 52);
 
             $lastSpace = mb_strrpos($title, ' ');

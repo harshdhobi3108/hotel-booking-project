@@ -13,12 +13,16 @@ declare(strict_types=1);
  * - Anonymous guest conversations
  * - Authenticated customer conversations
  * - RBAC-protected staff conversations
- * - Ownership verification
+ * - Conversation ownership verification
  * - Message history
  * - Accurate message counts
  * - Conversation archiving
+ * - Request-ID based idempotency
+ * - Duplicate message prevention
  *
- * =========================================================
+ * IMPORTANT:
+ * ai_messages.request_id must exist and have a unique
+ * composite index with sender.
  */
 
 final class ConversationManager
@@ -37,33 +41,47 @@ final class ConversationManager
         ?string $guestTokenHash = null
     ) {
         if (!in_array($userType, ['guest', 'customer', 'staff'], true)) {
-            throw new InvalidArgumentException('Invalid AI account type.');
+            throw new InvalidArgumentException(
+                'Invalid AI account type.'
+            );
         }
 
         if ($userType === 'guest') {
+
             if ($userId !== 0 || $staffRole !== null) {
-                throw new InvalidArgumentException('Invalid guest identity.');
+                throw new InvalidArgumentException(
+                    'Invalid guest identity.'
+                );
             }
 
             if (
                 !is_string($guestTokenHash) ||
                 !preg_match('/^[a-f0-9]{64}$/', $guestTokenHash)
             ) {
-                throw new InvalidArgumentException('Invalid guest token hash.');
+                throw new InvalidArgumentException(
+                    'Invalid guest token hash.'
+                );
             }
 
             $this->guestTokenHash = $guestTokenHash;
             $this->staffRole = null;
+
         } else {
+
             if ($userId <= 0 || $guestTokenHash !== null) {
-                throw new InvalidArgumentException('Invalid account identity.');
+                throw new InvalidArgumentException(
+                    'Invalid account identity.'
+                );
             }
 
             $this->guestTokenHash = null;
 
             if ($userType === 'staff') {
+
                 if (session_status() !== PHP_SESSION_ACTIVE) {
-                    throw new RuntimeException('Staff session is not active.');
+                    throw new RuntimeException(
+                        'Staff session is not active.'
+                    );
                 }
 
                 $sessionRole = $_SESSION['admin_role'] ?? '';
@@ -72,11 +90,15 @@ final class ConversationManager
                     empty($staffRole) ||
                     $staffRole !== $sessionRole
                 ) {
-                    throw new RuntimeException('Staff role verification failed.');
+                    throw new RuntimeException(
+                        'Staff role verification failed.'
+                    );
                 }
 
                 $this->staffRole = $staffRole;
+
             } else {
+
                 $this->staffRole = null;
             }
         }
@@ -87,8 +109,11 @@ final class ConversationManager
     }
 
     /**
-     * Owner SQL condition.
+     * =====================================================
+     * OWNER SQL HELPERS
+     * =====================================================
      */
+
     private function ownerCondition(string $alias = ''): string
     {
         $prefix = $alias !== '' ? $alias . '.' : '';
@@ -117,9 +142,6 @@ final class ConversationManager
         ";
     }
 
-    /**
-     * Owner parameter types.
-     */
     private function ownerTypes(): string
     {
         if ($this->userType === 'guest') {
@@ -129,9 +151,6 @@ final class ConversationManager
         return $this->userType === 'staff' ? 'is' : 'i';
     }
 
-    /**
-     * Owner parameter values.
-     */
     private function ownerValues(): array
     {
         if ($this->userType === 'guest') {
@@ -145,9 +164,6 @@ final class ConversationManager
         return [$this->userId];
     }
 
-    /**
-     * Safely bind dynamic parameters.
-     */
     private function bindValues(
         mysqli_stmt $stmt,
         string $types,
@@ -159,17 +175,48 @@ final class ConversationManager
             $params[] = &$values[$key];
         }
 
-        if (!call_user_func_array([$stmt, 'bind_param'], $params)) {
-            throw new RuntimeException('Unable to bind database parameters.');
+        if (!call_user_func_array(
+            [$stmt, 'bind_param'],
+            $params
+        )) {
+            throw new RuntimeException(
+                'Unable to bind database parameters.'
+            );
         }
     }
 
     /**
-     * Create a conversation.
+     * =====================================================
+     * REQUEST ID VALIDATION
+     * =====================================================
      */
+
+    private function validateRequestId(string $requestId): string
+    {
+        $requestId = strtolower(trim($requestId));
+
+        if (!preg_match(
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/',
+            $requestId
+        )) {
+            throw new InvalidArgumentException(
+                'Invalid request ID.'
+            );
+        }
+
+        return $requestId;
+    }
+
+    /**
+     * =====================================================
+     * CREATE CONVERSATION
+     * =====================================================
+     */
+
     public function createConversation(
         string $title = 'New Conversation'
     ): int {
+
         $title = trim($title);
 
         if ($title === '') {
@@ -218,14 +265,18 @@ final class ConversationManager
         }
 
         $conversationId = (int) $stmt->insert_id;
+
         $stmt->close();
 
         return $conversationId;
     }
 
     /**
-     * Verify conversation ownership.
+     * =====================================================
+     * VERIFY CONVERSATION OWNERSHIP
+     * =====================================================
      */
+
     public function ownsConversation(int $conversationId): bool
     {
         if ($conversationId <= 0) {
@@ -250,7 +301,10 @@ final class ConversationManager
         $this->bindValues(
             $stmt,
             'i' . $this->ownerTypes(),
-            array_merge([$conversationId], $this->ownerValues())
+            array_merge(
+                [$conversationId],
+                $this->ownerValues()
+            )
         );
 
         if (!$stmt->execute()) {
@@ -262,6 +316,7 @@ final class ConversationManager
         }
 
         $result = $stmt->get_result();
+
         $exists = $result && $result->num_rows === 1;
 
         $stmt->close();
@@ -270,8 +325,11 @@ final class ConversationManager
     }
 
     /**
-     * Retrieve conversation details.
+     * =====================================================
+     * GET CONVERSATION
+     * =====================================================
      */
+
     public function getConversation(int $conversationId): ?array
     {
         if ($conversationId <= 0) {
@@ -304,7 +362,10 @@ final class ConversationManager
         $this->bindValues(
             $stmt,
             'i' . $this->ownerTypes(),
-            array_merge([$conversationId], $this->ownerValues())
+            array_merge(
+                [$conversationId],
+                $this->ownerValues()
+            )
         );
 
         if (!$stmt->execute()) {
@@ -316,6 +377,7 @@ final class ConversationManager
         }
 
         $result = $stmt->get_result();
+
         $conversation = $result
             ? $result->fetch_assoc()
             : null;
@@ -326,8 +388,93 @@ final class ConversationManager
     }
 
     /**
-     * Add a message to an active conversation.
+     * =====================================================
+     * FIND MESSAGE BY REQUEST ID
+     * =====================================================
+     *
+     * Searches only messages belonging to the current owner.
+     *
+     * Returns null when no matching message exists.
      */
+
+    public function findMessageByRequestId(
+        string $requestId,
+        string $sender
+    ): ?array {
+
+        $requestId = $this->validateRequestId($requestId);
+
+        if (!in_array($sender, ['user', 'assistant'], true)) {
+            throw new InvalidArgumentException(
+                'Invalid message sender.'
+            );
+        }
+
+        $stmt = $this->conn->prepare("
+            SELECT
+                m.id,
+                m.request_id,
+                m.conversation_id,
+                m.sender,
+                m.sender AS role,
+                m.message_type,
+                m.message_content,
+                m.message_content AS content,
+                m.model_name,
+                m.prompt_tokens,
+                m.completion_tokens,
+                m.created_at
+            FROM ai_messages m
+            INNER JOIN ai_conversations c
+                ON c.id = m.conversation_id
+            WHERE m.request_id = ?
+              AND m.sender = ?
+              AND {$this->ownerCondition('c')}
+            LIMIT 1
+        ");
+
+        if (!$stmt) {
+            throw new RuntimeException(
+                'Unable to prepare request message lookup.'
+            );
+        }
+
+        $this->bindValues(
+            $stmt,
+            'ss' . $this->ownerTypes(),
+            array_merge(
+                [$requestId, $sender],
+                $this->ownerValues()
+            )
+        );
+
+        if (!$stmt->execute()) {
+            $stmt->close();
+
+            throw new RuntimeException(
+                'Unable to retrieve request message.'
+            );
+        }
+
+        $result = $stmt->get_result();
+
+        $message = $result
+            ? $result->fetch_assoc()
+            : null;
+
+        $stmt->close();
+
+        return $message ?: null;
+    }
+
+    /**
+     * =====================================================
+     * ADD MESSAGE
+     * =====================================================
+     *
+     * Legacy-compatible insertion without request ID.
+     */
+
     public function addMessage(
         int $conversationId,
         string $sender,
@@ -337,6 +484,72 @@ final class ConversationManager
         int $promptTokens = 0,
         int $completionTokens = 0
     ): int {
+
+        return $this->insertMessage(
+            $conversationId,
+            $sender,
+            $content,
+            $messageType,
+            $modelName,
+            $promptTokens,
+            $completionTokens,
+            null
+        );
+    }
+
+    /**
+     * =====================================================
+     * ADD MESSAGE WITH REQUEST ID
+     * =====================================================
+     *
+     * Uses the unique database index to prevent duplicate
+     * messages when the same request is retried.
+     *
+     * First successful insert wins.
+     */
+
+    public function addMessageWithRequestId(
+        int $conversationId,
+        string $sender,
+        string $content,
+        string $requestId,
+        string $messageType = 'text',
+        ?string $modelName = null,
+        int $promptTokens = 0,
+        int $completionTokens = 0
+    ): int {
+
+        $requestId = $this->validateRequestId($requestId);
+
+        return $this->insertMessage(
+            $conversationId,
+            $sender,
+            $content,
+            $messageType,
+            $modelName,
+            $promptTokens,
+            $completionTokens,
+            $requestId
+        );
+    }
+
+    /**
+     * =====================================================
+     * INTERNAL MESSAGE INSERTION
+     * =====================================================
+     */
+
+    private function insertMessage(
+        int $conversationId,
+        string $sender,
+        string $content,
+        string $messageType,
+        ?string $modelName,
+        int $promptTokens,
+        int $completionTokens,
+        ?string $requestId
+    ): int {
+
         if (!$this->ownsConversation($conversationId)) {
             throw new RuntimeException(
                 'Conversation not found or access denied.'
@@ -344,7 +557,9 @@ final class ConversationManager
         }
 
         if (!in_array($sender, ['user', 'assistant'], true)) {
-            throw new InvalidArgumentException('Invalid message sender.');
+            throw new InvalidArgumentException(
+                'Invalid message sender.'
+            );
         }
 
         if (
@@ -370,91 +585,223 @@ final class ConversationManager
             );
         }
 
-        if (!preg_match('/^[a-zA-Z0-9_-]{1,30}$/', $messageType)) {
-            throw new InvalidArgumentException('Invalid message type.');
+        if (!preg_match(
+            '/^[a-zA-Z0-9_-]{1,30}$/',
+            $messageType
+        )) {
+            throw new InvalidArgumentException(
+                'Invalid message type.'
+            );
         }
 
         $promptTokens = max(0, $promptTokens);
         $completionTokens = max(0, $completionTokens);
 
-        $stmt = $this->conn->prepare("
-            INSERT INTO ai_messages (
-                conversation_id,
-                sender,
-                message_type,
-                message_content,
-                model_name,
-                prompt_tokens,
-                completion_tokens
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ");
+        /*
+         * Legacy insert without request ID.
+         */
 
-        if (!$stmt) {
-            throw new RuntimeException(
-                'Unable to prepare message insertion.'
+        if ($requestId === null) {
+
+            $stmt = $this->conn->prepare("
+                INSERT INTO ai_messages (
+                    conversation_id,
+                    sender,
+                    message_type,
+                    message_content,
+                    model_name,
+                    prompt_tokens,
+                    completion_tokens
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ");
+
+            if (!$stmt) {
+                throw new RuntimeException(
+                    'Unable to prepare message insertion.'
+                );
+            }
+
+            $stmt->bind_param(
+                'issssii',
+                $conversationId,
+                $sender,
+                $messageType,
+                $content,
+                $modelName,
+                $promptTokens,
+                $completionTokens
+            );
+
+        } else {
+
+            /*
+             * Idempotent insert.
+             *
+             * The unique key on (request_id, sender)
+             * ensures that only one message per sender
+             * can exist for a given request.
+             */
+
+            $stmt = $this->conn->prepare("
+                INSERT INTO ai_messages (
+                    conversation_id,
+                    request_id,
+                    sender,
+                    message_type,
+                    message_content,
+                    model_name,
+                    prompt_tokens,
+                    completion_tokens
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    id = LAST_INSERT_ID(id)
+            ");
+
+            if (!$stmt) {
+                throw new RuntimeException(
+                    'Unable to prepare idempotent message insertion.'
+                );
+            }
+
+            $stmt->bind_param(
+                'isssssii',
+                $conversationId,
+                $requestId,
+                $sender,
+                $messageType,
+                $content,
+                $modelName,
+                $promptTokens,
+                $completionTokens
             );
         }
 
-        $stmt->bind_param(
-            'issssii',
-            $conversationId,
-            $sender,
-            $messageType,
-            $content,
-            $modelName,
-            $promptTokens,
-            $completionTokens
-        );
-
         if (!$stmt->execute()) {
+            $error = $stmt->error;
+
             $stmt->close();
 
-            throw new RuntimeException('Unable to save AI message.');
+            throw new RuntimeException(
+                'Unable to save AI message: ' . $error
+            );
         }
 
         $messageId = (int) $stmt->insert_id;
+        $affectedRows = $stmt->affected_rows;
+
         $stmt->close();
 
-        $update = $this->conn->prepare("
-            UPDATE ai_conversations
-            SET updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?
-              AND {$this->ownerCondition()}
-              AND status = 'active'
-        ");
+        /*
+         * Verify the existing row when a duplicate request
+         * was encountered.
+         */
 
-        if (!$update) {
-            throw new RuntimeException(
-                'Unable to prepare conversation timestamp update.'
+        if ($requestId !== null) {
+
+            $existing = $this->findMessageByRequestId(
+                $requestId,
+                $sender
             );
+
+            if ($existing === null) {
+                throw new RuntimeException(
+                    'Unable to verify saved request message.'
+                );
+            }
+
+            $existingConversationId = (int) (
+                $existing['conversation_id'] ?? 0
+            );
+
+            if ($existingConversationId !== $conversationId) {
+                throw new RuntimeException(
+                    'Request ID is already associated with another conversation.'
+                );
+            }
+
+            /*
+             * A reused user request must have identical content.
+             *
+             * For assistant messages, the first successfully
+             * persisted response wins. This prevents a second
+             * concurrent AI response from replacing it.
+             */
+
+            if (
+                $sender === 'user' &&
+                !hash_equals(
+                    (string) $existing['content'],
+                    $content
+                )
+            ) {
+                throw new RuntimeException(
+                    'Request ID is already associated with different message content.'
+                );
+            }
+
+            $messageId = (int) $existing['id'];
         }
 
-        $this->bindValues(
-            $update,
-            'i' . $this->ownerTypes(),
-            array_merge([$conversationId], $this->ownerValues())
-        );
+        /*
+         * Update conversation timestamp only when a new row
+         * was inserted.
+         *
+         * affected_rows is 1 for insert and 0 for the duplicate
+         * no-op update.
+         */
 
-        if (!$update->execute()) {
+        if ($affectedRows === 1) {
+
+            $update = $this->conn->prepare("
+                UPDATE ai_conversations
+                SET updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                  AND {$this->ownerCondition()}
+                  AND status = 'active'
+            ");
+
+            if (!$update) {
+                throw new RuntimeException(
+                    'Unable to prepare conversation timestamp update.'
+                );
+            }
+
+            $this->bindValues(
+                $update,
+                'i' . $this->ownerTypes(),
+                array_merge(
+                    [$conversationId],
+                    $this->ownerValues()
+                )
+            );
+
+            if (!$update->execute()) {
+                $update->close();
+
+                throw new RuntimeException(
+                    'Message saved, but conversation timestamp update failed.'
+                );
+            }
+
             $update->close();
-
-            throw new RuntimeException(
-                'Message saved, but conversation timestamp update failed.'
-            );
         }
-
-        $update->close();
 
         return $messageId;
     }
 
     /**
-     * Retrieve recent messages in chronological order.
+     * =====================================================
+     * GET MESSAGE HISTORY
+     * =====================================================
+     *
+     * Returns recent messages in chronological order.
      */
+
     public function getHistory(
         int $conversationId,
         int $limit = 30
     ): array {
+
         if (!$this->ownsConversation($conversationId)) {
             throw new RuntimeException(
                 'Conversation not found or access denied.'
@@ -485,7 +832,11 @@ final class ConversationManager
             );
         }
 
-        $stmt->bind_param('ii', $conversationId, $limit);
+        $stmt->bind_param(
+            'ii',
+            $conversationId,
+            $limit
+        );
 
         if (!$stmt->execute()) {
             $stmt->close();
@@ -496,6 +847,7 @@ final class ConversationManager
         }
 
         $result = $stmt->get_result();
+
         $messages = [];
 
         if ($result) {
@@ -510,10 +862,11 @@ final class ConversationManager
     }
 
     /**
-     * Get the total number of messages in one conversation.
-     *
-     * Unlike getHistory(), this is not limited to 30 messages.
+     * =====================================================
+     * MESSAGE COUNT
+     * =====================================================
      */
+
     public function getMessageCount(int $conversationId): int
     {
         if (!$this->ownsConversation($conversationId)) {
@@ -545,7 +898,10 @@ final class ConversationManager
         }
 
         $result = $stmt->get_result();
-        $row = $result ? $result->fetch_assoc() : null;
+
+        $row = $result
+            ? $result->fetch_assoc()
+            : null;
 
         $stmt->close();
 
@@ -553,10 +909,11 @@ final class ConversationManager
     }
 
     /**
-     * List active conversations for the current owner.
-     *
-     * Each result includes the actual total message count.
+     * =====================================================
+     * GET CONVERSATIONS
+     * =====================================================
      */
+
     public function getConversations(int $limit = 30): array
     {
         $limit = max(1, min($limit, 100));
@@ -595,7 +952,10 @@ final class ConversationManager
         $this->bindValues(
             $stmt,
             $this->ownerTypes() . 'i',
-            array_merge($this->ownerValues(), [$limit])
+            array_merge(
+                $this->ownerValues(),
+                [$limit]
+            )
         );
 
         if (!$stmt->execute()) {
@@ -607,6 +967,7 @@ final class ConversationManager
         }
 
         $result = $stmt->get_result();
+
         $conversations = [];
 
         if ($result) {
@@ -622,12 +983,16 @@ final class ConversationManager
     }
 
     /**
-     * Update conversation title.
+     * =====================================================
+     * UPDATE CONVERSATION TITLE
+     * =====================================================
      */
+
     public function updateTitle(
         int $conversationId,
         string $title
     ): bool {
+
         if (!$this->ownsConversation($conversationId)) {
             throw new RuntimeException(
                 'Conversation not found or access denied.'
@@ -668,17 +1033,22 @@ final class ConversationManager
         );
 
         $success = $stmt->execute();
+
         $stmt->close();
 
         return $success;
     }
 
     /**
-     * Archive a conversation.
+     * =====================================================
+     * ARCHIVE CONVERSATION
+     * =====================================================
      */
+
     public function archiveConversation(
         int $conversationId
     ): bool {
+
         if (!$this->ownsConversation($conversationId)) {
             throw new RuntimeException(
                 'Conversation not found or access denied.'
@@ -709,6 +1079,7 @@ final class ConversationManager
         );
 
         $success = $stmt->execute();
+
         $stmt->close();
 
         return $success;
