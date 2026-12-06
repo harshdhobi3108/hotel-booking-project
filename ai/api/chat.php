@@ -23,7 +23,7 @@ declare(strict_types=1);
  * - JSON-only API responses
  * - Mandatory idempotency request IDs
  * - Payload fingerprint validation
- * - Cached response replay
+ * - Safe cached response replay
  * - Sanitized usage logging
  *
  * GET  : Generate CSRF token
@@ -829,169 +829,177 @@ if ($mode === 'guest') {
 
 $dedupOwned = false;
 
-if ($requestId !== null) {
+try {
 
-    try {
+    $insertStmt = $conn->prepare("
+        INSERT IGNORE INTO ai_request_dedup (
+            request_id,
+            user_type,
+            user_id,
+            guest_token_hash,
+            payload_hash,
+            status
+        )
+        VALUES (?, ?, ?, ?, ?, 'processing')
+    ");
 
-        $insertStmt = $conn->prepare("
-            INSERT IGNORE INTO ai_request_dedup (
-                request_id,
+    if (!$insertStmt) {
+        throw new RuntimeException(
+            'Unable to reserve AI request.'
+        );
+    }
+
+    $insertStmt->bind_param(
+        'ssiss',
+        $requestId,
+        $userType,
+        $userId,
+        $guestTokenHash,
+        $payloadHash
+    );
+
+    if (!$insertStmt->execute()) {
+        $insertStmt->close();
+
+        throw new RuntimeException(
+            'Unable to reserve AI request.'
+        );
+    }
+
+    $reserved = $insertStmt->affected_rows === 1;
+
+    $insertStmt->close();
+
+    if ($reserved) {
+
+        $dedupOwned = true;
+
+    } else {
+
+        /**
+         * Existing request ID.
+         */
+
+        $selectStmt = $conn->prepare("
+            SELECT
                 user_type,
                 user_id,
                 guest_token_hash,
                 payload_hash,
-                status
-            )
-            VALUES (?, ?, ?, ?, ?, 'processing')
+                status,
+                response_json
+            FROM ai_request_dedup
+            WHERE request_id = ?
+            LIMIT 1
         ");
 
-        if (!$insertStmt) {
+        if (!$selectStmt) {
             throw new RuntimeException(
-                'Unable to reserve AI request.'
+                'Unable to verify AI request.'
             );
         }
 
-        $insertStmt->bind_param(
-            'ssiss',
-            $requestId,
-            $userType,
-            $userId,
-            $guestTokenHash,
-            $payloadHash
-        );
+        $selectStmt->bind_param('s', $requestId);
 
-        if (!$insertStmt->execute()) {
-            $insertStmt->close();
+        if (!$selectStmt->execute()) {
+            $selectStmt->close();
 
             throw new RuntimeException(
-                'Unable to reserve AI request.'
+                'Unable to verify AI request.'
             );
         }
 
-        $reserved = $insertStmt->affected_rows === 1;
+        $existingResult = $selectStmt->get_result();
 
-        $insertStmt->close();
+        $existingRequest = $existingResult
+            ? $existingResult->fetch_assoc()
+            : null;
 
-        if ($reserved) {
+        $selectStmt->close();
 
-            $dedupOwned = true;
+        if (!$existingRequest) {
+
+            hotelLuxAIResponse(503, [
+                'success' => false,
+                'message' => 'Unable to verify request. Please try again.'
+            ]);
+        }
+
+        /**
+         * Verify identity ownership.
+         */
+
+        $sameOwner =
+            (string) $existingRequest['user_type'] ===
+                (string) $userType &&
+            (int) $existingRequest['user_id'] ===
+                $userId;
+
+        if ($mode === 'guest') {
+
+            $storedGuestHash =
+                $existingRequest['guest_token_hash'] ?? '';
+
+            $sameOwner = $sameOwner &&
+                is_string($storedGuestHash) &&
+                hash_equals(
+                    $storedGuestHash,
+                    $guestTokenHash
+                );
 
         } else {
 
-            /**
-             * Existing request ID.
-             */
+            $sameOwner = $sameOwner &&
+                $existingRequest['guest_token_hash'] === null;
+        }
 
-            $selectStmt = $conn->prepare("
-                SELECT
-                    user_type,
-                    user_id,
-                    guest_token_hash,
-                    payload_hash,
-                    status,
-                    response_json
-                FROM ai_request_dedup
-                WHERE request_id = ?
-                LIMIT 1
-            ");
+        if (!$sameOwner) {
 
-            if (!$selectStmt) {
-                throw new RuntimeException(
-                    'Unable to verify AI request.'
-                );
-            }
+            hotelLuxAIResponse(409, [
+                'success' => false,
+                'message' => 'Request could not be verified.'
+            ]);
+        }
 
-            $selectStmt->bind_param('s', $requestId);
+        /**
+         * Verify exact payload fingerprint.
+         */
 
-            if (!$selectStmt->execute()) {
-                $selectStmt->close();
+        $storedPayloadHash =
+            $existingRequest['payload_hash'] ?? null;
 
-                throw new RuntimeException(
-                    'Unable to verify AI request.'
-                );
-            }
+        if (
+            !is_string($storedPayloadHash) ||
+            !preg_match('/\A[a-f0-9]{64}\z/', $storedPayloadHash) ||
+            !hash_equals($storedPayloadHash, $payloadHash)
+        ) {
+            hotelLuxAIResponse(409, [
+                'success' => false,
+                'code' => 'REQUEST_ID_PAYLOAD_MISMATCH',
+                'message' => 'This request ID has already been used for a different message.'
+            ]);
+        }
 
-            $existingResult = $selectStmt->get_result();
+        /**
+         * =================================================
+         * COMPLETED REQUEST - SAFE RESPONSE REPLAY
+         * =================================================
+         *
+         * Staff:
+         * - May replay its own verified cached response.
+         *
+         * Guest / Customer:
+         * - Must not receive cached assistant content.
+         * - Must use a new request ID for a new message.
+         */
 
-            $existingRequest = $existingResult
-                ? $existingResult->fetch_assoc()
-                : null;
+        if (
+            $existingRequest['status'] === 'completed' &&
+            is_string($existingRequest['response_json']) &&
+            $existingRequest['response_json'] !== ''
+        ) {
 
-            $selectStmt->close();
-
-            if (!$existingRequest) {
-
-                hotelLuxAIResponse(503, [
-                    'success' => false,
-                    'message' => 'Unable to verify request. Please try again.'
-                ]);
-            }
-
-            /**
-             * Verify identity ownership.
-             */
-
-            $sameOwner =
-                (string) $existingRequest['user_type'] ===
-                    (string) $userType &&
-                (int) $existingRequest['user_id'] ===
-                    $userId;
-
-            if ($mode === 'guest') {
-
-                $storedGuestHash =
-                    $existingRequest['guest_token_hash'] ?? '';
-
-                $sameOwner = $sameOwner &&
-                    is_string($storedGuestHash) &&
-                    hash_equals(
-                        $storedGuestHash,
-                        $guestTokenHash
-                    );
-
-            } else {
-
-                $sameOwner = $sameOwner &&
-                    $existingRequest['guest_token_hash'] === null;
-            }
-
-            if (!$sameOwner) {
-
-                hotelLuxAIResponse(409, [
-                    'success' => false,
-                    'message' => 'Request could not be verified.'
-                ]);
-            }
-
-            /**
-             * Verify exact payload fingerprint.
-             */
-
-            $storedPayloadHash =
-                $existingRequest['payload_hash'] ?? null;
-
-            if (
-                !is_string($storedPayloadHash) ||
-                !preg_match('/\A[a-f0-9]{64}\z/', $storedPayloadHash) ||
-                !hash_equals($storedPayloadHash, $payloadHash)
-            ) {
-                hotelLuxAIResponse(409, [
-                    'success' => false,
-                    'code' => 'REQUEST_ID_PAYLOAD_MISMATCH',
-                    'message' => 'This request ID has already been used for a different message.'
-                ]);
-            }
-
-            /**
-             * Completed request:
-             * Replay the cached response.
-             */
-
-            if (
-                $existingRequest['status'] === 'completed' &&
-                is_string($existingRequest['response_json']) &&
-                $existingRequest['response_json'] !== ''
-            ) {
+            if ($userType === 'staff') {
 
                 $cachedResponse = json_decode(
                     $existingRequest['response_json'],
@@ -1013,40 +1021,46 @@ if ($requestId !== null) {
                 );
             }
 
-            /**
-             * Processing request:
-             * Never start a second provider call.
-             */
-
-            if ($existingRequest['status'] === 'processing') {
-
-                header('Retry-After: 3');
-
-                hotelLuxAIResponse(409, [
-                    'success' => false,
-                    'code' => 'REQUEST_ALREADY_PROCESSING',
-                    'message' => 'Your message is already being processed. Please wait.'
-                ]);
-            }
-
             hotelLuxAIResponse(409, [
                 'success' => false,
-                'message' => 'This request cannot be processed again.'
+                'code' => 'REQUEST_ALREADY_COMPLETED',
+                'message' => 'This request has already been processed. Please send a new message.'
             ]);
         }
 
-    } catch (Throwable $exception) {
+        /**
+         * Processing request:
+         * Never start a second provider call.
+         */
 
-        error_log(
-            'HotelLux AI deduplication failed: ' .
-            get_class($exception)
-        );
+        if ($existingRequest['status'] === 'processing') {
 
-        hotelLuxAIResponse(503, [
+            header('Retry-After: 3');
+
+            hotelLuxAIResponse(409, [
+                'success' => false,
+                'code' => 'REQUEST_ALREADY_PROCESSING',
+                'message' => 'Your message is already being processed. Please wait.'
+            ]);
+        }
+
+        hotelLuxAIResponse(409, [
             'success' => false,
-            'message' => 'Unable to verify your AI request. Please try again.'
+            'message' => 'This request cannot be processed again.'
         ]);
     }
+
+} catch (Throwable $exception) {
+
+    error_log(
+        'HotelLux AI deduplication failed: ' .
+        get_class($exception)
+    );
+
+    hotelLuxAIResponse(503, [
+        'success' => false,
+        'message' => 'Unable to verify your AI request. Please try again.'
+    ]);
 }
 
 /**

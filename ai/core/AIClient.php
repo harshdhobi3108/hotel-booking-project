@@ -13,7 +13,7 @@ declare(strict_types=1);
  * - Guest AI requests
  * - Authenticated customer AI requests
  * - RBAC-protected staff AI requests
- * - Conversation memory
+ * - Account-isolated conversation memory
  * - Context-aware follow-up questions
  * - Automatic conversation titles
  * - Request-ID based message idempotency
@@ -26,6 +26,9 @@ declare(strict_types=1);
  * - All context is generated server-side.
  * - Conversation ownership is verified before access.
  * - Assistant messages can only be saved server-side.
+ * - Guest/customer historical assistant responses are
+ *   excluded from AI conversation memory.
+ * - Account type is validated against generated context.
  */
 
 final class AIClient
@@ -89,10 +92,10 @@ final class AIClient
      * MAIN CHAT METHOD
      * =====================================================
      *
-     * $conversationId = 0 creates a new conversation.
+     * conversationId = 0 creates a new conversation.
      *
-     * $requestId must remain identical for every retry
-     * of the same logical user submission.
+     * requestId must remain identical for retries of the
+     * same logical user submission.
      */
 
     public function sendMessage(
@@ -118,8 +121,6 @@ final class AIClient
         /*
          * STEP 1:
          * Validate request ID.
-         *
-         * Legacy calls without request IDs remain supported.
          */
 
         if ($requestId !== null) {
@@ -139,9 +140,6 @@ final class AIClient
         /*
          * STEP 2:
          * Recover an existing request if available.
-         *
-         * This prevents duplicate user messages and
-         * unnecessary AI calls during retries.
          */
 
         $userMessageId = 0;
@@ -195,7 +193,8 @@ final class AIClient
                 $conversationId = $existingConversationId;
 
                 /*
-                 * Return an already completed response.
+                 * Check whether an assistant response
+                 * was already saved for this request.
                  */
 
                 $existingAssistantMessage =
@@ -206,7 +205,26 @@ final class AIClient
 
                 if ($existingAssistantMessage !== null) {
 
-                    return $this->buildStoredResponse(
+                    /*
+                     * Staff may retrieve their own completed
+                     * response.
+                     *
+                     * Guest/customer cached assistant responses
+                     * are not replayed. They may contain answers
+                     * generated under an older or incorrect
+                     * context configuration.
+                     */
+
+                    if ($this->userType === 'staff') {
+
+                        return $this->buildStoredResponse(
+                            $conversationId,
+                            (int) $existingUserMessage['id'],
+                            $existingAssistantMessage
+                        );
+                    }
+
+                    return $this->buildUnavailableStoredResponse(
                         $conversationId,
                         (int) $existingUserMessage['id'],
                         $existingAssistantMessage
@@ -231,6 +249,12 @@ final class AIClient
             $conversationId = $this->conversations->createConversation(
                 $conversationTitle
             );
+
+            if ($conversationId <= 0) {
+                throw new RuntimeException(
+                    'Unable to create conversation.'
+                );
+            }
 
         } else {
 
@@ -285,13 +309,45 @@ final class AIClient
 
         /*
          * STEP 6:
+         * Verify account type in generated context.
+         *
+         * This prevents a customer AI client from accidentally
+         * receiving a guest or staff context.
+         */
+
+        $contextAccountType = $hotelContext['account_type'] ?? null;
+
+        if (
+            !is_string($contextAccountType) ||
+            !hash_equals($this->userType, $contextAccountType)
+        ) {
+            error_log(
+                '[HotelLux AI SECURITY] Account context mismatch.'
+            );
+
+            throw new RuntimeException(
+                'AI account context validation failed.'
+            );
+        }
+
+        /*
+         * STEP 7:
          * Build account-specific system prompt.
          */
 
         $systemPrompt = $this->buildSystemPrompt($hotelContext);
 
+        if (
+            !is_string($systemPrompt) ||
+            trim($systemPrompt) === ''
+        ) {
+            throw new RuntimeException(
+                'Unable to generate AI system prompt.'
+            );
+        }
+
         /*
-         * STEP 7:
+         * STEP 8:
          * Load conversation memory.
          */
 
@@ -307,8 +363,8 @@ final class AIClient
         }
 
         /*
-         * STEP 8:
-         * Build context-aware AI messages.
+         * STEP 9:
+         * Build account-isolated chat messages.
          */
 
         $messages = $this->buildChatMessages(
@@ -317,7 +373,7 @@ final class AIClient
         );
 
         /*
-         * STEP 9:
+         * STEP 10:
          * Request AI response.
          */
 
@@ -340,12 +396,8 @@ final class AIClient
         $assistantContent = trim($aiResponse['content']);
 
         /*
-         * STEP 10:
+         * STEP 11:
          * Save assistant response.
-         *
-         * IMPORTANT:
-         * This authorization flag is defined only in the
-         * trusted server-side AI orchestration layer.
          */
 
         if (!defined('HOTELLUX_AI_SERVER_REQUEST')) {
@@ -378,7 +430,7 @@ final class AIClient
         }
 
         /*
-         * STEP 11:
+         * STEP 12:
          * Return structured response.
          */
 
@@ -422,7 +474,7 @@ final class AIClient
      * STORED RESPONSE BUILDER
      * =====================================================
      *
-     * Returns an already persisted assistant response.
+     * Used for authenticated staff retry recovery.
      */
 
     private function buildStoredResponse(
@@ -469,10 +521,53 @@ final class AIClient
                     $assistantMessage['completion_tokens'] ?? 0
                 ),
 
-                'total_tokens' => (int) (
+                'total_tokens' => (
                     (int) ($assistantMessage['prompt_tokens'] ?? 0) +
                     (int) ($assistantMessage['completion_tokens'] ?? 0)
                 )
+            ]
+        ];
+    }
+
+    /**
+     * =====================================================
+     * SAFE STORED RESPONSE FOR NON-STAFF
+     * =====================================================
+     *
+     * Never replay an old cached assistant response to
+     * guests or customers.
+     *
+     * The original database message is not deleted here.
+     */
+
+    private function buildUnavailableStoredResponse(
+        int $conversationId,
+        int $userMessageId,
+        array $assistantMessage
+    ): array {
+
+        return [
+            'success' => true,
+
+            'user_type' => $this->userType,
+
+            'conversation_id' => $conversationId,
+
+            'user_message_id' => $userMessageId,
+
+            'assistant_message_id' => (int) (
+                $assistantMessage['id'] ?? 0
+            ),
+
+            'assistant_message' =>
+                'This previous response is unavailable. Please start a new conversation to continue securely.',
+
+            'model' => null,
+
+            'usage' => [
+                'prompt_tokens' => 0,
+                'completion_tokens' => 0,
+                'total_tokens' => 0
             ]
         ];
     }
@@ -486,12 +581,14 @@ final class AIClient
     private function buildSystemPrompt(array $hotelContext): string
     {
         if ($this->userType === 'guest') {
+
             return $this->promptBuilder->buildGuestPrompt(
                 $hotelContext
             );
         }
 
         if ($this->userType === 'customer') {
+
             return $this->promptBuilder->buildCustomerPrompt(
                 $hotelContext
             );
@@ -518,6 +615,20 @@ final class AIClient
      * =====================================================
      * CHAT HISTORY BUILDER
      * =====================================================
+     *
+     * STAFF:
+     * - User and assistant history is retained.
+     *
+     * CUSTOMER:
+     * - Only historical user messages are retained.
+     *
+     * GUEST:
+     * - Only historical user messages are retained.
+     *
+     * Reason:
+     * An assistant response saved under an older or
+     * incorrectly configured context must not be trusted
+     * as a source of information in a later AI request.
      */
 
     private function buildChatMessages(
@@ -546,7 +657,10 @@ final class AIClient
                 ?? $row['message_content']
                 ?? null;
 
-            if (!is_string($sender) || !is_string($content)) {
+            if (
+                !is_string($sender) ||
+                !is_string($content)
+            ) {
                 continue;
             }
 
@@ -558,6 +672,18 @@ final class AIClient
             }
 
             if ($content === '') {
+                continue;
+            }
+
+            /*
+             * Guest/customer assistant history is untrusted.
+             * Exclude it entirely from future AI prompts.
+             */
+
+            if (
+                $this->userType !== 'staff' &&
+                $sender === 'assistant'
+            ) {
                 continue;
             }
 

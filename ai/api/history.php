@@ -11,12 +11,16 @@ declare(strict_types=1);
  * - Guest conversation history
  * - Customer conversation history
  * - Staff conversation history
- * - Automatic session-based mode detection
- * - Conversation message counts
- * - Selected conversation messages
- * - Secure conversation ownership verification
+ * - Session-based account detection
+ * - Conversation ownership verification
+ * - Account-isolated message visibility
  *
- * =========================================================
+ * SECURITY:
+ * - Guest/customer cannot retrieve historical assistant replies.
+ * - Staff can retrieve their own complete history.
+ * - Conversation ownership is checked before message access.
+ * - Guest tokens are never accepted from client input.
+ * - Responses are never cached.
  */
 
 header('Content-Type: application/json; charset=utf-8');
@@ -77,7 +81,7 @@ try {
     $projectRoot = dirname(__DIR__, 2);
 
     /*
-     * Load database configuration first.
+     * Load database configuration.
      */
 
     require_once $projectRoot . '/includes/config.php';
@@ -89,7 +93,7 @@ try {
     }
 
     /*
-     * Session must be active.
+     * Require an active PHP session.
      */
 
     if (session_status() !== PHP_SESSION_ACTIVE) {
@@ -99,23 +103,23 @@ try {
     }
 
     /*
-     * Load AI classes and guest identity helper.
+     * Load AI bootstrap.
      */
 
     require_once dirname(__DIR__) . '/bootstrap.php';
 
     /**
      * =====================================================
-     * SESSION MODE DETECTION
+     * ACCOUNT MODE DETECTION
      * =====================================================
+     *
+     * Identity is determined exclusively from the
+     * server-side session.
      *
      * Priority:
      * 1. Staff
      * 2. Customer
      * 3. Guest
-     *
-     * Authenticated identity is always determined
-     * from the server-side PHP session.
      */
 
     $userType = '';
@@ -168,13 +172,7 @@ try {
         }
 
         /*
-         * IMPORTANT:
-         *
-         * Load the central staff authentication/RBAC file.
-         *
-         * Without this include, hotelLuxCanAccess()
-         * may not exist and staff history requests
-         * will incorrectly return 403.
+         * Load central staff authentication and RBAC.
          */
 
         require_once $projectRoot . '/admin/includes/auth_check.php';
@@ -247,8 +245,9 @@ try {
 
         /*
          * Guest identity is generated and stored
-         * server-side. Never accept a guest token
-         * from the client.
+         * server-side.
+         *
+         * Never accept guest identity from GET parameters.
          */
 
         $guestTokenHash = hotelLuxAIGetGuestTokenHash();
@@ -335,6 +334,13 @@ try {
             (int) $conversationId
         );
 
+        if (!is_array($messages)) {
+
+            throw new RuntimeException(
+                'Conversation history returned an invalid result.'
+            );
+        }
+
         $safeMessages = [];
 
         foreach ($messages as $message) {
@@ -348,9 +354,48 @@ try {
 
             if (
                 !is_string($role) ||
-                !in_array($role, ['user', 'assistant'], true) ||
                 !is_string($content)
             ) {
+                continue;
+            }
+
+            $role = trim($role);
+
+            /*
+             * Only user and assistant messages are supported.
+             */
+
+            if (!in_array(
+                $role,
+                ['user', 'assistant'],
+                true
+            )) {
+                continue;
+            }
+
+            /*
+             * CRITICAL SECURITY FILTER:
+             *
+             * Guest and Customer accounts must not receive
+             * historical assistant responses.
+             *
+             * Old assistant responses may have been generated
+             * when staff-only knowledge was incorrectly
+             * included in their context.
+             *
+             * Staff can still access their own complete history.
+             */
+
+            if (
+                $userType !== 'staff' &&
+                $role === 'assistant'
+            ) {
+                continue;
+            }
+
+            $content = trim($content);
+
+            if ($content === '') {
                 continue;
             }
 
@@ -371,9 +416,13 @@ try {
 
         hotelLuxHistoryResponse(200, [
             'success' => true,
+
             'mode' => $userType,
+
             'conversation_id' => (int) $conversationId,
+
             'messages' => $safeMessages,
+
             'total_messages' => count($safeMessages)
         ]);
     }
@@ -385,6 +434,13 @@ try {
      */
 
     $conversations = $conversationManager->getConversations(50);
+
+    if (!is_array($conversations)) {
+
+        throw new RuntimeException(
+            'Conversation list returned an invalid result.'
+        );
+    }
 
     $safeConversations = [];
 
@@ -419,6 +475,11 @@ try {
                 ? (string) $conversation['updated_at']
                 : null,
 
+            /*
+             * This is metadata only.
+             * It does not expose message content.
+             */
+
             'message_count' => isset($conversation['message_count'])
                 ? (int) $conversation['message_count']
                 : 0
@@ -427,8 +488,11 @@ try {
 
     hotelLuxHistoryResponse(200, [
         'success' => true,
+
         'mode' => $userType,
+
         'conversations' => $safeConversations,
+
         'total_conversations' => count($safeConversations)
     ]);
 
