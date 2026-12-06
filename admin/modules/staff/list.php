@@ -1,5 +1,7 @@
-
 <?php
+
+declare(strict_types=1);
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -14,11 +16,18 @@ if (($_SESSION['admin_role'] ?? '') !== 'admin') {
 
 require_once __DIR__ . "/../../includes/db.php";
 
-$escape = static function ($value) {
+/* ==========================================
+   HELPERS
+========================================== */
+
+$escape = static function ($value): string {
     return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
 };
 
-// Role labels
+/* ==========================================
+   ROLE LABELS
+========================================== */
+
 $roles = [
     'admin' => 'Administrator',
     'manager' => 'Manager',
@@ -27,7 +36,10 @@ $roles = [
     'accountant' => 'Accountant'
 ];
 
-// Filters
+/* ==========================================
+   FILTERS
+========================================== */
+
 $search = trim($_GET['search'] ?? '');
 $roleFilter = $_GET['role'] ?? '';
 $statusFilter = $_GET['status'] ?? '';
@@ -40,13 +52,17 @@ if (!in_array($statusFilter, ['active', 'inactive'], true)) {
     $statusFilter = '';
 }
 
-// Build query
+/* ==========================================
+   BUILD QUERY
+========================================== */
+
 $where = [];
 $params = [];
 $types = '';
 
 if ($search !== '') {
-    $where[] = "(name LIKE ? OR email LIKE ? OR staff_id LIKE ?)";
+
+    $where[] = "(a.name LIKE ? OR a.email LIKE ? OR a.staff_id LIKE ?)";
 
     $term = "%{$search}%";
 
@@ -58,34 +74,49 @@ if ($search !== '') {
 }
 
 if ($roleFilter !== '') {
-    $where[] = "role = ?";
+
+    $where[] = "a.role = ?";
+
     $params[] = $roleFilter;
+
     $types .= 's';
 }
 
 if ($statusFilter !== '') {
-    $where[] = "status = ?";
+
+    $where[] = "a.status = ?";
+
     $params[] = $statusFilter;
+
     $types .= 's';
 }
 
+/* ==========================================
+   FETCH STAFF + PROFILE PHOTO
+========================================== */
+
 $sql = "
     SELECT
-        id,
-        staff_id,
-        name,
-        email,
-        role,
-        status,
-        created_at
-    FROM admins
+        a.id,
+        a.staff_id,
+        a.name,
+        a.email,
+        a.role,
+        a.status,
+        a.created_at,
+        p.profile_photo
+
+    FROM admins a
+
+    LEFT JOIN staff_profiles p
+        ON p.admin_id = a.id
 ";
 
 if (!empty($where)) {
     $sql .= " WHERE " . implode(" AND ", $where);
 }
 
-$sql .= " ORDER BY id DESC";
+$sql .= " ORDER BY a.id DESC";
 
 $stmt = $conn->prepare($sql);
 
@@ -104,10 +135,15 @@ if (!$stmt->execute()) {
 }
 
 $result = $stmt->get_result();
+
 $staffMembers = $result->fetch_all(MYSQLI_ASSOC);
+
 $stmt->close();
 
-// Summary
+/* ==========================================
+   SUMMARY
+========================================== */
+
 $summary = [
     'total' => 0,
     'active' => 0,
@@ -126,11 +162,82 @@ if ($countResult) {
     $summary = $countResult->fetch_assoc();
 }
 
-// Include shared admin layout.
+/* ==========================================
+   PROJECT ROOT
+========================================== */
+
+// Current directory: admin/modules/staff
+$projectRoot = realpath(__DIR__ . '/../../../');
+
+/* ==========================================
+   STAFF PHOTO RESOLVER
+========================================== */
+
+$resolveStaffPhoto = static function ($photoPath) use ($projectRoot): string {
+
+    $photoPath = trim((string)($photoPath ?? ''));
+
+    if ($photoPath === '' || $projectRoot === false) {
+        return '';
+    }
+
+    $photoPath = str_replace('\\', '/', $photoPath);
+    $photoPath = ltrim($photoPath, '/');
+
+    // Only accept the expected staff upload path.
+    if (
+        strpos($photoPath, 'uploads/staff/') !== 0 ||
+        strpos($photoPath, '..') !== false
+    ) {
+        return '';
+    }
+
+    $fileName = basename($photoPath);
+
+    if ($fileName === '' || $fileName === '.' || $fileName === '..') {
+        return '';
+    }
+
+    // Candidate 1: admin/uploads/staff
+    $adminPhotoPath = $projectRoot
+        . DIRECTORY_SEPARATOR . 'admin'
+        . DIRECTORY_SEPARATOR . 'uploads'
+        . DIRECTORY_SEPARATOR . 'staff'
+        . DIRECTORY_SEPARATOR . $fileName;
+
+    // Candidate 2: uploads/staff
+    $rootPhotoPath = $projectRoot
+        . DIRECTORY_SEPARATOR . 'uploads'
+        . DIRECTORY_SEPARATOR . 'staff'
+        . DIRECTORY_SEPARATOR . $fileName;
+
+    if (is_file($adminPhotoPath)) {
+
+        return '/hotel-booking/admin/uploads/staff/'
+            . rawurlencode($fileName);
+
+    }
+
+    if (is_file($rootPhotoPath)) {
+
+        return '/hotel-booking/uploads/staff/'
+            . rawurlencode($fileName);
+
+    }
+
+    return '';
+};
+
+/* ==========================================
+   INCLUDE HEADER
+========================================== */
+
 require_once __DIR__ . "/../../includes/header.php";
+
 ?>
 
 <style>
+
 /* =====================================================
    HOTEL LUX — STAFF MANAGEMENT
    Premium Administration Interface
@@ -484,19 +591,29 @@ require_once __DIR__ . "/../../includes/header.php";
     min-width: 195px;
 }
 
-.directory-avatar {
+.directory-avatar,
+.directory-avatar-image {
     width: 40px;
     height: 40px;
     flex-shrink: 0;
+    border-radius: 11px;
+}
+
+.directory-avatar {
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 11px;
     background: linear-gradient(145deg, #f0edff, #e9e4ff);
     color: #6555c7;
     font-size: 13px;
     font-weight: 850;
     letter-spacing: .3px;
+}
+
+.directory-avatar-image {
+    display: block;
+    object-fit: cover;
+    background: #f0edff;
 }
 
 .directory-person-name {
@@ -750,9 +867,11 @@ require_once __DIR__ . "/../../includes/header.php";
         gap: 6px;
     }
 }
+
 </style>
 
 <div class="staff-page">
+
     <div class="staff-layout">
 
         <!-- PAGE HEADER -->
@@ -778,42 +897,51 @@ require_once __DIR__ . "/../../includes/header.php";
         <section class="staff-summary">
 
             <article class="staff-summary-card">
+
                 <div class="staff-summary-icon total">
                     <i class="fa-solid fa-users"></i>
                 </div>
 
                 <div>
                     <div class="staff-summary-label">Total Staff Accounts</div>
+
                     <div class="staff-summary-number">
                         <?= (int)$summary['total'] ?>
                     </div>
                 </div>
+
             </article>
 
             <article class="staff-summary-card">
+
                 <div class="staff-summary-icon active">
                     <i class="fa-solid fa-user-check"></i>
                 </div>
 
                 <div>
                     <div class="staff-summary-label">Active Accounts</div>
+
                     <div class="staff-summary-number">
                         <?= (int)$summary['active'] ?>
                     </div>
                 </div>
+
             </article>
 
             <article class="staff-summary-card">
+
                 <div class="staff-summary-icon inactive">
                     <i class="fa-solid fa-user-clock"></i>
                 </div>
 
                 <div>
                     <div class="staff-summary-label">Inactive Accounts</div>
+
                     <div class="staff-summary-number">
                         <?= (int)$summary['inactive'] ?>
                     </div>
                 </div>
+
             </article>
 
         </section>
@@ -841,6 +969,7 @@ require_once __DIR__ . "/../../includes/header.php";
             <form method="GET" class="staff-filter-form">
 
                 <div class="staff-search-box">
+
                     <i class="fa-solid fa-magnifying-glass"></i>
 
                     <input
@@ -849,22 +978,28 @@ require_once __DIR__ . "/../../includes/header.php";
                         placeholder="Search name, email or staff ID..."
                         value="<?= $escape($search) ?>"
                     >
+
                 </div>
 
                 <select name="role" aria-label="Filter by role">
+
                     <option value="">All Roles</option>
 
                     <?php foreach ($roles as $key => $label): ?>
+
                         <option
                             value="<?= $escape($key) ?>"
                             <?= $roleFilter === $key ? 'selected' : '' ?>
                         >
                             <?= $escape($label) ?>
                         </option>
+
                     <?php endforeach; ?>
+
                 </select>
 
                 <select name="status" aria-label="Filter by account status">
+
                     <option value="">All Statuses</option>
 
                     <option value="active" <?= $statusFilter === 'active' ? 'selected' : '' ?>>
@@ -874,6 +1009,7 @@ require_once __DIR__ . "/../../includes/header.php";
                     <option value="inactive" <?= $statusFilter === 'inactive' ? 'selected' : '' ?>>
                         Inactive
                     </option>
+
                 </select>
 
                 <button type="submit" class="staff-filter-button">
@@ -895,6 +1031,7 @@ require_once __DIR__ . "/../../includes/header.php";
                 <table class="staff-table">
 
                     <thead>
+
                         <tr>
                             <th>Staff Member</th>
                             <th>Staff ID</th>
@@ -903,6 +1040,7 @@ require_once __DIR__ . "/../../includes/header.php";
                             <th>Joined Date</th>
                             <th>Actions</th>
                         </tr>
+
                     </thead>
 
                     <tbody>
@@ -910,6 +1048,7 @@ require_once __DIR__ . "/../../includes/header.php";
                     <?php if (empty($staffMembers)): ?>
 
                         <tr>
+
                             <td colspan="6" class="staff-empty-state">
 
                                 <i class="fa-solid fa-users"></i>
@@ -921,6 +1060,7 @@ require_once __DIR__ . "/../../includes/header.php";
                                 </span>
 
                             </td>
+
                         </tr>
 
                     <?php else: ?>
@@ -928,24 +1068,37 @@ require_once __DIR__ . "/../../includes/header.php";
                         <?php foreach ($staffMembers as $staff): ?>
 
                             <?php
+
                                 $name = trim($staff['name'] ?? '');
+
                                 $nameParts = preg_split('/\s+/', $name);
+
                                 $initials = '';
 
-                                foreach (array_slice($nameParts, 0, 2) as $part) {
-                                    $initials .= strtoupper(substr($part, 0, 1));
+                                foreach (array_slice($nameParts ?: [], 0, 2) as $part) {
+
+                                    if ($part !== '') {
+                                        $initials .= strtoupper(substr($part, 0, 1));
+                                    }
                                 }
 
                                 if ($initials === '') {
                                     $initials = '?';
                                 }
 
-                                $roleName = $roles[$staff['role']] ?? ucfirst($staff['role']);
+                                $roleName = $roles[$staff['role']]
+                                    ?? ucfirst((string)$staff['role']);
+
                                 $status = $staff['status'] ?? 'inactive';
 
                                 $joined = !empty($staff['created_at'])
                                     ? date('d M Y', strtotime($staff['created_at']))
                                     : '—';
+
+                                $staffPhotoUrl = $resolveStaffPhoto(
+                                    $staff['profile_photo'] ?? ''
+                                );
+
                             ?>
 
                             <tr>
@@ -953,13 +1106,39 @@ require_once __DIR__ . "/../../includes/header.php";
                                 <!-- STAFF MEMBER -->
 
                                 <td>
+
                                     <div class="staff-person">
 
-                                        <div class="directory-avatar">
-                                            <?= $escape($initials) ?>
-                                        </div>
+                                        <?php if ($staffPhotoUrl !== ''): ?>
+
+                                            <img
+                                                src="<?= $escape($staffPhotoUrl) ?>?v=<?= (int)@filemtime(
+                                                    $projectRoot
+                                                        . DIRECTORY_SEPARATOR . 'admin'
+                                                        . DIRECTORY_SEPARATOR . 'uploads'
+                                                        . DIRECTORY_SEPARATOR . 'staff'
+                                                        . DIRECTORY_SEPARATOR . basename((string)($staff['profile_photo'] ?? ''))
+                                                ) ?>"
+                                                alt="<?= $escape($name) ?> profile photo"
+                                                class="directory-avatar-image"
+                                                loading="lazy"
+                                                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                            >
+
+                                            <div class="directory-avatar" style="display:none;">
+                                                <?= $escape($initials) ?>
+                                            </div>
+
+                                        <?php else: ?>
+
+                                            <div class="directory-avatar">
+                                                <?= $escape($initials) ?>
+                                            </div>
+
+                                        <?php endif; ?>
 
                                         <div>
+
                                             <div class="directory-person-name">
                                                 <?= $escape($name) ?>
                                             </div>
@@ -967,46 +1146,57 @@ require_once __DIR__ . "/../../includes/header.php";
                                             <div class="directory-person-email">
                                                 <?= $escape($staff['email']) ?>
                                             </div>
+
                                         </div>
 
                                     </div>
+
                                 </td>
 
                                 <!-- STAFF ID -->
 
                                 <td>
+
                                     <span class="directory-staff-id">
                                         <?= $escape($staff['staff_id'] ?: 'Not assigned') ?>
                                     </span>
+
                                 </td>
 
                                 <!-- ROLE -->
 
                                 <td>
+
                                     <span class="directory-role">
                                         <?= $escape($roleName) ?>
                                     </span>
+
                                 </td>
 
                                 <!-- STATUS -->
 
                                 <td>
+
                                     <span class="directory-status <?= $status === 'active' ? 'active' : 'inactive' ?>">
                                         <?= $escape($status) ?>
                                     </span>
+
                                 </td>
 
                                 <!-- JOINED DATE -->
 
                                 <td>
+
                                     <span class="directory-date">
                                         <?= $escape($joined) ?>
                                     </span>
+
                                 </td>
 
                                 <!-- ACTIONS -->
 
                                 <td>
+
                                     <div class="directory-actions">
 
                                         <a
@@ -1028,6 +1218,7 @@ require_once __DIR__ . "/../../includes/header.php";
                                         </a>
 
                                     </div>
+
                                 </td>
 
                             </tr>
@@ -1047,7 +1238,8 @@ require_once __DIR__ . "/../../includes/header.php";
             <footer class="staff-directory-footer">
 
                 <span>
-                    Showing <strong><?= number_format(count($staffMembers)) ?></strong>
+                    Showing
+                    <strong><?= number_format(count($staffMembers)) ?></strong>
                     staff account(s)
                 </span>
 
@@ -1058,6 +1250,7 @@ require_once __DIR__ . "/../../includes/header.php";
         </section>
 
     </div>
+
 </div>
 
 <?php

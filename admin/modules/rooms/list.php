@@ -1,4 +1,3 @@
-
 <?php
 date_default_timezone_set('Asia/Kolkata');
 
@@ -54,7 +53,7 @@ $roomError = $_SESSION['room_error'] ?? '';
 unset($_SESSION['room_success'], $_SESSION['room_error']);
 
 /* =====================================================
-   DATE & TIME
+   DATE
 ===================================================== */
 
 $today = date('Y-m-d');
@@ -62,20 +61,6 @@ $todayDisplay = date('d M Y');
 
 /* =====================================================
    FETCH ROOM INVENTORY
-
-   Current maintenance:
-   - Scheduled start has passed.
-   - Scheduled end has not passed, or is NULL.
-   - Status is not completed or cancelled.
-
-   Upcoming maintenance:
-   - Scheduled start is in the future.
-   - Status is not completed or cancelled.
-
-   Room availability:
-   - Active confirmed booking = Occupied.
-   - Future confirmed booking = Reserved.
-   - Current maintenance = Under Maintenance.
 ===================================================== */
 
 $roomsQuery = "
@@ -236,20 +221,28 @@ $occupancyRate = $totalRooms > 0
 <style>
 
 /* =====================================================
-   HOTEL LUX - ROOM INVENTORY
-   Premium Operations Interface
+   HOTEL LUX | PREMIUM ROOM OPERATIONS
 ===================================================== */
 
 .rooms-page {
+    --room-primary: #6857c8;
+    --room-primary-dark: #51419f;
+    --room-ink: #252941;
+    --room-muted: #8b91a5;
+    --room-border: #e9eaf1;
+    --room-bg: #f8f9fc;
+
     width: 100%;
-    max-width: 1600px;
+    max-width: 1650px;
     margin: 0 auto;
-    padding-bottom: 35px;
-    color: #252a3a;
+    padding: 8px 0 40px;
+    color: var(--room-ink);
     font-family: inherit;
 }
 
-.rooms-page * {
+.rooms-page *,
+.rooms-page *::before,
+.rooms-page *::after {
     box-sizing: border-box;
 }
 
@@ -257,67 +250,76 @@ $occupancyRate = $totalRooms > 0
 
 .rooms-header {
     display: flex;
-    align-items: center;
     justify-content: space-between;
+    align-items: center;
     gap: 20px;
-    margin-bottom: 24px;
+    margin-bottom: 27px;
 }
 
 .rooms-heading h1 {
     margin: 0;
-    color: #20243a;
-    font-size: 25px;
+    color: #252941;
+    font-size: clamp(23px, 2vw, 29px);
     font-weight: 800;
-    letter-spacing: -.8px;
+    letter-spacing: -.9px;
+    line-height: 1.3;
 }
 
 .rooms-heading p {
     margin: 7px 0 0;
-    color: #9299aa;
+    color: #858ba0;
     font-size: 12px;
-    line-height: 1.6;
+    line-height: 1.7;
 }
 
 .rooms-header-meta {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-top: 11px;
-    color: #8c91a3;
+    gap: 9px;
+    margin-top: 12px;
+    color: #858ba0;
     font-size: 10px;
+    font-weight: 600;
 }
 
 .rooms-header-meta i {
-    color: #7565c9;
+    color: var(--room-primary);
 }
 
-/* BUTTONS */
+.rooms-header-meta .meta-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #c5c7d3;
+}
+
+/* PRIMARY BUTTON */
 
 .add-room-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 9px;
-    padding: 12px 18px;
-    min-height: 42px;
-    background: #6857c8;
+    min-height: 43px;
+    padding: 0 19px;
+    border: 1px solid var(--room-primary);
+    border-radius: 9px;
+    background: linear-gradient(135deg, #7564d6, #5e4db7);
     color: #fff;
     text-decoration: none;
-    border: 1px solid #6857c8;
-    border-radius: 9px;
     font-size: 11px;
     font-weight: 700;
     white-space: nowrap;
+    box-shadow: 0 5px 13px rgba(104,87,200,.18);
     transition: .2s ease;
-    box-shadow: 0 5px 14px rgba(104,87,200,.15);
 }
 
 .add-room-btn:hover {
-    background: #5544b4;
-    border-color: #5544b4;
+    background: var(--room-primary-dark);
+    border-color: var(--room-primary-dark);
     color: #fff;
     transform: translateY(-2px);
-    box-shadow: 0 7px 17px rgba(104,87,200,.2);
+    box-shadow: 0 8px 18px rgba(104,87,200,.22);
 }
 
 /* ALERTS */
@@ -326,9 +328,9 @@ $occupancyRate = $totalRooms > 0
     display: flex;
     align-items: flex-start;
     gap: 11px;
-    padding: 13px 16px;
-    border-radius: 9px;
-    margin-bottom: 20px;
+    padding: 14px 17px;
+    border-radius: 10px;
+    margin-bottom: 19px;
     font-size: 11px;
     line-height: 1.6;
 }
@@ -339,77 +341,125 @@ $occupancyRate = $totalRooms > 0
 }
 
 .room-alert-success {
-    color: #18794e;
-    background: #eaf8f0;
-    border: 1px solid #ccebd9;
+    color: #16764b;
+    background: #effaf4;
+    border: 1px solid #d3eddd;
 }
 
 .room-alert-error {
     color: #b42332;
-    background: #fff0f0;
-    border: 1px solid #f5d1d4;
+    background: #fff2f2;
+    border: 1px solid #f3d5d7;
 }
 
-/* SUMMARY STRIP */
+/* OCCUPANCY OVERVIEW */
 
 .room-summary-strip {
+    position: relative;
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 15px;
-    padding: 15px 19px;
-    margin-bottom: 20px;
-    background: linear-gradient(110deg, #30285c, #51448c);
-    border-radius: 11px;
+    gap: 22px;
+    min-height: 116px;
+    padding: 22px 27px;
+    margin-bottom: 21px;
+    border: 1px solid rgba(255,255,255,.09);
+    border-radius: 13px;
     color: #fff;
-    box-shadow: 0 5px 18px rgba(48,40,92,.12);
+    background:
+        radial-gradient(circle at 90% 15%, rgba(174,157,255,.19), transparent 32%),
+        linear-gradient(115deg, #29234f 0%, #40366f 55%, #55468e 100%);
+    box-shadow: 0 7px 23px rgba(48,40,92,.12);
+}
+
+.room-summary-strip::after {
+    content: '';
+    position: absolute;
+    width: 190px;
+    height: 190px;
+    right: 13%;
+    bottom: -145px;
+    border: 1px solid rgba(255,255,255,.09);
+    border-radius: 50%;
+    box-shadow: 0 0 0 22px rgba(255,255,255,.025),
+                0 0 0 45px rgba(255,255,255,.02);
+    pointer-events: none;
 }
 
 .room-summary-left {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 15px;
+    min-width: 0;
+    position: relative;
+    z-index: 1;
 }
 
 .room-summary-icon {
-    width: 39px;
-    height: 39px;
-    border-radius: 10px;
-    background: rgba(255,255,255,.13);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 15px;
+    width: 47px;
+    height: 47px;
+    flex: 0 0 47px;
+    border-radius: 12px;
+    background: rgba(255,255,255,.13);
+    color: #e7e1ff;
+    font-size: 18px;
 }
 
 .room-summary-title {
-    font-size: 11px;
-    font-weight: 700;
+    font-size: 13px;
+    font-weight: 750;
     color: #fff;
 }
 
 .room-summary-subtitle {
+    margin-top: 6px;
+    color: rgba(255,255,255,.65);
     font-size: 10px;
-    color: rgba(255,255,255,.66);
-    margin-top: 4px;
+    line-height: 1.6;
 }
 
 .room-summary-rate {
+    min-width: 115px;
     text-align: right;
+    position: relative;
+    z-index: 1;
 }
 
 .room-summary-rate strong {
     display: block;
-    font-size: 22px;
+    font-size: 31px;
     font-weight: 800;
-    letter-spacing: -.6px;
+    letter-spacing: -1.2px;
 }
 
 .room-summary-rate span {
     display: block;
     margin-top: 3px;
-    font-size: 9px;
+    font-size: 10px;
     color: rgba(255,255,255,.7);
+}
+
+/* OCCUPANCY PROGRESS */
+
+.room-progress {
+    width: 100%;
+    max-width: 210px;
+    height: 5px;
+    margin-top: 11px;
+    overflow: hidden;
+    border-radius: 20px;
+    background: rgba(255,255,255,.19);
+}
+
+.room-progress-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: #c9bdff;
+    transition: width .4s ease;
 }
 
 /* STATISTICS */
@@ -418,59 +468,65 @@ $occupancyRate = $totalRooms > 0
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
-    margin-bottom: 24px;
+    margin-bottom: 25px;
 }
 
 .room-stat {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     min-width: 0;
-    padding: 19px;
-    background: #fff;
-    border: 1px solid #eaebf1;
+    min-height: 112px;
+    padding: 19px 20px;
+    border: 1px solid var(--room-border);
     border-radius: 11px;
-    transition: .2s ease;
+    background: #fff;
+    transition: .22s ease;
 }
 
 .room-stat:hover {
-    border-color: #dcd8f5;
-    box-shadow: 0 6px 20px rgba(30,35,70,.045);
-    transform: translateY(-2px);
+    transform: translateY(-3px);
+    border-color: #dcd6f6;
+    box-shadow: 0 8px 23px rgba(37,41,65,.055);
+}
+
+.room-stat-info {
+    min-width: 0;
 }
 
 .room-stat-label {
-    color: #9299aa;
+    margin-bottom: 11px;
+    color: #888ea2;
     font-size: 10px;
-    font-weight: 600;
-    margin-bottom: 9px;
+    font-weight: 650;
 }
 
 .room-stat-value {
-    color: #252a3a;
-    font-size: 25px;
+    color: #252941;
+    font-size: 27px;
     font-weight: 800;
     letter-spacing: -1px;
     line-height: 1;
 }
 
 .room-stat-note {
+    margin-top: 8px;
     color: #a1a5b3;
     font-size: 9px;
     line-height: 1.5;
-    margin-top: 7px;
 }
 
 .room-stat-icon {
-    width: 43px;
-    height: 43px;
-    min-width: 43px;
-    border-radius: 11px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 16px;
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    border-radius: 12px;
+    font-size: 17px;
 }
 
 .icon-total {
@@ -479,12 +535,12 @@ $occupancyRate = $totalRooms > 0
 }
 
 .icon-available {
-    background: #e7f8ef;
+    background: #e8f8ef;
     color: #17965e;
 }
 
 .icon-booked {
-    background: #fff1e7;
+    background: #fff1e8;
     color: #d97732;
 }
 
@@ -503,22 +559,22 @@ $occupancyRate = $totalRooms > 0
     color: #6957c8;
 }
 
-/* INVENTORY CARD */
+/* INVENTORY CONTAINER */
 
 .rooms-card {
-    background: #fff;
-    border: 1px solid #e9eaf0;
-    border-radius: 12px;
     overflow: hidden;
-    box-shadow: 0 3px 12px rgba(30,35,70,.025);
+    background: #fff;
+    border: 1px solid var(--room-border);
+    border-radius: 12px;
+    box-shadow: 0 3px 15px rgba(30,35,70,.025);
 }
 
 .rooms-card-header {
     display: flex;
-    align-items: center;
     justify-content: space-between;
-    gap: 18px;
-    padding: 20px 21px;
+    align-items: center;
+    gap: 20px;
+    padding: 21px 23px;
     border-bottom: 1px solid #eff0f4;
 }
 
@@ -527,16 +583,17 @@ $occupancyRate = $totalRooms > 0
     color: #292e42;
     font-size: 14px;
     font-weight: 800;
+    letter-spacing: -.2px;
 }
 
 .rooms-card-title p {
-    color: #9a9eae;
-    font-size: 10px;
-    line-height: 1.5;
     margin: 6px 0 0;
+    color: #969bad;
+    font-size: 10px;
+    line-height: 1.6;
 }
 
-/* SEARCH & FILTER */
+/* SEARCH AND FILTER */
 
 .rooms-controls {
     display: flex;
@@ -546,7 +603,7 @@ $occupancyRate = $totalRooms > 0
 
 .room-search {
     position: relative;
-    width: 230px;
+    width: 235px;
 }
 
 .room-search i {
@@ -554,47 +611,51 @@ $occupancyRate = $totalRooms > 0
     left: 12px;
     top: 50%;
     transform: translateY(-50%);
-    color: #a0a5b4;
+    color: #9ca2b3;
     font-size: 11px;
     pointer-events: none;
 }
 
 .room-search input {
     width: 100%;
-    height: 37px;
-    padding: 9px 12px 9px 34px;
-    border: 1px solid #e9eaf0;
+    height: 39px;
+    padding: 9px 12px 9px 35px;
+    border: 1px solid #e8eaf0;
     border-radius: 8px;
     outline: none;
-    font-family: inherit;
-    font-size: 10px;
     background: #fafbfc;
     color: #42485b;
+    font-family: inherit;
+    font-size: 10px;
     transition: .2s ease;
 }
 
 .room-search input:focus {
-    border-color: #8b7ce0;
+    border-color: #8878dc;
     background: #fff;
-    box-shadow: 0 0 0 3px rgba(104,87,200,.07);
+    box-shadow: 0 0 0 3px rgba(104,87,200,.08);
+}
+
+.room-search input::placeholder {
+    color: #a5a9b7;
 }
 
 .room-filter {
-    height: 37px;
-    min-width: 145px;
+    width: 160px;
+    height: 39px;
     padding: 8px 11px;
-    border: 1px solid #e9eaf0;
+    border: 1px solid #e8eaf0;
     border-radius: 8px;
+    outline: none;
     background: #fff;
+    color: #555c70;
     font-family: inherit;
     font-size: 10px;
-    color: #555c70;
-    outline: none;
     cursor: pointer;
 }
 
 .room-filter:focus {
-    border-color: #8b7ce0;
+    border-color: #8878dc;
 }
 
 /* TABLE */
@@ -602,31 +663,33 @@ $occupancyRate = $totalRooms > 0
 .rooms-table-wrapper {
     width: 100%;
     overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #d6d2e9 #f6f6fa;
 }
 
 .rooms-table {
     width: 100%;
+    min-width: 960px;
     border-collapse: collapse;
-    min-width: 900px;
+    text-align: left;
 }
 
 .rooms-table th {
+    padding: 15px 20px;
     background: #fafbfc;
-    color: #9299aa;
+    color: #858ba0;
     font-size: 9px;
-    font-weight: 700;
+    font-weight: 750;
     text-transform: uppercase;
-    letter-spacing: .65px;
-    text-align: left;
-    padding: 14px 19px;
+    letter-spacing: .7px;
     white-space: nowrap;
 }
 
 .rooms-table td {
-    padding: 15px 19px;
+    padding: 16px 20px;
     border-top: 1px solid #f0f1f5;
-    font-size: 10px;
     color: #555c70;
+    font-size: 10px;
     vertical-align: middle;
 }
 
@@ -638,7 +701,11 @@ $occupancyRate = $totalRooms > 0
     background: #fafaff;
 }
 
-/* ROOM DETAILS */
+.rooms-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+/* ROOM INFORMATION */
 
 .room-info {
     display: flex;
@@ -647,59 +714,65 @@ $occupancyRate = $totalRooms > 0
     min-width: 190px;
 }
 
-.room-image {
-    width: 53px;
-    height: 46px;
-    min-width: 53px;
-    border-radius: 8px;
+.room-image,
+.room-placeholder {
+    width: 57px;
+    height: 49px;
+    min-width: 57px;
+    border-radius: 9px;
     object-fit: cover;
-    background: #f0f1f5;
+}
+
+.room-image {
     border: 1px solid #ececf1;
+    background: #f0f1f5;
 }
 
 .room-placeholder {
-    width: 53px;
-    height: 46px;
-    min-width: 53px;
-    border-radius: 8px;
-    background: #f0edfc;
-    color: #7565c9;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 16px;
+    background: #f0edfc;
+    color: #7565c9;
+    font-size: 17px;
 }
 
 .room-name {
-    font-weight: 700;
-    font-size: 11px;
     color: #30364b;
+    font-size: 11px;
+    font-weight: 750;
     line-height: 1.5;
 }
 
 .room-id {
-    font-size: 9px;
-    color: #a0a5b4;
     margin-top: 4px;
+    color: #9ca2b3;
+    font-size: 9px;
 }
 
 .room-price {
-    font-weight: 800;
     color: #30364b;
-    white-space: nowrap;
     font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
 }
 
-/* STATUS BADGES */
+.room-id-number {
+    color: #687086;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+/* STATUS */
 
 .room-status {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 6px 10px;
-    border-radius: 20px;
+    padding: 7px 10px;
+    border-radius: 6px;
     font-size: 9px;
-    font-weight: 700;
+    font-weight: 750;
     white-space: nowrap;
 }
 
@@ -707,6 +780,7 @@ $occupancyRate = $totalRooms > 0
     content: '';
     width: 6px;
     height: 6px;
+    flex: 0 0 6px;
     border-radius: 50%;
     background: currentColor;
 }
@@ -741,16 +815,17 @@ $occupancyRate = $totalRooms > 0
     align-items: flex-start;
     flex-direction: column;
     gap: 7px;
+    min-width: 190px;
 }
 
 .next-booking,
 .maintenance-detail {
     display: block;
-    margin-top: 7px;
+    max-width: 245px;
+    margin-top: 4px;
     font-size: 9px;
-    line-height: 1.6;
+    line-height: 1.7;
     white-space: normal;
-    max-width: 240px;
 }
 
 .next-booking {
@@ -758,19 +833,27 @@ $occupancyRate = $totalRooms > 0
 }
 
 .next-booking i {
-    margin-right: 3px;
+    margin-right: 4px;
+    color: #8c7bdb;
 }
 
 .maintenance-detail {
-    color: #9a641f;
+    color: #926321;
+}
+
+.maintenance-detail strong {
+    color: #59546c;
+    font-weight: 700;
 }
 
 .maintenance-detail a {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 5px;
     color: #6857c8;
-    font-weight: 700;
+    font-weight: 750;
     text-decoration: none;
-    margin-top: 4px;
 }
 
 .maintenance-detail a:hover {
@@ -790,115 +873,136 @@ $occupancyRate = $totalRooms > 0
     align-items: center;
     justify-content: center;
     gap: 6px;
-    min-height: 30px;
-    padding: 7px 10px;
+    min-height: 32px;
+    padding: 7px 11px;
     border-radius: 7px;
     font-size: 9px;
-    font-weight: 700;
+    font-weight: 750;
     text-decoration: none;
     transition: .2s ease;
     white-space: nowrap;
 }
 
 .edit-btn {
-    background: #efedff;
+    border: 1px solid #e9e5ff;
+    background: #f2f0ff;
     color: #6654bd;
 }
 
 .edit-btn:hover {
-    background: #e3dfff;
+    border-color: #d8d0ff;
+    background: #e7e2ff;
     color: #5544b4;
 }
 
 .delete-room-form {
+    display: inline-flex;
     margin: 0;
     padding: 0;
-    display: inline-flex;
 }
 
 .delete-btn {
-    background: #fff0f0;
+    border: 1px solid #f6dddd;
+    background: #fff3f3;
     color: #d34e58;
-    border: none;
     font-family: inherit;
     cursor: pointer;
 }
 
 .delete-btn:hover {
-    background: #ffe1e1;
+    background: #ffe5e5;
+    border-color: #f3caca;
+    color: #b92e39;
 }
 
 /* EMPTY STATES */
 
 .empty-state {
-    padding: 55px 20px;
+    padding: 58px 20px;
     text-align: center;
-    color: #969daf;
 }
 
 .empty-state-icon {
-    width: 58px;
-    height: 58px;
-    margin: 0 auto 15px;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 15px;
-    background: #f3f1ff;
-    color: #8b7bd5;
-    font-size: 22px;
+    width: 63px;
+    height: 63px;
+    margin: 0 auto 17px;
+    border-radius: 17px;
+    background: #f2efff;
+    color: #8574d4;
+    font-size: 23px;
 }
 
 .empty-state h3 {
-    font-size: 14px;
+    margin: 0 0 7px;
     color: #43495e;
-    margin: 0 0 6px;
+    font-size: 14px;
+    font-weight: 750;
 }
 
 .empty-state p {
-    font-size: 10px;
     margin: 0;
     color: #969daf;
+    font-size: 10px;
+    line-height: 1.7;
 }
 
 .no-results {
     display: none;
-    padding: 35px;
-    text-align: center;
+    padding: 38px 20px;
     color: #9299aa;
+    text-align: center;
     font-size: 11px;
 }
 
 .no-results i {
-    margin-right: 5px;
+    margin-right: 6px;
+    color: #8675d4;
 }
 
 /* TABLE FOOTER */
 
 .rooms-table-footer {
-    padding: 14px 20px;
-    border-top: 1px solid #eff0f4;
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    gap: 10px;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 15px 21px;
+    border-top: 1px solid #eff0f4;
     color: #9299aa;
     font-size: 9px;
 }
 
 .rooms-table-footer strong {
     color: #42485b;
+    font-weight: 800;
 }
 
-/* RESPONSIVE */
+.rooms-table-footer i {
+    margin-right: 5px;
+    color: #8775d4;
+}
+
+/* ACCESSIBILITY */
+
+.rooms-page a:focus-visible,
+.rooms-page button:focus-visible,
+.rooms-page input:focus-visible,
+.rooms-page select:focus-visible {
+    outline: 3px solid rgba(104,87,200,.25);
+    outline-offset: 2px;
+}
+
+/* TABLET */
 
 @media (max-width: 1100px) {
+
     .room-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-}
 
-@media (max-width: 900px) {
     .rooms-card-header {
         align-items: flex-start;
         flex-direction: column;
@@ -914,45 +1018,123 @@ $occupancyRate = $totalRooms > 0
     }
 }
 
+/* MOBILE */
+
 @media (max-width: 600px) {
+
+    .rooms-page {
+        padding-top: 3px;
+    }
+
     .rooms-header {
-        align-items: flex-start;
+        align-items: stretch;
         flex-direction: column;
-        gap: 15px;
+        gap: 16px;
+        margin-bottom: 20px;
     }
 
     .rooms-heading h1 {
-        font-size: 21px;
+        font-size: 23px;
+    }
+
+    .rooms-heading p {
+        font-size: 11px;
     }
 
     .add-room-btn {
         width: 100%;
+        min-height: 44px;
     }
 
     .room-summary-strip {
         align-items: flex-start;
+        gap: 12px;
+        padding: 18px 16px;
+        min-height: 100px;
     }
 
-    .room-summary-rate strong {
-        font-size: 19px;
-    }
-
-    .room-stats {
-        grid-template-columns: 1fr;
+    .room-summary-left {
         gap: 10px;
     }
 
+    .room-summary-icon {
+        width: 38px;
+        height: 38px;
+        flex-basis: 38px;
+        font-size: 15px;
+    }
+
+    .room-summary-title {
+        font-size: 11px;
+    }
+
+    .room-summary-subtitle {
+        font-size: 9px;
+    }
+
+    .room-summary-rate {
+        min-width: 76px;
+    }
+
+    .room-summary-rate strong {
+        font-size: 23px;
+    }
+
+    .room-summary-rate span {
+        font-size: 8px;
+    }
+
+    .room-progress {
+        max-width: 100%;
+    }
+
+    .room-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 19px;
+    }
+
     .room-stat {
-        padding: 15px 17px;
+        min-height: 104px;
+        padding: 14px 12px;
+        gap: 7px;
+    }
+
+    .room-stat-label {
+        font-size: 9px;
+        line-height: 1.5;
+        margin-bottom: 8px;
     }
 
     .room-stat-value {
         font-size: 23px;
     }
 
+    .room-stat-note {
+        font-size: 8px;
+    }
+
+    .room-stat-icon {
+        width: 34px;
+        height: 34px;
+        min-width: 34px;
+        border-radius: 9px;
+        font-size: 13px;
+    }
+
+    .rooms-card-header {
+        padding: 17px 15px;
+        gap: 15px;
+    }
+
+    .rooms-card-title h2 {
+        font-size: 13px;
+    }
+
     .rooms-controls {
         flex-direction: column;
         align-items: stretch;
+        gap: 9px;
     }
 
     .room-search,
@@ -960,9 +1142,67 @@ $occupancyRate = $totalRooms > 0
         width: 100%;
     }
 
+    .room-search input,
+    .room-filter {
+        height: 41px;
+    }
+
+    .rooms-table {
+        min-width: 920px;
+    }
+
+    .rooms-table th {
+        padding: 13px 14px;
+    }
+
+    .rooms-table td {
+        padding: 14px;
+    }
+
     .rooms-table-footer {
         align-items: flex-start;
         flex-direction: column;
+        padding: 14px 15px;
+        line-height: 1.7;
+    }
+
+    .empty-state {
+        padding: 43px 15px;
+    }
+}
+
+/* SMALL MOBILE */
+
+@media (max-width: 360px) {
+
+    .room-stats {
+        grid-template-columns: 1fr;
+    }
+
+    .room-stat {
+        min-height: 90px;
+    }
+
+    .room-summary-strip {
+        padding: 15px 12px;
+    }
+
+    .room-summary-rate strong {
+        font-size: 20px;
+    }
+
+    .room-summary-icon {
+        width: 34px;
+        height: 34px;
+        flex-basis: 34px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rooms-page *,
+    .rooms-page *::before,
+    .rooms-page *::after {
+        transition: none !important;
     }
 }
 
@@ -985,7 +1225,7 @@ $occupancyRate = $totalRooms > 0
             <div class="rooms-header-meta">
                 <i class="fa-regular fa-calendar"></i>
                 Inventory overview
-                <span>•</span>
+                <span class="meta-dot"></span>
                 <?= roomEscape($todayDisplay) ?>
             </div>
 
@@ -1018,7 +1258,7 @@ $occupancyRate = $totalRooms > 0
 
     <?php endif; ?>
 
-    <!-- OCCUPANCY SUMMARY -->
+    <!-- OCCUPANCY OVERVIEW -->
 
     <div class="room-summary-strip">
 
@@ -1029,6 +1269,7 @@ $occupancyRate = $totalRooms > 0
             </div>
 
             <div>
+
                 <div class="room-summary-title">
                     Room Occupancy Overview
                 </div>
@@ -1036,13 +1277,31 @@ $occupancyRate = $totalRooms > 0
                 <div class="room-summary-subtitle">
                     Currently occupied rooms compared with total room inventory
                 </div>
+
+                <div
+                    class="room-progress"
+                    role="progressbar"
+                    aria-label="Current room occupancy"
+                    aria-valuenow="<?= $occupancyRate ?>"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                >
+                    <div
+                        class="room-progress-fill"
+                        style="width: <?= min(100, max(0, $occupancyRate)) ?>%;"
+                    ></div>
+                </div>
+
             </div>
 
         </div>
 
         <div class="room-summary-rate">
+
             <strong><?= number_format($occupancyRate, 1) ?>%</strong>
+
             <span>Current Occupancy</span>
+
         </div>
 
     </div>
@@ -1052,87 +1311,69 @@ $occupancyRate = $totalRooms > 0
     <div class="room-stats">
 
         <div class="room-stat">
-
-            <div>
+            <div class="room-stat-info">
                 <div class="room-stat-label">Total Rooms</div>
                 <div class="room-stat-value"><?= $totalRooms ?></div>
                 <div class="room-stat-note">Registered room inventory</div>
             </div>
-
             <div class="room-stat-icon icon-total">
                 <i class="fa-solid fa-bed"></i>
             </div>
-
         </div>
 
         <div class="room-stat">
-
-            <div>
+            <div class="room-stat-info">
                 <div class="room-stat-label">Available Today</div>
                 <div class="room-stat-value"><?= $availableRooms ?></div>
                 <div class="room-stat-note">Not occupied or under maintenance</div>
             </div>
-
             <div class="room-stat-icon icon-available">
                 <i class="fa-solid fa-circle-check"></i>
             </div>
-
         </div>
 
         <div class="room-stat">
-
-            <div>
+            <div class="room-stat-info">
                 <div class="room-stat-label">Currently Occupied</div>
                 <div class="room-stat-value"><?= $bookedRooms ?></div>
                 <div class="room-stat-note">Active confirmed stays</div>
             </div>
-
             <div class="room-stat-icon icon-booked">
                 <i class="fa-solid fa-calendar-check"></i>
             </div>
-
         </div>
 
         <div class="room-stat">
-
-            <div>
+            <div class="room-stat-info">
                 <div class="room-stat-label">Reserved Rooms</div>
                 <div class="room-stat-value"><?= $reservedRooms ?></div>
                 <div class="room-stat-note">Future confirmed reservations</div>
             </div>
-
             <div class="room-stat-icon icon-reserved">
                 <i class="fa-solid fa-calendar-days"></i>
             </div>
-
         </div>
 
         <div class="room-stat">
-
-            <div>
+            <div class="room-stat-info">
                 <div class="room-stat-label">Under Maintenance</div>
                 <div class="room-stat-value"><?= $maintenanceRooms ?></div>
                 <div class="room-stat-note">Currently within maintenance schedule</div>
             </div>
-
             <div class="room-stat-icon icon-maintenance">
                 <i class="fa-solid fa-screwdriver-wrench"></i>
             </div>
-
         </div>
 
         <div class="room-stat">
-
-            <div>
+            <div class="room-stat-info">
                 <div class="room-stat-label">Scheduled Maintenance</div>
                 <div class="room-stat-value"><?= $scheduledMaintenanceRooms ?></div>
                 <div class="room-stat-note">Rooms with future maintenance</div>
             </div>
-
             <div class="room-stat-icon icon-scheduled">
                 <i class="fa-solid fa-calendar-plus"></i>
             </div>
-
         </div>
 
     </div>
@@ -1185,6 +1426,8 @@ $occupancyRate = $totalRooms > 0
             </div>
 
         </div>
+
+        <!-- TABLE -->
 
         <div class="rooms-table-wrapper">
 
@@ -1243,16 +1486,6 @@ $occupancyRate = $totalRooms > 0
                                 $imageUrl = '/' . ltrim($imagePath, '/');
 
                             }
-                        }
-
-                        $statusLabel = 'Available';
-
-                        if ($status === 'booked') {
-                            $statusLabel = 'Occupied';
-                        } elseif ($status === 'reserved') {
-                            $statusLabel = 'Reserved';
-                        } elseif ($status === 'maintenance') {
-                            $statusLabel = 'Under Maintenance';
                         }
 
                         ?>
@@ -1315,7 +1548,7 @@ $occupancyRate = $totalRooms > 0
                             <!-- ROOM ID -->
 
                             <td>
-                                <span>#<?= $roomId ?></span>
+                                <span class="room-id-number">#<?= $roomId ?></span>
                             </td>
 
                             <!-- PRICE -->
@@ -1326,7 +1559,7 @@ $occupancyRate = $totalRooms > 0
                                 </span>
                             </td>
 
-                            <!-- STATUS & MAINTENANCE -->
+                            <!-- STATUS AND SCHEDULE -->
 
                             <td>
 
@@ -1386,14 +1619,11 @@ $occupancyRate = $totalRooms > 0
                                     <?php if (!empty($nextBookingDate)): ?>
 
                                         <span class="next-booking">
-
                                             <i class="fa-regular fa-calendar"></i>
-
                                             Next reservation:
                                             <?= roomEscape(
                                                 roomFormatDate($nextBookingDate, 'd M Y')
                                             ) ?>
-
                                         </span>
 
                                     <?php endif; ?>
@@ -1519,17 +1749,16 @@ $occupancyRate = $totalRooms > 0
 
             </table>
 
+            <!-- SEARCH EMPTY STATE -->
+
             <div class="no-results" id="noResults">
-
                 <i class="fa-solid fa-magnifying-glass"></i>
-
                 No matching rooms found. Try changing your search or filter.
-
             </div>
 
         </div>
 
-        <!-- TABLE FOOTER -->
+        <!-- FOOTER -->
 
         <div class="rooms-table-footer">
 
@@ -1567,6 +1796,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const noResults = document.getElementById('noResults');
 
     const visibleCount = document.getElementById('visibleRoomCount');
+
+    if (!searchInput || !filterSelect || !visibleCount) {
+        return;
+    }
 
     function filterRooms() {
 

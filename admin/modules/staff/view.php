@@ -1,11 +1,13 @@
 <?php
+
+declare(strict_types=1);
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
 require_once __DIR__ . "/../../includes/auth_check.php";
 
-// Only admin can view staff management profiles.
 if (($_SESSION['admin_role'] ?? '') !== 'admin') {
     header("Location: /hotel-booking/admin/dashboard.php");
     exit();
@@ -13,11 +15,33 @@ if (($_SESSION['admin_role'] ?? '') !== 'admin') {
 
 require_once __DIR__ . "/../../includes/db.php";
 
-$escape = static function ($value) {
+/* ==========================================
+   HELPERS
+========================================== */
+
+$escape = static function ($value): string {
     return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
 };
 
-// Validate staff record ID.
+$display = static function ($value, string $fallback = 'Not provided') use ($escape): string {
+    $value = trim((string)($value ?? ''));
+    return $value === '' ? $fallback : $escape($value);
+};
+
+$formatDate = static function ($value): string {
+    if (empty($value)) {
+        return 'Not provided';
+    }
+
+    $timestamp = strtotime((string)$value);
+
+    return $timestamp === false ? 'Not provided' : date('d M Y', $timestamp);
+};
+
+/* ==========================================
+   VALIDATE STAFF ID
+========================================== */
+
 $staffId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 
 if (!$staffId || $staffId < 1) {
@@ -25,31 +49,62 @@ if (!$staffId || $staffId < 1) {
     exit();
 }
 
-// Fetch staff details. Never retrieve password hashes for this page.
-$stmt = $conn->prepare("
+/* ==========================================
+   FETCH STAFF + PROFILE
+========================================== */
+
+$sql = "
     SELECT
-        id,
-        staff_id,
-        name,
-        email,
-        role,
-        status,
-        created_at
-    FROM admins
-    WHERE id = ?
+        a.id,
+        a.staff_id,
+        a.name,
+        a.email,
+        a.role,
+        a.status,
+        a.created_at,
+
+        p.gender,
+        p.date_of_birth,
+        p.phone,
+        p.alternate_phone,
+        p.address,
+        p.emergency_contact_name,
+        p.emergency_contact_phone,
+        p.department,
+        p.designation,
+        p.employment_type,
+        p.joining_date,
+        p.reporting_manager,
+        p.work_shift,
+        p.work_location,
+        p.education,
+        p.experience_years,
+        p.previous_employer,
+        p.skills,
+        p.certifications,
+        p.languages,
+        p.profile_photo,
+        p.notes
+
+    FROM admins a
+    LEFT JOIN staff_profiles p
+        ON p.admin_id = a.id
+
+    WHERE a.id = ?
     LIMIT 1
-");
+";
+
+$stmt = $conn->prepare($sql);
 
 if (!$stmt) {
-    error_log("Staff profile prepare error: " . $conn->error);
+    error_log("Staff profile query error: " . $conn->error);
     die("Unable to load staff profile.");
 }
 
 $stmt->bind_param("i", $staffId);
 $stmt->execute();
 
-$result = $stmt->get_result();
-$staff = $result->fetch_assoc();
+$staff = $stmt->get_result()->fetch_assoc();
 
 $stmt->close();
 
@@ -58,7 +113,10 @@ if (!$staff) {
     exit();
 }
 
-// Role information.
+/* ==========================================
+   ROLE INFORMATION
+========================================== */
+
 $roles = [
     'admin' => [
         'label' => 'Administrator',
@@ -92,7 +150,8 @@ $roles = [
     ]
 ];
 
-$roleKey = $staff['role'];
+$roleKey = (string)$staff['role'];
+
 $roleInfo = $roles[$roleKey] ?? [
     'label' => ucfirst($roleKey),
     'description' => 'Assigned staff responsibilities.',
@@ -102,41 +161,92 @@ $roleInfo = $roles[$roleKey] ?? [
 
 $isActive = ($staff['status'] === 'active');
 
-// Generate initials.
-$nameParts = preg_split('/\s+/', trim($staff['name']));
+/* ==========================================
+   PROFILE PHOTO URL
+========================================== */
+
+$profilePhoto = trim((string)($staff['profile_photo'] ?? ''));
+
+$profilePhoto = str_replace('\\', '/', $profilePhoto);
+$profilePhoto = ltrim($profilePhoto, '/');
+
+$photoUrl = '';
+
+if (
+    $profilePhoto !== '' &&
+    strpos($profilePhoto, 'uploads/staff/') === 0 &&
+    strpos($profilePhoto, '..') === false
+) {
+    // Resolve actual project root.
+    // Current directory: admin/modules/staff
+    $projectRoot = realpath(__DIR__ . '/../../../');
+
+    if ($projectRoot !== false) {
+
+        $photoFileName = basename($profilePhoto);
+
+        // Candidate 1: admin/uploads/staff
+        $adminPhotoPath = $projectRoot
+            . DIRECTORY_SEPARATOR . 'admin'
+            . DIRECTORY_SEPARATOR . 'uploads'
+            . DIRECTORY_SEPARATOR . 'staff'
+            . DIRECTORY_SEPARATOR . $photoFileName;
+
+        // Candidate 2: uploads/staff
+        $rootPhotoPath = $projectRoot
+            . DIRECTORY_SEPARATOR . 'uploads'
+            . DIRECTORY_SEPARATOR . 'staff'
+            . DIRECTORY_SEPARATOR . $photoFileName;
+
+        if (is_file($adminPhotoPath)) {
+
+            $photoUrl = '/hotel-booking/admin/uploads/staff/'
+                . rawurlencode($photoFileName);
+
+        } elseif (is_file($rootPhotoPath)) {
+
+            $photoUrl = '/hotel-booking/uploads/staff/'
+                . rawurlencode($photoFileName);
+        }
+    }
+}
+
+/* ==========================================
+   INITIALS FALLBACK
+========================================== */
+
+$nameParts = preg_split('/\s+/', trim((string)$staff['name']));
 $initials = '';
 
-foreach (array_slice($nameParts, 0, 2) as $part) {
-    $initials .= strtoupper(substr($part, 0, 1));
+foreach (array_slice($nameParts ?: [], 0, 2) as $part) {
+    if ($part !== '') {
+        $initials .= strtoupper(substr($part, 0, 1));
+    }
 }
 
 if ($initials === '') {
     $initials = 'ST';
 }
 
-// Format joining date.
-$joiningDate = 'Not available';
-$joiningDateFull = 'Not available';
+/* ==========================================
+   DATES
+========================================== */
 
-if (!empty($staff['created_at'])) {
-    $timestamp = strtotime($staff['created_at']);
+$joiningDate = !empty($staff['joining_date'])
+    ? $formatDate($staff['joining_date'])
+    : $formatDate($staff['created_at']);
 
-    if ($timestamp !== false) {
-        $joiningDate = date('d M Y', $timestamp);
-        $joiningDateFull = date('d F Y', $timestamp);
-    }
-}
+$joiningDateFull = !empty($staff['joining_date'])
+    ? $formatDate($staff['joining_date'])
+    : $formatDate($staff['created_at']);
 
 $pageTitle = "Staff Profile";
 
 require_once __DIR__ . "/../../includes/header.php";
+
 ?>
 
 <style>
-/* ==========================================
-   HOTEL LUX - PROFESSIONAL STAFF PROFILE
-========================================== */
-
 .staff-profile,
 .staff-profile * {
     box-sizing: border-box;
@@ -154,8 +264,6 @@ require_once __DIR__ . "/../../includes/header.php";
 .staff-profile a {
     text-decoration: none;
 }
-
-/* PAGE HEADER */
 
 .sp-page-header {
     display: flex;
@@ -179,17 +287,11 @@ require_once __DIR__ . "/../../includes/header.php";
     color: #7163bd;
 }
 
-.sp-breadcrumb i {
-    font-size: 9px;
-    color: #b5bdca;
-}
-
 .sp-heading h1 {
     margin: 0;
     color: #192338;
     font-size: 25px;
     font-weight: 800;
-    letter-spacing: -.7px;
 }
 
 .sp-heading p {
@@ -200,7 +302,6 @@ require_once __DIR__ . "/../../includes/header.php";
 
 .sp-header-actions {
     display: flex;
-    align-items: center;
     gap: 9px;
 }
 
@@ -214,8 +315,6 @@ require_once __DIR__ . "/../../includes/header.php";
     border-radius: 9px;
     font-size: 11px;
     font-weight: 750;
-    transition: .2s ease;
-    white-space: nowrap;
 }
 
 .sp-btn-back {
@@ -224,79 +323,37 @@ require_once __DIR__ . "/../../includes/header.php";
     border: 1px solid #e5e8ef;
 }
 
-.sp-btn-back:hover {
-    color: #27334b;
-    background: #f7f8fb;
-    border-color: #d6dbe5;
-}
-
 .sp-btn-edit {
     color: #fff;
     background: #6555c7;
     border: 1px solid #6555c7;
-    box-shadow: 0 4px 12px rgba(101, 85, 199, .14);
 }
-
-.sp-btn-edit:hover {
-    color: #fff;
-    background: #5142ad;
-    border-color: #5142ad;
-    transform: translateY(-1px);
-}
-
-/* PROFILE HERO */
 
 .sp-hero {
-    position: relative;
     overflow: hidden;
     background: #fff;
     border: 1px solid #e7eaf0;
     border-radius: 15px;
-    box-shadow: 0 4px 18px rgba(25, 35, 56, .035);
     margin-bottom: 20px;
+    box-shadow: 0 4px 18px rgba(25,35,56,.035);
 }
 
 .sp-hero-cover {
     position: relative;
     height: 145px;
-    overflow: hidden;
     background:
-        radial-gradient(circle at 83% 20%, rgba(148, 127, 214, .23), transparent 26%),
-        linear-gradient(112deg, #121d32 0%, #202b46 60%, #443768 100%);
-}
-
-.sp-hero-cover::before {
-    content: "";
-    position: absolute;
-    width: 240px;
-    height: 240px;
-    border: 1px solid rgba(255,255,255,.09);
-    border-radius: 50%;
-    right: 10%;
-    top: -130px;
-}
-
-.sp-hero-cover::after {
-    content: "";
-    position: absolute;
-    width: 180px;
-    height: 180px;
-    border: 1px solid rgba(255,255,255,.08);
-    border-radius: 50%;
-    right: 4%;
-    top: -70px;
+        radial-gradient(circle at 83% 20%, rgba(148,127,214,.23), transparent 26%),
+        linear-gradient(112deg,#121d32 0%,#202b46 60%,#443768 100%);
 }
 
 .sp-cover-label {
     position: absolute;
     top: 24px;
     right: 25px;
-    z-index: 1;
     color: rgba(255,255,255,.68);
     font-size: 10px;
     font-weight: 750;
     letter-spacing: 1.6px;
-    text-transform: uppercase;
 }
 
 .sp-hero-content {
@@ -312,21 +369,30 @@ require_once __DIR__ . "/../../includes/header.php";
     z-index: 2;
 }
 
-.sp-avatar {
+.sp-avatar,
+.sp-avatar-image {
     width: 96px;
     height: 96px;
     flex-shrink: 0;
+    border: 5px solid #fff;
+    border-radius: 19px;
+    box-shadow: 0 5px 15px rgba(24,34,55,.10);
+}
+
+.sp-avatar {
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 5px solid #fff;
-    border-radius: 19px;
     background: #eeeafd;
     color: #6555c7;
     font-size: 29px;
     font-weight: 850;
-    letter-spacing: -1px;
-    box-shadow: 0 5px 15px rgba(24, 34, 55, .10);
+}
+
+.sp-avatar-image {
+    display: block;
+    object-fit: cover;
+    background: #eeeafd;
 }
 
 .sp-identity-info {
@@ -340,22 +406,13 @@ require_once __DIR__ . "/../../includes/header.php";
     color: #202a3d;
     font-size: 22px;
     font-weight: 800;
-    letter-spacing: -.5px;
 }
 
 .sp-identity-info p {
-    display: flex;
-    align-items: center;
-    gap: 8px;
     margin: 0;
     color: #8791a2;
     font-size: 12px;
     overflow-wrap: anywhere;
-}
-
-.sp-identity-info p i {
-    color: #a5adbb;
-    font-size: 11px;
 }
 
 .sp-identity-status {
@@ -370,15 +427,6 @@ require_once __DIR__ . "/../../includes/header.php";
     border-radius: 30px;
     font-size: 10px;
     font-weight: 800;
-    white-space: nowrap;
-}
-
-.sp-status::before {
-    content: "";
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: currentColor;
 }
 
 .sp-status.active {
@@ -399,7 +447,7 @@ require_once __DIR__ . "/../../includes/header.php";
 
 .sp-quick-stats {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(3,minmax(0,1fr));
 }
 
 .sp-quick-stat {
@@ -412,14 +460,16 @@ require_once __DIR__ . "/../../includes/header.php";
 }
 
 .sp-quick-stat:last-child {
-    border-right: 0;
+    border: 0;
 }
 
-.sp-quick-label {
-    margin-bottom: 7px;
+.sp-quick-label,
+.sp-info-label {
+    display: block;
+    margin-bottom: 8px;
     color: #929bad;
     font-size: 9px;
-    font-weight: 750;
+    font-weight: 800;
     letter-spacing: .8px;
     text-transform: uppercase;
 }
@@ -432,14 +482,11 @@ require_once __DIR__ . "/../../includes/header.php";
 
 .sp-quick-value.highlight {
     color: #6555c7;
-    letter-spacing: .3px;
 }
-
-/* CONTENT GRID */
 
 .sp-content-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.55fr) minmax(280px, .85fr);
+    grid-template-columns: minmax(0,1.55fr) minmax(280px,.85fr);
     gap: 19px;
     align-items: start;
 }
@@ -448,12 +495,8 @@ require_once __DIR__ . "/../../includes/header.php";
     background: #fff;
     border: 1px solid #e7eaf0;
     border-radius: 13px;
-    box-shadow: 0 3px 14px rgba(25, 35, 56, .025);
     margin-bottom: 19px;
-}
-
-.sp-card:last-child {
-    margin-bottom: 0;
+    box-shadow: 0 3px 14px rgba(25,35,56,.025);
 }
 
 .sp-card-header {
@@ -473,7 +516,6 @@ require_once __DIR__ . "/../../includes/header.php";
     border-radius: 9px;
     background: #f0edff;
     color: #6555c7;
-    font-size: 13px;
 }
 
 .sp-card-heading h3 {
@@ -493,11 +535,9 @@ require_once __DIR__ . "/../../includes/header.php";
     padding: 22px;
 }
 
-/* INFORMATION GRID */
-
 .sp-info-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2,minmax(0,1fr));
     gap: 25px 24px;
 }
 
@@ -505,44 +545,23 @@ require_once __DIR__ . "/../../includes/header.php";
     min-width: 0;
 }
 
-.sp-info-label {
-    display: block;
-    margin-bottom: 9px;
-    color: #929bad;
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: .8px;
-    text-transform: uppercase;
-}
-
 .sp-info-value {
-    display: flex;
-    align-items: center;
-    gap: 9px;
     color: #2a354b;
     font-size: 12px;
     font-weight: 700;
     overflow-wrap: anywhere;
+    line-height: 1.6;
 }
 
 .sp-info-value i {
-    width: 16px;
+    width: 17px;
+    margin-right: 5px;
     color: #9ba5b5;
-    text-align: center;
-    font-size: 11px;
 }
-
-.sp-info-value.staff-code {
-    color: #6555c7;
-    letter-spacing: .4px;
-    font-weight: 800;
-}
-
-/* ROLE CARD */
 
 .sp-role-card {
     padding: 20px;
-    background: linear-gradient(135deg, #faf9ff 0%, #f5f2ff 100%);
+    background: linear-gradient(135deg,#faf9ff,#f5f2ff);
     border: 1px solid #ebe6fb;
     border-radius: 11px;
 }
@@ -596,19 +615,10 @@ require_once __DIR__ . "/../../includes/header.php";
     color: #6555c7;
     font-size: 9px;
     font-weight: 800;
-    letter-spacing: .5px;
-}
-
-/* ACCOUNT OVERVIEW */
-
-.sp-account-list {
-    display: flex;
-    flex-direction: column;
 }
 
 .sp-account-row {
     display: flex;
-    align-items: center;
     justify-content: space-between;
     gap: 15px;
     padding: 14px 0;
@@ -621,13 +631,12 @@ require_once __DIR__ . "/../../includes/header.php";
 
 .sp-account-row:last-child {
     padding-bottom: 0;
-    border-bottom: 0;
+    border: 0;
 }
 
 .sp-account-label {
     color: #8993a4;
     font-size: 10px;
-    font-weight: 600;
 }
 
 .sp-account-value {
@@ -635,6 +644,7 @@ require_once __DIR__ . "/../../includes/header.php";
     font-size: 10px;
     font-weight: 750;
     text-align: right;
+    overflow-wrap: anywhere;
 }
 
 .sp-account-value.active-text {
@@ -645,11 +655,8 @@ require_once __DIR__ . "/../../includes/header.php";
     color: #bd7136;
 }
 
-/* SECURITY NOTE */
-
 .sp-security-note {
     display: flex;
-    align-items: flex-start;
     gap: 11px;
     padding: 15px;
     border: 1px solid #e7eaf0;
@@ -658,9 +665,7 @@ require_once __DIR__ . "/../../includes/header.php";
 }
 
 .sp-security-note i {
-    margin-top: 2px;
     color: #7a6bc4;
-    font-size: 13px;
 }
 
 .sp-security-note strong {
@@ -668,7 +673,6 @@ require_once __DIR__ . "/../../includes/header.php";
     margin-bottom: 5px;
     color: #354158;
     font-size: 10px;
-    font-weight: 800;
 }
 
 .sp-security-note p {
@@ -678,15 +682,21 @@ require_once __DIR__ . "/../../includes/header.php";
     line-height: 1.6;
 }
 
-/* RESPONSIVE */
+.sp-notes {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: #566176;
+    font-size: 12px;
+    line-height: 1.7;
+}
 
-@media (max-width: 1000px) {
+@media(max-width:1000px) {
     .sp-content-grid {
         grid-template-columns: 1fr;
     }
 }
 
-@media (max-width: 650px) {
+@media(max-width:650px) {
     .staff-profile {
         padding: 0 0 25px;
     }
@@ -704,10 +714,6 @@ require_once __DIR__ . "/../../includes/header.php";
         flex: 1;
     }
 
-    .sp-heading h1 {
-        font-size: 22px;
-    }
-
     .sp-hero-cover {
         height: 115px;
     }
@@ -722,15 +728,11 @@ require_once __DIR__ . "/../../includes/header.php";
         margin-top: -40px;
     }
 
-    .sp-avatar {
+    .sp-avatar,
+    .sp-avatar-image {
         width: 80px;
         height: 80px;
         border-radius: 15px;
-        font-size: 24px;
-    }
-
-    .sp-identity-info {
-        padding-bottom: 4px;
     }
 
     .sp-identity-info h2 {
@@ -753,31 +755,19 @@ require_once __DIR__ . "/../../includes/header.php";
         border: 0;
     }
 
-    .sp-hero-divider {
-        margin: 19px 0;
-    }
-
-    .sp-card-body {
-        padding: 18px;
-    }
-
     .sp-info-grid {
         grid-template-columns: 1fr;
         gap: 20px;
     }
 
-    .sp-card-header {
-        padding: 16px 18px;
+    .sp-card-body {
+        padding: 18px;
     }
 }
 
-@media (max-width: 380px) {
+@media(max-width:380px) {
     .sp-header-actions {
         flex-direction: column;
-    }
-
-    .sp-header-actions .sp-btn {
-        width: 100%;
     }
 }
 </style>
@@ -786,9 +776,7 @@ require_once __DIR__ . "/../../includes/header.php";
 
     <!-- PAGE HEADER -->
     <div class="sp-page-header">
-
         <div class="sp-heading">
-
             <div class="sp-breadcrumb">
                 <a href="../../dashboard.php">Dashboard</a>
                 <i class="fas fa-chevron-right"></i>
@@ -799,11 +787,9 @@ require_once __DIR__ . "/../../includes/header.php";
 
             <h1>Staff Profile</h1>
             <p>Staff directory / Employee account overview</p>
-
         </div>
 
         <div class="sp-header-actions">
-
             <a href="list.php" class="sp-btn sp-btn-back">
                 <i class="fas fa-arrow-left"></i>
                 Back to Staff
@@ -813,11 +799,8 @@ require_once __DIR__ . "/../../includes/header.php";
                 <i class="fas fa-pen"></i>
                 Edit Profile
             </a>
-
         </div>
-
     </div>
-
 
     <!-- PROFILE HERO -->
     <section class="sp-hero">
@@ -830,19 +813,29 @@ require_once __DIR__ . "/../../includes/header.php";
 
             <div class="sp-identity">
 
-                <div class="sp-avatar">
-                    <?= $escape($initials) ?>
-                </div>
+                <?php if ($photoUrl !== ''): ?>
+                    <img
+                        src="<?= $escape($photoUrl) ?>?v=<?= time() ?>"
+                        alt="<?= $escape($staff['name']) ?> profile photo"
+                        class="sp-avatar-image"
+                        onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                    >
+
+                    <div class="sp-avatar" style="display:none;">
+                        <?= $escape($initials) ?>
+                    </div>
+                <?php else: ?>
+                    <div class="sp-avatar">
+                        <?= $escape($initials) ?>
+                    </div>
+                <?php endif; ?>
 
                 <div class="sp-identity-info">
-
                     <h2><?= $escape($staff['name']) ?></h2>
-
                     <p>
                         <i class="fas fa-envelope"></i>
                         <?= $escape($staff['email']) ?>
                     </p>
-
                 </div>
 
                 <div class="sp-identity-status">
@@ -856,11 +849,10 @@ require_once __DIR__ . "/../../includes/header.php";
             <div class="sp-hero-divider"></div>
 
             <div class="sp-quick-stats">
-
                 <div class="sp-quick-stat">
                     <div class="sp-quick-label">Staff Identification</div>
                     <div class="sp-quick-value highlight">
-                        <?= $escape($staff['staff_id'] ?: 'Not assigned') ?>
+                        <?= $display($staff['staff_id'], 'Not assigned') ?>
                     </div>
                 </div>
 
@@ -877,37 +869,29 @@ require_once __DIR__ . "/../../includes/header.php";
                         <?= $escape($joiningDate) ?>
                     </div>
                 </div>
-
             </div>
 
         </div>
     </section>
 
-
     <!-- MAIN CONTENT -->
     <div class="sp-content-grid">
 
-        <!-- LEFT COLUMN -->
         <div>
 
             <!-- PERSONAL INFORMATION -->
             <section class="sp-card">
-
                 <div class="sp-card-header">
-
                     <div class="sp-card-icon">
                         <i class="fas fa-user"></i>
                     </div>
-
                     <div class="sp-card-heading">
                         <h3>Personal Information</h3>
-                        <p>Registered staff identity and contact details</p>
+                        <p>Staff identity and contact details</p>
                     </div>
-
                 </div>
 
                 <div class="sp-card-body">
-
                     <div class="sp-info-grid">
 
                         <div class="sp-info-item">
@@ -920,9 +904,9 @@ require_once __DIR__ . "/../../includes/header.php";
 
                         <div class="sp-info-item">
                             <span class="sp-info-label">Staff ID</span>
-                            <div class="sp-info-value staff-code">
+                            <div class="sp-info-value">
                                 <i class="fas fa-id-badge"></i>
-                                <?= $escape($staff['staff_id'] ?: 'Not assigned') ?>
+                                <?= $display($staff['staff_id'], 'Not assigned') ?>
                             </div>
                         </div>
 
@@ -935,58 +919,260 @@ require_once __DIR__ . "/../../includes/header.php";
                         </div>
 
                         <div class="sp-info-item">
-                            <span class="sp-info-label">Account Role</span>
+                            <span class="sp-info-label">Gender</span>
                             <div class="sp-info-value">
-                                <i class="fas fa-user-tag"></i>
-                                <?= $escape($roleInfo['label']) ?>
+                                <i class="fas fa-venus-mars"></i>
+                                <?= $display($staff['gender']) ?>
                             </div>
                         </div>
 
                         <div class="sp-info-item">
-                            <span class="sp-info-label">Date Joined</span>
+                            <span class="sp-info-label">Date of Birth</span>
                             <div class="sp-info-value">
-                                <i class="fas fa-calendar-alt"></i>
+                                <i class="fas fa-birthday-cake"></i>
+                                <?= $formatDate($staff['date_of_birth']) ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Phone</span>
+                            <div class="sp-info-value">
+                                <i class="fas fa-phone"></i>
+                                <?= $display($staff['phone']) ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Alternate Phone</span>
+                            <div class="sp-info-value">
+                                <i class="fas fa-mobile-alt"></i>
+                                <?= $display($staff['alternate_phone']) ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Address</span>
+                            <div class="sp-info-value">
+                                <i class="fas fa-map-marker-alt"></i>
+                                <?= $display($staff['address']) ?>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </section>
+
+            <!-- EMPLOYMENT INFORMATION -->
+            <section class="sp-card">
+                <div class="sp-card-header">
+                    <div class="sp-card-icon">
+                        <i class="fas fa-briefcase"></i>
+                    </div>
+                    <div class="sp-card-heading">
+                        <h3>Employment Information</h3>
+                        <p>Department, designation and work details</p>
+                    </div>
+                </div>
+
+                <div class="sp-card-body">
+                    <div class="sp-info-grid">
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Department</span>
+                            <div class="sp-info-value">
+                                <?= $display($staff['department']) ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Designation</span>
+                            <div class="sp-info-value">
+                                <?= $display($staff['designation']) ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Employment Type</span>
+                            <div class="sp-info-value">
+                                <?= $display($staff['employment_type']) ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Joining Date</span>
+                            <div class="sp-info-value">
                                 <?= $escape($joiningDateFull) ?>
                             </div>
                         </div>
 
                         <div class="sp-info-item">
-                            <span class="sp-info-label">Account Status</span>
+                            <span class="sp-info-label">Reporting Manager</span>
                             <div class="sp-info-value">
-                                <i class="fas fa-shield-alt"></i>
-                                <?= $isActive ? 'Active' : 'Inactive' ?>
+                                <?= $display($staff['reporting_manager']) ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Work Shift</span>
+                            <div class="sp-info-value">
+                                <?= $display($staff['work_shift']) ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Work Location</span>
+                            <div class="sp-info-value">
+                                <?= $display($staff['work_location']) ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Account Role</span>
+                            <div class="sp-info-value">
+                                <?= $escape($roleInfo['label']) ?>
                             </div>
                         </div>
 
                     </div>
-
                 </div>
-
             </section>
 
-
-            <!-- ROLE INFORMATION -->
+            <!-- PROFESSIONAL INFORMATION -->
             <section class="sp-card">
-
                 <div class="sp-card-header">
-
                     <div class="sp-card-icon">
-                        <i class="fas fa-user-shield"></i>
+                        <i class="fas fa-graduation-cap"></i>
                     </div>
-
                     <div class="sp-card-heading">
-                        <h3>Role & Responsibilities</h3>
-                        <p>Assigned position within the HotelLux system</p>
+                        <h3>Professional Information</h3>
+                        <p>Education, experience and professional skills</p>
                     </div>
-
                 </div>
 
                 <div class="sp-card-body">
+                    <div class="sp-info-grid">
 
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Education</span>
+                            <div class="sp-info-value">
+                                <?= $display($staff['education']) ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Experience (Years)</span>
+                            <div class="sp-info-value">
+                                <?= $staff['experience_years'] !== null && $staff['experience_years'] !== ''
+                                    ? $escape($staff['experience_years'])
+                                    : 'Not provided' ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Previous Employer</span>
+                            <div class="sp-info-value">
+                                <?= $display($staff['previous_employer']) ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Skills</span>
+                            <div class="sp-info-value">
+                                <?= $display($staff['skills']) ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Certifications</span>
+                            <div class="sp-info-value">
+                                <?= $display($staff['certifications']) ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Languages</span>
+                            <div class="sp-info-value">
+                                <?= $display($staff['languages']) ?>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </section>
+
+            <!-- EMERGENCY CONTACT -->
+            <section class="sp-card">
+                <div class="sp-card-header">
+                    <div class="sp-card-icon">
+                        <i class="fas fa-first-aid"></i>
+                    </div>
+                    <div class="sp-card-heading">
+                        <h3>Emergency Contact</h3>
+                        <p>Contact information for emergencies</p>
+                    </div>
+                </div>
+
+                <div class="sp-card-body">
+                    <div class="sp-info-grid">
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Contact Name</span>
+                            <div class="sp-info-value">
+                                <?= $display($staff['emergency_contact_name']) ?>
+                            </div>
+                        </div>
+
+                        <div class="sp-info-item">
+                            <span class="sp-info-label">Contact Phone</span>
+                            <div class="sp-info-value">
+                                <?= $display($staff['emergency_contact_phone']) ?>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </section>
+
+            <!-- INTERNAL NOTES -->
+            <section class="sp-card">
+                <div class="sp-card-header">
+                    <div class="sp-card-icon">
+                        <i class="fas fa-sticky-note"></i>
+                    </div>
+                    <div class="sp-card-heading">
+                        <h3>Internal Notes</h3>
+                        <p>Private staff-related notes</p>
+                    </div>
+                </div>
+
+                <div class="sp-card-body">
+                    <div class="sp-notes">
+                        <?= $display($staff['notes']) ?>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+
+        <!-- RIGHT COLUMN -->
+        <aside>
+
+            <!-- ROLE INFORMATION -->
+            <section class="sp-card">
+                <div class="sp-card-header">
+                    <div class="sp-card-icon">
+                        <i class="fas fa-user-shield"></i>
+                    </div>
+                    <div class="sp-card-heading">
+                        <h3>Role & Responsibilities</h3>
+                        <p>Assigned HotelLux system role</p>
+                    </div>
+                </div>
+
+                <div class="sp-card-body">
                     <div class="sp-role-card">
 
                         <div class="sp-role-top">
-
                             <div class="sp-role-icon">
                                 <i class="fas <?= $escape($roleInfo['icon']) ?>"></i>
                             </div>
@@ -995,12 +1181,10 @@ require_once __DIR__ . "/../../includes/header.php";
                                 <div class="sp-role-title">
                                     <?= $escape($roleInfo['label']) ?>
                                 </div>
-
                                 <div class="sp-role-subtitle">
                                     HotelLux Staff Role
                                 </div>
                             </div>
-
                         </div>
 
                         <p class="sp-role-description">
@@ -1012,93 +1196,71 @@ require_once __DIR__ . "/../../includes/header.php";
                         </span>
 
                     </div>
-
                 </div>
-
             </section>
-
-        </div>
-
-
-        <!-- RIGHT COLUMN -->
-        <aside>
 
             <!-- ACCOUNT OVERVIEW -->
             <section class="sp-card">
-
                 <div class="sp-card-header">
-
                     <div class="sp-card-icon">
                         <i class="fas fa-chart-pie"></i>
                     </div>
-
                     <div class="sp-card-heading">
                         <h3>Account Overview</h3>
                         <p>Current staff account information</p>
                     </div>
-
                 </div>
 
                 <div class="sp-card-body">
 
-                    <div class="sp-account-list">
+                    <div class="sp-account-row">
+                        <span class="sp-account-label">Record ID</span>
+                        <span class="sp-account-value">
+                            #<?= (int)$staff['id'] ?>
+                        </span>
+                    </div>
 
-                        <div class="sp-account-row">
-                            <span class="sp-account-label">Record ID</span>
-                            <span class="sp-account-value">
-                                #<?= (int)$staff['id'] ?>
-                            </span>
-                        </div>
+                    <div class="sp-account-row">
+                        <span class="sp-account-label">Staff ID</span>
+                        <span class="sp-account-value">
+                            <?= $display($staff['staff_id'], 'Not assigned') ?>
+                        </span>
+                    </div>
 
-                        <div class="sp-account-row">
-                            <span class="sp-account-label">Staff ID</span>
-                            <span class="sp-account-value">
-                                <?= $escape($staff['staff_id'] ?: 'Not assigned') ?>
-                            </span>
-                        </div>
+                    <div class="sp-account-row">
+                        <span class="sp-account-label">Account Status</span>
+                        <span class="sp-account-value <?= $isActive ? 'active-text' : 'inactive-text' ?>">
+                            <?= $isActive ? 'Active' : 'Inactive' ?>
+                        </span>
+                    </div>
 
-                        <div class="sp-account-row">
-                            <span class="sp-account-label">Account Status</span>
-                            <span class="sp-account-value <?= $isActive ? 'active-text' : 'inactive-text' ?>">
-                                <?= $isActive ? 'Active' : 'Inactive' ?>
-                            </span>
-                        </div>
+                    <div class="sp-account-row">
+                        <span class="sp-account-label">Assigned Role</span>
+                        <span class="sp-account-value">
+                            <?= $escape($roleInfo['label']) ?>
+                        </span>
+                    </div>
 
-                        <div class="sp-account-row">
-                            <span class="sp-account-label">Assigned Role</span>
-                            <span class="sp-account-value">
-                                <?= $escape($roleInfo['label']) ?>
-                            </span>
-                        </div>
-
-                        <div class="sp-account-row">
-                            <span class="sp-account-label">Registered On</span>
-                            <span class="sp-account-value">
-                                <?= $escape($joiningDate) ?>
-                            </span>
-                        </div>
-
+                    <div class="sp-account-row">
+                        <span class="sp-account-label">Registered On</span>
+                        <span class="sp-account-value">
+                            <?= $formatDate($staff['created_at']) ?>
+                        </span>
                     </div>
 
                 </div>
-
             </section>
-
 
             <!-- SECURITY INFORMATION -->
             <div class="sp-security-note">
-
                 <i class="fas fa-lock"></i>
-
                 <div>
                     <strong>Account Security</strong>
-
                     <p>
                         Password credentials are protected and are not
                         displayed in staff profile information.
                     </p>
                 </div>
-
             </div>
 
         </aside>

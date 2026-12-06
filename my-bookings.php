@@ -1,4 +1,3 @@
-
 <?php
 require_once("includes/config.php");
 
@@ -11,11 +10,14 @@ if (!isset($_SESSION['user_id'])) {
     exit();
 }
 
-$user_id = (int) $_SESSION['user_id'];
-
 date_default_timezone_set('Asia/Kolkata');
 
-/* FETCH BOOKINGS */
+$user_id = (int) $_SESSION['user_id'];
+
+/* =========================================
+   FETCH USER BOOKINGS
+========================================= */
+
 $query = "
 SELECT
     o.*,
@@ -43,8 +45,8 @@ if (!$stmt) {
 
 $stmt->bind_param("i", $user_id);
 $stmt->execute();
-$result = $stmt->get_result();
 
+$result = $stmt->get_result();
 $bookings = [];
 
 while ($booking = $result->fetch_assoc()) {
@@ -53,7 +55,10 @@ while ($booking = $result->fetch_assoc()) {
 
 $stmt->close();
 
-/* BOOKING SUMMARY */
+/* =========================================
+   BOOKING SUMMARY
+========================================= */
+
 $totalBookings = count($bookings);
 $confirmedBookings = 0;
 $cancelledBookings = 0;
@@ -61,6 +66,7 @@ $pendingBookings = 0;
 $expiredBookings = 0;
 
 foreach ($bookings as $booking) {
+
     $originalStatus = strtolower(
         trim($booking['booking_status'] ?? 'pending')
     );
@@ -85,27 +91,34 @@ include("includes/header.php");
 ?>
 
 <link rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap"
+rel="stylesheet">
 
 <style>
+
+/* =========================================
+   HOTEL LUX - MY RESERVATIONS PREMIUM UI
+========================================= */
+
 #hl-bookings {
-    --hl-ink: #202438;
-    --hl-muted: #85899a;
-    --hl-purple: #7656a8;
-    --hl-purple-dark: #5d408c;
-    --hl-purple-soft: #f3eff8;
-    --hl-border: #eceaf0;
-    --hl-surface: #ffffff;
-    --hl-bg: #f8f7fa;
+    --ink: #222337;
+    --muted: #85899a;
+    --purple: #7656a8;
+    --purple-dark: #5d408c;
+    --purple-light: #f4f0f9;
+    --border: #ebe9ef;
+    --surface: #ffffff;
+    --background: #f7f6f9;
 
     min-height: 80vh;
-    padding: 0 0 90px;
-    background: var(--hl-bg);
-    color: var(--hl-ink);
+    padding: 0 0 85px;
+    background: var(--background);
+    color: var(--ink);
     font-family: 'DM Sans', sans-serif;
 }
 
@@ -115,24 +128,32 @@ include("includes/header.php");
     box-sizing: border-box;
 }
 
-#hl-bookings .booking-container {
-    width: min(1280px, calc(100% - 56px));
-    margin: 0 auto;
-    padding-top: 58px;
+#hl-bookings a {
+    text-decoration: none;
 }
 
-/* PAGE HEADER */
+#hl-bookings button,
+#hl-bookings input,
+#hl-bookings textarea {
+    font-family: inherit;
+}
+
+#hl-bookings .container {
+    width: min(1280px, calc(100% - 56px));
+    margin: auto;
+    padding-top: 55px;
+}
+
+/* =========================================
+   HEADER
+========================================= */
 
 #hl-bookings .page-header {
     display: flex;
-    align-items: flex-end;
     justify-content: space-between;
-    gap: 30px;
+    align-items: flex-end;
+    gap: 25px;
     margin-bottom: 35px;
-}
-
-#hl-bookings .intro-content {
-    max-width: 650px;
 }
 
 #hl-bookings .eyebrow {
@@ -140,127 +161,120 @@ include("includes/header.php");
     align-items: center;
     gap: 9px;
     margin-bottom: 15px;
-    color: var(--hl-purple);
+    color: var(--purple);
     font-size: 10px;
     font-weight: 800;
-    letter-spacing: 2.3px;
+    letter-spacing: 2px;
     text-transform: uppercase;
 }
 
 #hl-bookings .eyebrow::before {
     content: "";
-    width: 24px;
+    width: 25px;
     height: 1px;
-    background: var(--hl-purple);
+    background: var(--purple);
 }
 
 #hl-bookings .page-title {
     margin: 0 0 12px;
-    color: var(--hl-ink);
     font-family: 'Playfair Display', serif;
-    font-size: clamp(37px, 4vw, 52px);
+    font-size: clamp(36px, 4vw, 51px);
     font-weight: 600;
-    letter-spacing: -1.3px;
     line-height: 1.12;
+    letter-spacing: -1px;
 }
 
 #hl-bookings .page-description {
-    max-width: 510px;
+    max-width: 520px;
     margin: 0;
-    color: var(--hl-muted);
+    color: var(--muted);
     font-size: 13px;
     line-height: 1.9;
 }
 
 #hl-bookings .browse-btn {
-    min-height: 48px;
+    min-height: 47px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 11px;
-    padding: 0 22px;
-    border: 1px solid var(--hl-ink);
+    gap: 10px;
+    padding: 0 21px;
+    border: 1px solid var(--ink);
     border-radius: 5px;
-    background: var(--hl-ink);
+    background: var(--ink);
     color: #fff;
     font-size: 11px;
     font-weight: 800;
-    letter-spacing: .35px;
-    text-decoration: none;
-    white-space: nowrap;
     transition: .25s ease;
+    white-space: nowrap;
 }
 
 #hl-bookings .browse-btn:hover {
-    border-color: var(--hl-purple);
-    background: var(--hl-purple);
+    border-color: var(--purple);
+    background: var(--purple);
     color: #fff;
     transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(91, 62, 137, .15);
+    box-shadow: 0 8px 20px rgba(91,62,137,.15);
 }
 
-/* OVERVIEW */
+/* =========================================
+   SUMMARY
+========================================= */
 
-#hl-bookings .overview-panel {
+#hl-bookings .overview {
     display: grid;
     grid-template-columns: 1.25fr repeat(4, 1fr);
-    margin-bottom: 27px;
     overflow: hidden;
-    border: 1px solid var(--hl-border);
-    border-radius: 9px;
+    margin-bottom: 25px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
     background: #fff;
-    box-shadow: 0 5px 25px rgba(31, 29, 48, .025);
+    box-shadow: 0 5px 24px rgba(31,29,48,.025);
 }
 
-#hl-bookings .overview-intro,
+#hl-bookings .overview-main,
 #hl-bookings .overview-item {
     min-width: 0;
-    min-height: 112px;
+    min-height: 110px;
     display: flex;
     align-items: center;
-    padding: 20px;
+    gap: 12px;
+    padding: 18px;
 }
 
-#hl-bookings .overview-intro {
-    gap: 13px;
+#hl-bookings .overview-main {
     background: #252438;
     color: #fff;
 }
 
-#hl-bookings .overview-main-icon {
-    width: 42px;
-    height: 42px;
-    flex: 0 0 42px;
+#hl-bookings .main-icon {
+    width: 43px;
+    height: 43px;
+    flex: 0 0 43px;
     display: grid;
     place-items: center;
     border: 1px solid rgba(255,255,255,.15);
     border-radius: 50%;
     color: #d7c5f0;
-    font-size: 16px;
 }
 
-#hl-bookings .overview-intro small {
+#hl-bookings .overview-main small {
     display: block;
     margin-bottom: 5px;
     color: #b9b4c9;
     font-size: 9px;
     font-weight: 700;
-    letter-spacing: 1.4px;
+    letter-spacing: 1px;
     text-transform: uppercase;
 }
 
-#hl-bookings .overview-intro strong {
-    display: block;
-    color: #fff;
+#hl-bookings .overview-main strong {
     font-size: 27px;
-    font-weight: 700;
     line-height: 1;
 }
 
 #hl-bookings .overview-item {
-    position: relative;
-    gap: 12px;
-    border-right: 1px solid var(--hl-border);
+    border-right: 1px solid var(--border);
 }
 
 #hl-bookings .overview-item:last-child {
@@ -274,8 +288,8 @@ include("includes/header.php");
     display: grid;
     place-items: center;
     border-radius: 50%;
-    background: #f5f2f9;
-    color: var(--hl-purple);
+    background: #f4f0f9;
+    color: var(--purple);
     font-size: 13px;
 }
 
@@ -297,74 +311,72 @@ include("includes/header.php");
 #hl-bookings .overview-item span {
     display: block;
     margin-bottom: 5px;
-    color: var(--hl-muted);
+    color: var(--muted);
     font-size: 10px;
     font-weight: 600;
-    line-height: 1.4;
 }
 
 #hl-bookings .overview-item strong {
     display: block;
-    color: var(--hl-ink);
     font-size: 23px;
     font-weight: 800;
-    line-height: 1;
 }
 
-/* PAYMENT NOTICE */
+/* =========================================
+   PAYMENT NOTICE
+========================================= */
 
-#hl-bookings .payment-notice {
+#hl-bookings .notice {
     display: flex;
     align-items: flex-start;
-    gap: 14px;
-    margin-bottom: 43px;
-    padding: 17px 20px;
+    gap: 13px;
+    margin-bottom: 38px;
+    padding: 16px 19px;
     border: 1px solid #eee5d4;
     border-left: 3px solid #bd9657;
     border-radius: 5px;
     background: #fffdf8;
 }
 
-#hl-bookings .payment-notice-icon {
-    width: 30px;
-    height: 30px;
-    flex: 0 0 30px;
+#hl-bookings .notice-icon {
+    width: 31px;
+    height: 31px;
+    flex: 0 0 31px;
     display: grid;
     place-items: center;
     border-radius: 50%;
     background: #f8f0e2;
     color: #a77a38;
-    font-size: 13px;
 }
 
-#hl-bookings .payment-notice strong {
+#hl-bookings .notice strong {
     display: block;
     margin-bottom: 5px;
     color: #6f532b;
     font-size: 11px;
-    font-weight: 800;
 }
 
-#hl-bookings .payment-notice p {
+#hl-bookings .notice p {
     margin: 0;
     color: #887b68;
     font-size: 11px;
-    line-height: 1.75;
+    line-height: 1.8;
 }
 
-/* SECTION HEADER */
+/* =========================================
+   SECTION HEADING
+========================================= */
 
 #hl-bookings .section-heading {
     display: flex;
-    align-items: flex-end;
     justify-content: space-between;
-    gap: 20px;
+    align-items: flex-end;
+    gap: 15px;
     margin-bottom: 20px;
 }
 
 #hl-bookings .section-heading h2 {
     margin: 0;
-    color: var(--hl-ink);
     font-family: 'Playfair Display', serif;
     font-size: 29px;
     font-weight: 600;
@@ -372,44 +384,119 @@ include("includes/header.php");
 
 #hl-bookings .section-subtitle {
     margin-top: 6px;
-    color: var(--hl-muted);
+    color: var(--muted);
     font-size: 11px;
 }
 
 #hl-bookings .booking-count {
     padding: 8px 12px;
-    border: 1px solid var(--hl-border);
+    border: 1px solid var(--border);
     border-radius: 4px;
     background: #fff;
     color: #666a7b;
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 800;
+    white-space: nowrap;
 }
 
-/* BOOKING GRID */
+/* =========================================
+   SEARCH AND FILTER
+========================================= */
+
+#hl-bookings .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    margin-bottom: 22px;
+}
+
+#hl-bookings .search-box {
+    position: relative;
+    width: min(340px, 100%);
+}
+
+#hl-bookings .search-box i {
+    position: absolute;
+    top: 50%;
+    left: 14px;
+    color: #999aaa;
+    font-size: 12px;
+    transform: translateY(-50%);
+}
+
+#hl-bookings .search-box input {
+    width: 100%;
+    height: 43px;
+    padding: 0 14px 0 38px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    outline: none;
+    background: #fff;
+    color: var(--ink);
+    font-size: 11px;
+    transition: .2s ease;
+}
+
+#hl-bookings .search-box input:focus {
+    border-color: var(--purple);
+    box-shadow: 0 0 0 3px rgba(118,86,168,.07);
+}
+
+#hl-bookings .filter-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+#hl-bookings .filter-btn {
+    min-height: 37px;
+    padding: 0 13px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: #fff;
+    color: #74788a;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+#hl-bookings .filter-btn:hover,
+#hl-bookings .filter-btn.active {
+    border-color: var(--purple);
+    background: var(--purple);
+    color: #fff;
+}
+
+/* =========================================
+   BOOKING GRID
+========================================= */
 
 #hl-bookings .booking-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 25px;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 24px;
 }
-
-/* BOOKING CARD */
 
 #hl-bookings .booking-card {
     min-width: 0;
     overflow: hidden;
     border: 1px solid #eae8ee;
     border-radius: 8px;
-    background: var(--hl-surface);
-    box-shadow: 0 5px 25px rgba(31, 29, 48, .035);
+    background: #fff;
+    box-shadow: 0 5px 25px rgba(31,29,48,.035);
     transition: transform .25s ease, box-shadow .25s ease;
 }
 
 #hl-bookings .booking-card:hover {
     transform: translateY(-3px);
-    box-shadow: 0 14px 35px rgba(31, 29, 48, .075);
+    box-shadow: 0 14px 35px rgba(31,29,48,.075);
 }
+
+/* =========================================
+   ROOM IMAGE
+========================================= */
 
 #hl-bookings .booking-image {
     height: 245px;
@@ -423,11 +510,11 @@ include("includes/header.php");
     height: 100%;
     display: block;
     object-fit: cover;
-    transition: transform .65s ease;
+    transition: transform .6s ease;
 }
 
 #hl-bookings .booking-card:hover .booking-image img {
-    transform: scale(1.045);
+    transform: scale(1.04);
 }
 
 #hl-bookings .image-overlay {
@@ -435,32 +522,28 @@ include("includes/header.php");
     inset: 0;
     background: linear-gradient(
         180deg,
-        rgba(15, 15, 25, .25) 0%,
+        rgba(15,15,25,.22),
         transparent 35%,
-        rgba(15, 15, 25, .48) 100%
+        rgba(15,15,25,.52)
     );
     pointer-events: none;
 }
 
 #hl-bookings .status-badge {
     position: absolute;
-    top: 17px;
-    right: 17px;
+    top: 16px;
+    right: 16px;
     display: inline-flex;
     align-items: center;
     gap: 7px;
     padding: 9px 12px;
-    border: 1px solid rgba(255,255,255,.45);
-    border-radius: 3px;
+    border: 1px solid rgba(255,255,255,.4);
+    border-radius: 4px;
     font-size: 9px;
     font-weight: 800;
-    letter-spacing: .65px;
+    letter-spacing: .5px;
     text-transform: uppercase;
     box-shadow: 0 3px 12px rgba(0,0,0,.08);
-}
-
-#hl-bookings .status-badge i {
-    font-size: 8px;
 }
 
 #hl-bookings .status-confirmed {
@@ -485,16 +568,18 @@ include("includes/header.php");
 
 #hl-bookings .booking-id {
     position: absolute;
-    bottom: 17px;
-    left: 20px;
+    bottom: 16px;
+    left: 19px;
     color: #fff;
     font-size: 10px;
     font-weight: 800;
-    letter-spacing: 1.2px;
+    letter-spacing: 1px;
     text-shadow: 0 2px 7px rgba(0,0,0,.5);
 }
 
-/* CARD BODY */
+/* =========================================
+   BOOKING BODY
+========================================= */
 
 #hl-bookings .booking-body {
     padding: 23px 24px 24px;
@@ -502,11 +587,11 @@ include("includes/header.php");
 
 #hl-bookings .room-name {
     margin: 0 0 8px;
-    color: var(--hl-ink);
     font-family: 'Playfair Display', serif;
-    font-size: 27px;
+    font-size: 26px;
     font-weight: 600;
     line-height: 1.25;
+    overflow-wrap: anywhere;
 }
 
 #hl-bookings .room-location {
@@ -514,24 +599,26 @@ include("includes/header.php");
     align-items: center;
     gap: 8px;
     margin-bottom: 20px;
-    color: var(--hl-muted);
+    color: var(--muted);
     font-size: 11px;
+    overflow-wrap: anywhere;
 }
 
 #hl-bookings .room-location i {
-    color: var(--hl-purple);
-    font-size: 11px;
+    color: var(--purple);
 }
 
-/* AMENITIES */
+/* =========================================
+   STAY INFORMATION
+========================================= */
 
 #hl-bookings .amenities {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--hl-border);
-    margin-bottom: 20px;
+    padding-bottom: 19px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 19px;
 }
 
 #hl-bookings .amenity {
@@ -548,30 +635,25 @@ include("includes/header.php");
 }
 
 #hl-bookings .amenity i {
-    color: var(--hl-purple);
-    font-size: 10px;
+    color: var(--purple);
 }
-
-/* RESERVATION DETAILS */
 
 #hl-bookings .details-heading {
     margin-bottom: 12px;
-    color: var(--hl-ink);
     font-size: 11px;
     font-weight: 800;
-    letter-spacing: .2px;
 }
 
 #hl-bookings .details-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2,minmax(0,1fr));
     gap: 9px;
     margin-bottom: 19px;
 }
 
 #hl-bookings .detail-item {
     min-width: 0;
-    padding: 13px 14px;
+    padding: 13px;
     border: 1px solid #efedf2;
     border-radius: 4px;
     background: #faf9fb;
@@ -583,19 +665,21 @@ include("includes/header.php");
     color: #999aaa;
     font-size: 9px;
     font-weight: 800;
-    letter-spacing: .8px;
+    letter-spacing: .7px;
     text-transform: uppercase;
 }
 
 #hl-bookings .detail-value {
     display: block;
-    overflow-wrap: anywhere;
-    color: var(--hl-ink);
+    color: var(--ink);
     font-size: 12px;
     font-weight: 700;
+    overflow-wrap: anywhere;
 }
 
-/* PRICE */
+/* =========================================
+   PRICE
+========================================= */
 
 #hl-bookings .price-row {
     display: flex;
@@ -603,22 +687,22 @@ include("includes/header.php");
     justify-content: space-between;
     gap: 12px;
     padding: 17px 0;
-    border-top: 1px solid var(--hl-border);
-    border-bottom: 1px solid var(--hl-border);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
     margin-bottom: 18px;
 }
 
 #hl-bookings .price-label {
     display: block;
     margin-bottom: 5px;
-    color: var(--hl-muted);
+    color: var(--muted);
     font-size: 10px;
     font-weight: 600;
 }
 
 #hl-bookings .price-amount {
-    color: var(--hl-purple);
-    font-size: 26px;
+    color: var(--purple);
+    font-size: 25px;
     font-weight: 800;
     letter-spacing: -.5px;
 }
@@ -630,7 +714,9 @@ include("includes/header.php");
     text-align: right;
 }
 
-/* ACTIONS */
+/* =========================================
+   ACTION BUTTONS
+========================================= */
 
 #hl-bookings .actions {
     display: flex;
@@ -644,26 +730,23 @@ include("includes/header.php");
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 9px;
+    gap: 8px;
     padding: 10px 13px;
     border: 1px solid transparent;
     border-radius: 4px;
     font-size: 10px;
     font-weight: 800;
-    letter-spacing: .2px;
-    text-align: center;
-    text-decoration: none;
     cursor: pointer;
     transition: .2s ease;
 }
 
 #hl-bookings .invoice-btn {
-    background: var(--hl-ink);
+    background: var(--ink);
     color: #fff;
 }
 
 #hl-bookings .invoice-btn:hover {
-    background: var(--hl-purple);
+    background: var(--purple);
     color: #fff;
 }
 
@@ -678,11 +761,13 @@ include("includes/header.php");
     background: #fff5f4;
 }
 
-/* REVIEW FORM */
+/* =========================================
+   REVIEW FORM
+========================================= */
 
 #hl-bookings .review-form {
     margin-top: 20px;
-    padding: 20px;
+    padding: 19px;
     border: 1px solid #eae4f0;
     border-radius: 5px;
     background: #fcfaff;
@@ -690,7 +775,6 @@ include("includes/header.php");
 
 #hl-bookings .review-heading {
     margin-bottom: 6px;
-    color: var(--hl-ink);
     font-family: 'Playfair Display', serif;
     font-size: 19px;
     font-weight: 600;
@@ -698,7 +782,7 @@ include("includes/header.php");
 
 #hl-bookings .review-description {
     margin-bottom: 13px;
-    color: var(--hl-muted);
+    color: var(--muted);
     font-size: 10px;
     line-height: 1.7;
 }
@@ -711,54 +795,50 @@ include("includes/header.php");
 }
 
 #hl-bookings .star-rating span {
-    display: inline-block;
     color: #d9d7df;
     font-size: 27px;
     line-height: 1;
     cursor: pointer;
-    transition: transform .15s ease, color .15s ease;
-}
-
-#hl-bookings .star-rating span:hover {
-    transform: scale(1.12);
+    transition: .15s ease;
 }
 
 #hl-bookings .star-rating span.selected {
     color: #dca83e;
 }
 
+#hl-bookings .star-rating span:hover {
+    transform: scale(1.12);
+}
+
 #hl-bookings .star-rating span:focus-visible {
-    outline: 2px solid var(--hl-purple);
+    outline: 2px solid var(--purple);
     outline-offset: 4px;
-    border-radius: 3px;
 }
 
 #hl-bookings .review-textarea {
-    display: block;
     width: 100%;
     min-height: 105px;
+    display: block;
     padding: 13px;
     border: 1px solid #e7e3eb;
     border-radius: 4px;
     outline: none;
     background: #fff;
-    color: var(--hl-ink);
-    font-family: 'DM Sans', sans-serif;
+    color: var(--ink);
     font-size: 11px;
     line-height: 1.7;
     resize: vertical;
-    transition: .2s ease;
 }
 
 #hl-bookings .review-textarea:focus {
-    border-color: var(--hl-purple);
+    border-color: var(--purple);
     box-shadow: 0 0 0 3px rgba(118,86,168,.08);
 }
 
 #hl-bookings .review-footer {
     display: flex;
-    align-items: center;
     justify-content: space-between;
+    align-items: center;
     gap: 12px;
     margin-top: 12px;
 }
@@ -773,9 +853,8 @@ include("includes/header.php");
     padding: 0 16px;
     border: 0;
     border-radius: 4px;
-    background: var(--hl-purple);
+    background: var(--purple);
     color: #fff;
-    font-family: 'DM Sans', sans-serif;
     font-size: 10px;
     font-weight: 800;
     cursor: pointer;
@@ -783,7 +862,7 @@ include("includes/header.php");
 }
 
 #hl-bookings .submit-review-btn:hover {
-    background: var(--hl-purple-dark);
+    background: var(--purple-dark);
 }
 
 #hl-bookings .submit-review-btn:disabled {
@@ -791,7 +870,9 @@ include("includes/header.php");
     cursor: not-allowed;
 }
 
-/* SAVED REVIEW */
+/* =========================================
+   SAVED REVIEW
+========================================= */
 
 #hl-bookings .rating-result {
     display: flex;
@@ -810,21 +891,20 @@ include("includes/header.php");
 #hl-bookings .saved-review {
     margin-top: 13px;
     padding: 17px;
-    border: 1px solid var(--hl-border);
+    border: 1px solid var(--border);
     border-radius: 4px;
     background: #faf9fb;
 }
 
 #hl-bookings .saved-review-title {
     margin-bottom: 9px;
-    color: var(--hl-ink);
     font-size: 11px;
     font-weight: 800;
 }
 
 #hl-bookings .saved-review-title i {
     margin-right: 5px;
-    color: var(--hl-purple);
+    color: var(--purple);
 }
 
 #hl-bookings .saved-review-stars {
@@ -843,21 +923,23 @@ include("includes/header.php");
 
 #hl-bookings .saved-review-date {
     padding-top: 10px;
-    border-top: 1px solid var(--hl-border);
+    border-top: 1px solid var(--border);
     margin-top: 12px;
     color: #999aaa;
     font-size: 9px;
 }
 
-/* EMPTY STATE */
+/* =========================================
+   EMPTY STATE
+========================================= */
 
 #hl-bookings .empty-state {
-    padding: 85px 25px;
-    border: 1px solid var(--hl-border);
+    padding: 75px 25px;
+    border: 1px solid var(--border);
     border-radius: 7px;
     background: #fff;
     text-align: center;
-    box-shadow: 0 5px 25px rgba(31, 29, 48, .025);
+    box-shadow: 0 5px 25px rgba(31,29,48,.025);
 }
 
 #hl-bookings .empty-icon {
@@ -868,23 +950,22 @@ include("includes/header.php");
     margin: 0 auto 22px;
     border: 1px solid #e9e0f1;
     border-radius: 50%;
-    background: var(--hl-purple-soft);
-    color: var(--hl-purple);
+    background: var(--purple-light);
+    color: var(--purple);
     font-size: 24px;
 }
 
 #hl-bookings .empty-state h2 {
     margin: 0 0 10px;
-    color: var(--hl-ink);
     font-family: 'Playfair Display', serif;
-    font-size: 32px;
+    font-size: 31px;
     font-weight: 600;
 }
 
 #hl-bookings .empty-state p {
-    max-width: 400px;
+    max-width: 410px;
     margin: 0 auto 24px;
-    color: var(--hl-muted);
+    color: var(--muted);
     font-size: 12px;
     line-height: 1.8;
 }
@@ -893,14 +974,52 @@ include("includes/header.php");
     display: inline-flex;
 }
 
-/* RESPONSIVE */
+/* =========================================
+   NO SEARCH RESULTS
+========================================= */
+
+#hl-bookings .no-results {
+    display: none;
+    padding: 45px 20px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    text-align: center;
+}
+
+#hl-bookings .no-results i {
+    margin-bottom: 13px;
+    color: var(--purple);
+    font-size: 26px;
+}
+
+#hl-bookings .no-results h3 {
+    margin: 0 0 7px;
+    font-family: 'Playfair Display', serif;
+    font-size: 22px;
+}
+
+#hl-bookings .no-results p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+#hl-bookings .booking-card.hidden {
+    display: none;
+}
+
+/* =========================================
+   RESPONSIVE
+========================================= */
 
 @media (max-width: 1100px) {
-    #hl-bookings .overview-panel {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+
+    #hl-bookings .overview {
+        grid-template-columns: repeat(4,minmax(0,1fr));
     }
 
-    #hl-bookings .overview-intro {
+    #hl-bookings .overview-main {
         grid-column: 1 / -1;
         min-height: 85px;
     }
@@ -911,6 +1030,7 @@ include("includes/header.php");
 }
 
 @media (max-width: 900px) {
+
     #hl-bookings .booking-grid {
         grid-template-columns: 1fr;
     }
@@ -921,43 +1041,44 @@ include("includes/header.php");
 }
 
 @media (max-width: 650px) {
+
     #hl-bookings {
         padding-bottom: 55px;
     }
 
-    #hl-bookings .booking-container {
+    #hl-bookings .container {
         width: calc(100% - 28px);
-        padding-top: 35px;
+        padding-top: 34px;
     }
 
     #hl-bookings .page-header {
         align-items: stretch;
         flex-direction: column;
-        gap: 20px;
+        gap: 19px;
         margin-bottom: 25px;
     }
 
     #hl-bookings .page-title {
-        font-size: 38px;
+        font-size: 37px;
     }
 
     #hl-bookings .browse-btn {
         width: 100%;
     }
 
-    #hl-bookings .overview-panel {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+    #hl-bookings .overview {
+        grid-template-columns: repeat(2,minmax(0,1fr));
     }
 
-    #hl-bookings .overview-intro {
+    #hl-bookings .overview-main {
         grid-column: 1 / -1;
         min-height: 80px;
     }
 
     #hl-bookings .overview-item {
         min-height: 88px;
-        padding: 13px 12px;
-        border-bottom: 1px solid var(--hl-border);
+        padding: 12px;
+        border-bottom: 1px solid var(--border);
     }
 
     #hl-bookings .overview-item:nth-child(3) {
@@ -984,13 +1105,36 @@ include("includes/header.php");
         font-size: 9px;
     }
 
-    #hl-bookings .payment-notice {
-        margin-bottom: 30px;
-        padding: 14px;
+    #hl-bookings .notice {
+        margin-bottom: 28px;
+        padding: 13px;
+    }
+
+    #hl-bookings .section-heading {
+        align-items: flex-start;
     }
 
     #hl-bookings .section-heading h2 {
         font-size: 25px;
+    }
+
+    #hl-bookings .toolbar {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    #hl-bookings .search-box {
+        width: 100%;
+    }
+
+    #hl-bookings .filter-list {
+        display: grid;
+        grid-template-columns: repeat(3,minmax(0,1fr));
+    }
+
+    #hl-bookings .filter-btn {
+        padding: 0 6px;
+        font-size: 9px;
     }
 
     #hl-bookings .booking-grid {
@@ -1002,7 +1146,7 @@ include("includes/header.php");
     }
 
     #hl-bookings .booking-body {
-        padding: 19px 17px;
+        padding: 19px 16px;
     }
 
     #hl-bookings .room-name {
@@ -1044,11 +1188,38 @@ include("includes/header.php");
     }
 
     #hl-bookings .empty-state {
-        padding: 55px 18px;
+        padding: 50px 17px;
+    }
+}
+
+@media (max-width: 360px) {
+
+    #hl-bookings .overview-item {
+        gap: 7px;
+        padding: 9px;
+    }
+
+    #hl-bookings .overview-icon {
+        width: 27px;
+        height: 27px;
+        flex-basis: 27px;
+    }
+
+    #hl-bookings .overview-item strong {
+        font-size: 18px;
+    }
+
+    #hl-bookings .booking-body {
+        padding: 16px 12px;
+    }
+
+    #hl-bookings .price-note {
+        font-size: 9px;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
+
     #hl-bookings *,
     #hl-bookings *::before,
     #hl-bookings *::after {
@@ -1056,488 +1227,800 @@ include("includes/header.php");
         transition-duration: .01ms !important;
     }
 }
+
 </style>
 
+
 <div id="hl-bookings">
-    <div class="booking-container">
 
-        <!-- PAGE HEADER -->
-        <header class="page-header">
-            <div class="intro-content">
-                <span class="eyebrow">HOTELLUX · GUEST PORTAL</span>
-                <h1 class="page-title">My Reservations</h1>
-                <p class="page-description">
-                    Manage your bookings, track reservation status, and review your stays.
-                </p>
-            </div>
+<div class="container">
 
-            <a href="rooms.php" class="browse-btn">
-                <i class="fa-solid fa-arrow-right"></i>
-                Explore Our Rooms
-            </a>
-        </header>
+    <!-- PAGE HEADER -->
 
-        <!-- BOOKING OVERVIEW -->
-        <section class="overview-panel">
+    <header class="page-header">
 
-            <div class="overview-intro">
-                <div class="overview-main-icon">
-                    <i class="fa-solid fa-calendar-check"></i>
-                </div>
-                <div>
-                    <small>Reservation Overview</small>
-                    <strong><?php echo $totalBookings; ?></strong>
-                </div>
-            </div>
+        <div>
 
-            <div class="overview-item confirmed">
-                <div class="overview-icon">
-                    <i class="fa-solid fa-check"></i>
-                </div>
-                <div>
-                    <span>Confirmed</span>
-                    <strong><?php echo $confirmedBookings; ?></strong>
-                </div>
-            </div>
+            <span class="eyebrow">HOTELLUX · GUEST PORTAL</span>
 
-            <div class="overview-item pending">
-                <div class="overview-icon">
-                    <i class="fa-solid fa-clock"></i>
-                </div>
-                <div>
-                    <span>Pending</span>
-                    <strong><?php echo $pendingBookings; ?></strong>
-                </div>
-            </div>
+            <h1 class="page-title">My Reservations</h1>
 
-            <div class="overview-item cancelled">
-                <div class="overview-icon">
-                    <i class="fa-solid fa-ban"></i>
-                </div>
-                <div>
-                    <span>Cancelled</span>
-                    <strong><?php echo $cancelledBookings; ?></strong>
-                </div>
-            </div>
+            <p class="page-description">
+                Your personal space to manage reservations,
+                track booking status and share your stay experience.
+            </p>
 
-            <div class="overview-item">
-                <div class="overview-icon">
-                    <i class="fa-solid fa-hourglass-end"></i>
-                </div>
-                <div>
-                    <span>Expired</span>
-                    <strong><?php echo $expiredBookings; ?></strong>
-                </div>
-            </div>
-
-        </section>
-
-        <!-- PAYMENT NOTICE -->
-        <div class="payment-notice">
-            <div class="payment-notice-icon">
-                <i class="fa-solid fa-circle-info"></i>
-            </div>
-            <div>
-                <strong>Reservation and payment information</strong>
-                <p>
-                    Pending reservations have a 15-minute payment window.
-                    If payment is not completed within that time, the booking
-                    will be displayed as Expired. Expired reservations remain
-                    visible in your booking history.
-                </p>
-            </div>
         </div>
 
-        <!-- RESERVATIONS -->
-        <section class="reservations-section">
+        <a href="rooms.php" class="browse-btn">
+            <i class="fa-solid fa-arrow-right"></i>
+            Explore Our Rooms
+        </a>
 
-            <div class="section-heading">
-                <div>
-                    <h2>Booking History</h2>
-                    <div class="section-subtitle">
-                        All your HotelLux reservations in one place
-                    </div>
-                </div>
+    </header>
 
-                <span class="booking-count">
-                    <?php echo $totalBookings; ?>
-                    <?php echo $totalBookings === 1 ? 'RESERVATION' : 'RESERVATIONS'; ?>
-                </span>
+
+    <!-- BOOKING SUMMARY -->
+
+    <section class="overview">
+
+        <div class="overview-main">
+
+            <div class="main-icon">
+                <i class="fa-solid fa-calendar-check"></i>
             </div>
 
-            <?php if ($totalBookings > 0): ?>
-
-                <div class="booking-grid">
-
-                    <?php foreach ($bookings as $row):
-
-                        $originalStatus = strtolower(
-                            trim($row['booking_status'] ?? 'pending')
-                        );
-
-                        $isExpired = (
-                            $originalStatus === 'pending' &&
-                            (int) ($row['pending_expired'] ?? 0) === 1
-                        );
-
-                        if ($isExpired) {
-                            $status = 'expired';
-                        } else {
-                            $status = $originalStatus;
-                        }
-
-                        if ($status === 'confirmed') {
-                            $statusClass = 'status-confirmed';
-                            $statusIcon = 'fa-circle-check';
-                            $statusLabel = 'Confirmed';
-                        } elseif ($status === 'cancelled') {
-                            $statusClass = 'status-cancelled';
-                            $statusIcon = 'fa-circle-xmark';
-                            $statusLabel = 'Cancelled';
-                        } elseif ($status === 'expired') {
-                            $statusClass = 'status-expired';
-                            $statusIcon = 'fa-hourglass-end';
-                            $statusLabel = 'Expired';
-                        } elseif ($status === 'pending') {
-                            $statusClass = 'status-pending';
-                            $statusIcon = 'fa-clock';
-                            $statusLabel = 'Payment Pending';
-                        } else {
-                            $statusClass = 'status-expired';
-                            $statusIcon = 'fa-circle-question';
-                            $statusLabel = ucfirst($status);
-                        }
-
-                        /* IMAGE PATH */
-                        $image = trim($row['image'] ?? '');
-
-                        if ($image !== '' && preg_match('/^https?:\/\//i', $image)) {
-                            $finalImage = $image;
-                        } elseif (strpos($image, 'uploads/') === 0) {
-                            $finalImage = $image;
-                        } elseif ($image !== '') {
-                            $finalImage = 'uploads/rooms/' . $image;
-                        } else {
-                            $finalImage = 'uploads/rooms/Standard-Room.jpg';
-                        }
-
-                        $roomName = $row['name'] ?? 'Hotel Room';
-                        $location = $row['location'] ?? 'Location not available';
-
-                        $bookingDate = $row['booking_date'] ?? '';
-                        $checkOut = $row['check_out'] ?? '';
-                        $bookingTime = $row['booking_time'] ?? '';
-
-                        $bookingId = (int) $row['id'];
-                        $amount = (float) ($row['amount'] ?? 0);
-
-                        $rating = (int) ($row['rating'] ?? 0);
-                        $rating = max(0, min(5, $rating));
-
-                        $review = trim($row['review'] ?? '');
-                        $reviewDate = $row['review_date'] ?? '';
-
-                        $hasReview = ($review !== '' && $rating > 0);
-
-                    ?>
-
-                        <article class="booking-card">
-
-                            <!-- ROOM IMAGE -->
-                            <div class="booking-image">
-
-                                <img
-                                    src="<?php echo htmlspecialchars($finalImage, ENT_QUOTES, 'UTF-8'); ?>"
-                                    alt="<?php echo htmlspecialchars($roomName, ENT_QUOTES, 'UTF-8'); ?>"
-                                    loading="lazy"
-                                    onerror="this.onerror=null;this.src='uploads/rooms/Standard-Room.jpg';"
-                                >
-
-                                <div class="image-overlay"></div>
-
-                                <div class="status-badge <?php echo $statusClass; ?>">
-                                    <i class="fa-solid <?php echo $statusIcon; ?>"></i>
-                                    <?php echo htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8'); ?>
-                                </div>
-
-                                <div class="booking-id">
-                                    HOTEL LUX &nbsp; / &nbsp; BOOKING #<?php echo $bookingId; ?>
-                                </div>
-
-                            </div>
-
-                            <!-- BOOKING INFORMATION -->
-                            <div class="booking-body">
-
-                                <h3 class="room-name">
-                                    <?php echo htmlspecialchars($roomName, ENT_QUOTES, 'UTF-8'); ?>
-                                </h3>
-
-                                <div class="room-location">
-                                    <i class="fa-solid fa-location-dot"></i>
-                                    <?php echo htmlspecialchars($location, ENT_QUOTES, 'UTF-8'); ?>
-                                </div>
-
-                                <!-- AMENITIES -->
-                                <div class="amenities">
-                                    <span class="amenity">
-                                        <i class="fa-solid fa-wifi"></i>
-                                        WiFi
-                                    </span>
-
-                                    <span class="amenity">
-                                        <i class="fa-solid fa-snowflake"></i>
-                                        Air Conditioning
-                                    </span>
-
-                                    <span class="amenity">
-                                        <i class="fa-solid fa-mug-hot"></i>
-                                        Breakfast
-                                    </span>
-                                </div>
-
-                                <!-- DETAILS -->
-                                <div class="details-heading">
-                                    Reservation Details
-                                </div>
-
-                                <div class="details-grid">
-
-                                    <div class="detail-item">
-                                        <span class="detail-label">Check-in</span>
-                                        <span class="detail-value">
-                                            <?php
-                                            echo $bookingDate
-                                                ? date('d M Y', strtotime($bookingDate))
-                                                : '—';
-                                            ?>
-                                        </span>
-                                    </div>
-
-                                    <div class="detail-item">
-                                        <span class="detail-label">Check-out</span>
-                                        <span class="detail-value">
-                                            <?php
-                                            echo $checkOut
-                                                ? date('d M Y', strtotime($checkOut))
-                                                : '—';
-                                            ?>
-                                        </span>
-                                    </div>
-
-                                    <div class="detail-item">
-                                        <span class="detail-label">Booking Time</span>
-                                        <span class="detail-value">
-                                            <?php
-                                            echo htmlspecialchars(
-                                                $bookingTime ?: '—',
-                                                ENT_QUOTES,
-                                                'UTF-8'
-                                            );
-                                            ?>
-                                        </span>
-                                    </div>
-
-                                    <div class="detail-item">
-                                        <span class="detail-label">Booking ID</span>
-                                        <span class="detail-value">
-                                            #<?php echo $bookingId; ?>
-                                        </span>
-                                    </div>
-
-                                </div>
-
-                                <!-- PRICE -->
-                                <div class="price-row">
-                                    <div>
-                                        <span class="price-label">Total Booking Amount</span>
-                                        <span class="price-amount">
-                                            ₹<?php echo number_format($amount, 2); ?>
-                                        </span>
-                                    </div>
-
-                                    <div class="price-note">
-                                        Amount recorded<br>
-                                        for this reservation
-                                    </div>
-                                </div>
-
-                                <!-- ACTIONS -->
-                                <div class="actions">
-
-                                    <a
-                                        href="invoice.php?id=<?php echo $bookingId; ?>"
-                                        class="action-btn invoice-btn"
-                                    >
-                                        <i class="fa-solid fa-file-invoice"></i>
-                                        View Invoice
-                                    </a>
-
-                                    <?php if ($status === 'confirmed'): ?>
-
-                                        <a
-                                            href="javascript:void(0)"
-                                            class="action-btn cancel-btn cancel-booking-btn"
-                                            data-id="<?php echo $bookingId; ?>"
-                                        >
-                                            <i class="fa-solid fa-xmark"></i>
-                                            Cancel Booking
-                                        </a>
-
-                                    <?php endif; ?>
-
-                                </div>
-
-                                <!-- GUEST REVIEW -->
-                                <?php if ($hasReview): ?>
-
-                                    <div class="rating-result">
-                                        <i class="fa-solid fa-star"></i>
-                                        Your Rating: <?php echo $rating; ?>/5
-                                    </div>
-
-                                    <div class="saved-review">
-
-                                        <div class="saved-review-title">
-                                            <i class="fa-solid fa-quote-left"></i>
-                                            Your Submitted Feedback
-                                        </div>
-
-                                        <div class="saved-review-stars">
-                                            <?php echo str_repeat('★', $rating); ?>
-                                            <?php echo str_repeat('☆', 5 - $rating); ?>
-                                        </div>
-
-                                        <div class="saved-review-text">
-                                            <?php
-                                            echo nl2br(
-                                                htmlspecialchars(
-                                                    $review,
-                                                    ENT_QUOTES,
-                                                    'UTF-8'
-                                                )
-                                            );
-                                            ?>
-                                        </div>
-
-                                        <?php if (!empty($reviewDate)): ?>
-                                            <div class="saved-review-date">
-                                                Submitted on
-                                                <?php echo date('d M Y', strtotime($reviewDate)); ?>
-                                            </div>
-                                        <?php endif; ?>
-
-                                    </div>
-
-                                <?php elseif ($status === 'confirmed'): ?>
-
-                                    <div class="review-form">
-
-                                        <div class="review-heading">
-                                            <?php
-                                            echo $rating > 0
-                                                ? 'Complete Your Guest Review'
-                                                : 'Share Your Experience';
-                                            ?>
-                                        </div>
-
-                                        <div class="review-description">
-                                            <?php if ($rating > 0): ?>
-                                                Your star rating is already saved.
-                                                Add your written feedback to complete your review.
-                                            <?php else: ?>
-                                                Tell us about your stay, room comfort
-                                                and overall experience at HotelLux.
-                                            <?php endif; ?>
-                                        </div>
-
-                                        <div
-                                            class="star-rating ajax-rating"
-                                            data-id="<?php echo $bookingId; ?>"
-                                            data-current-rating="<?php echo $rating; ?>"
-                                            role="group"
-                                            aria-label="Rate your stay"
-                                        >
-                                            <?php for ($i = 1; $i <= 5; $i++): ?>
-                                                <span
-                                                    data-value="<?php echo $i; ?>"
-                                                    class="<?php echo $i <= $rating ? 'selected' : ''; ?>"
-                                                    role="button"
-                                                    tabindex="0"
-                                                    aria-label="<?php echo $i; ?> stars"
-                                                >★</span>
-                                            <?php endfor; ?>
-                                        </div>
-
-                                        <textarea
-                                            class="review-textarea"
-                                            maxlength="1000"
-                                            minlength="10"
-                                            placeholder="Write your experience here (minimum 10 characters)..."
-                                            aria-label="Write your guest feedback"
-                                        ></textarea>
-
-                                        <div class="review-footer">
-                                            <span class="review-counter">
-                                                <span class="character-count">0</span>/1000
-                                            </span>
-
-                                            <button
-                                                type="button"
-                                                class="submit-review-btn"
-                                                disabled
-                                            >
-                                                Submit Feedback
-                                                <i class="fa-solid fa-arrow-right"></i>
-                                            </button>
-                                        </div>
-
-                                    </div>
-
-                                <?php endif; ?>
-
-                            </div>
-                        </article>
-
-                    <?php endforeach; ?>
-
-                </div>
-
-            <?php else: ?>
-
-                <!-- EMPTY STATE -->
-                <div class="empty-state">
-
-                    <div class="empty-icon">
-                        <i class="fa-solid fa-calendar-xmark"></i>
-                    </div>
-
-                    <h2>Your Next Stay Awaits</h2>
-
-                    <p>
-                        You haven't made a reservation with HotelLux yet.
-                        Discover our rooms and find the perfect space
-                        for your next stay.
-                    </p>
-
-                    <a href="rooms.php" class="browse-btn">
-                        <i class="fa-solid fa-bed"></i>
-                        Explore Available Rooms
-                    </a>
-
-                </div>
-
-            <?php endif; ?>
-
-        </section>
+            <div>
+                <small>Total Reservations</small>
+                <strong><?php echo $totalBookings; ?></strong>
+            </div>
+
+        </div>
+
+
+        <div class="overview-item confirmed">
+
+            <div class="overview-icon">
+                <i class="fa-solid fa-check"></i>
+            </div>
+
+            <div>
+                <span>Confirmed</span>
+                <strong><?php echo $confirmedBookings; ?></strong>
+            </div>
+
+        </div>
+
+
+        <div class="overview-item pending">
+
+            <div class="overview-icon">
+                <i class="fa-solid fa-clock"></i>
+            </div>
+
+            <div>
+                <span>Pending</span>
+                <strong><?php echo $pendingBookings; ?></strong>
+            </div>
+
+        </div>
+
+
+        <div class="overview-item cancelled">
+
+            <div class="overview-icon">
+                <i class="fa-solid fa-ban"></i>
+            </div>
+
+            <div>
+                <span>Cancelled</span>
+                <strong><?php echo $cancelledBookings; ?></strong>
+            </div>
+
+        </div>
+
+
+        <div class="overview-item">
+
+            <div class="overview-icon">
+                <i class="fa-solid fa-hourglass-end"></i>
+            </div>
+
+            <div>
+                <span>Expired</span>
+                <strong><?php echo $expiredBookings; ?></strong>
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- PAYMENT INFORMATION -->
+
+    <div class="notice">
+
+        <div class="notice-icon">
+            <i class="fa-solid fa-circle-info"></i>
+        </div>
+
+        <div>
+
+            <strong>Reservation and payment information</strong>
+
+            <p>
+                Pending reservations have a 15-minute payment window.
+                If payment is not completed within that time, the booking
+                will be displayed as Expired. Expired reservations remain
+                visible in your booking history.
+            </p>
+
+        </div>
 
     </div>
+
+
+    <!-- BOOKING HISTORY -->
+
+    <section>
+
+        <div class="section-heading">
+
+            <div>
+
+                <h2>Booking History</h2>
+
+                <div class="section-subtitle">
+                    All your HotelLux reservations in one place
+                </div>
+
+            </div>
+
+            <span class="booking-count">
+                <?php echo $totalBookings; ?>
+                <?php echo $totalBookings === 1 ? 'RESERVATION' : 'RESERVATIONS'; ?>
+            </span>
+
+        </div>
+
+
+        <?php if ($totalBookings > 0): ?>
+
+
+        <!-- SEARCH AND FILTER -->
+
+        <div class="toolbar">
+
+            <div class="search-box">
+
+                <i class="fa-solid fa-magnifying-glass"></i>
+
+                <input
+                    type="search"
+                    id="bookingSearch"
+                    placeholder="Search room or booking ID..."
+                    aria-label="Search bookings"
+                >
+
+            </div>
+
+
+            <div class="filter-list">
+
+                <button type="button"
+                        class="filter-btn active"
+                        data-filter="all">
+                    All
+                </button>
+
+                <button type="button"
+                        class="filter-btn"
+                        data-filter="confirmed">
+                    Confirmed
+                </button>
+
+                <button type="button"
+                        class="filter-btn"
+                        data-filter="pending">
+                    Pending
+                </button>
+
+                <button type="button"
+                        class="filter-btn"
+                        data-filter="cancelled">
+                    Cancelled
+                </button>
+
+                <button type="button"
+                        class="filter-btn"
+                        data-filter="expired">
+                    Expired
+                </button>
+
+            </div>
+
+        </div>
+
+
+        <!-- BOOKING CARDS -->
+
+        <div class="booking-grid" id="bookingGrid">
+
+
+        <?php foreach ($bookings as $row):
+
+            $originalStatus = strtolower(
+                trim($row['booking_status'] ?? 'pending')
+            );
+
+            $isExpired = (
+                $originalStatus === 'pending' &&
+                (int) ($row['pending_expired'] ?? 0) === 1
+            );
+
+            $status = $isExpired ? 'expired' : $originalStatus;
+
+            switch ($status) {
+
+                case 'confirmed':
+                    $statusClass = 'status-confirmed';
+                    $statusIcon = 'fa-circle-check';
+                    $statusLabel = 'Confirmed';
+                    break;
+
+                case 'cancelled':
+                    $statusClass = 'status-cancelled';
+                    $statusIcon = 'fa-circle-xmark';
+                    $statusLabel = 'Cancelled';
+                    break;
+
+                case 'expired':
+                    $statusClass = 'status-expired';
+                    $statusIcon = 'fa-hourglass-end';
+                    $statusLabel = 'Expired';
+                    break;
+
+                case 'pending':
+                    $statusClass = 'status-pending';
+                    $statusIcon = 'fa-clock';
+                    $statusLabel = 'Payment Pending';
+                    break;
+
+                default:
+                    $statusClass = 'status-expired';
+                    $statusIcon = 'fa-circle-question';
+                    $statusLabel = ucfirst($status);
+                    break;
+            }
+
+
+            /* IMAGE PATH */
+
+            $image = trim($row['image'] ?? '');
+
+            if ($image !== '' && preg_match('/^https?:\/\//i', $image)) {
+
+                $finalImage = $image;
+
+            } elseif (strpos($image, 'uploads/') === 0) {
+
+                $finalImage = $image;
+
+            } elseif ($image !== '') {
+
+                $finalImage = 'uploads/rooms/' . $image;
+
+            } else {
+
+                $finalImage = 'uploads/rooms/Standard-Room.jpg';
+
+            }
+
+
+            $roomName = $row['name'] ?? 'Hotel Room';
+            $location = $row['location'] ?? 'Location not available';
+
+            $bookingDate = $row['booking_date'] ?? '';
+            $checkOut = $row['check_out'] ?? '';
+            $bookingTime = $row['booking_time'] ?? '';
+
+            $bookingId = (int) $row['id'];
+            $amount = (float) ($row['amount'] ?? 0);
+
+            $rating = (int) ($row['rating'] ?? 0);
+            $rating = max(0, min(5, $rating));
+
+            $review = trim($row['review'] ?? '');
+            $reviewDate = $row['review_date'] ?? '';
+
+            $hasReview = ($review !== '' && $rating > 0);
+
+            $searchText = strtolower(
+                $roomName . ' ' . $location . ' ' . $bookingId
+            );
+
+        ?>
+
+
+        <article
+            class="booking-card"
+            data-status="<?php echo htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?>"
+            data-search="<?php echo htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8'); ?>"
+        >
+
+
+            <!-- ROOM IMAGE -->
+
+            <div class="booking-image">
+
+                <img
+                    src="<?php echo htmlspecialchars($finalImage, ENT_QUOTES, 'UTF-8'); ?>"
+                    alt="<?php echo htmlspecialchars($roomName, ENT_QUOTES, 'UTF-8'); ?>"
+                    loading="lazy"
+                    onerror="this.onerror=null;this.src='uploads/rooms/Standard-Room.jpg';"
+                >
+
+                <div class="image-overlay"></div>
+
+
+                <div class="status-badge <?php echo $statusClass; ?>">
+
+                    <i class="fa-solid <?php echo $statusIcon; ?>"></i>
+
+                    <?php echo htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8'); ?>
+
+                </div>
+
+
+                <div class="booking-id">
+
+                    HOTEL LUX &nbsp; / &nbsp;
+                    BOOKING #<?php echo $bookingId; ?>
+
+                </div>
+
+            </div>
+
+
+            <!-- BOOKING BODY -->
+
+            <div class="booking-body">
+
+
+                <h3 class="room-name">
+
+                    <?php
+                    echo htmlspecialchars(
+                        $roomName,
+                        ENT_QUOTES,
+                        'UTF-8'
+                    );
+                    ?>
+
+                </h3>
+
+
+                <div class="room-location">
+
+                    <i class="fa-solid fa-location-dot"></i>
+
+                    <?php
+                    echo htmlspecialchars(
+                        $location,
+                        ENT_QUOTES,
+                        'UTF-8'
+                    );
+                    ?>
+
+                </div>
+
+
+                <!-- ROOM INFORMATION -->
+
+                <div class="amenities">
+
+                    <span class="amenity">
+                        <i class="fa-solid fa-calendar-check"></i>
+                        Reservation
+                    </span>
+
+                    <span class="amenity">
+                        <i class="fa-solid fa-hotel"></i>
+                        HotelLux Stay
+                    </span>
+
+                    <span class="amenity">
+                        <i class="fa-solid fa-shield-halved"></i>
+                        Guest Booking
+                    </span>
+
+                </div>
+
+
+                <!-- RESERVATION DETAILS -->
+
+                <div class="details-heading">
+                    Reservation Details
+                </div>
+
+
+                <div class="details-grid">
+
+
+                    <div class="detail-item">
+
+                        <span class="detail-label">
+                            Check-in
+                        </span>
+
+                        <span class="detail-value">
+
+                            <?php
+                            echo $bookingDate
+                                ? date('d M Y', strtotime($bookingDate))
+                                : '—';
+                            ?>
+
+                        </span>
+
+                    </div>
+
+
+                    <div class="detail-item">
+
+                        <span class="detail-label">
+                            Check-out
+                        </span>
+
+                        <span class="detail-value">
+
+                            <?php
+                            echo $checkOut
+                                ? date('d M Y', strtotime($checkOut))
+                                : '—';
+                            ?>
+
+                        </span>
+
+                    </div>
+
+
+                    <div class="detail-item">
+
+                        <span class="detail-label">
+                            Booking Time
+                        </span>
+
+                        <span class="detail-value">
+
+                            <?php
+                            echo htmlspecialchars(
+                                $bookingTime ?: '—',
+                                ENT_QUOTES,
+                                'UTF-8'
+                            );
+                            ?>
+
+                        </span>
+
+                    </div>
+
+
+                    <div class="detail-item">
+
+                        <span class="detail-label">
+                            Booking ID
+                        </span>
+
+                        <span class="detail-value">
+                            #<?php echo $bookingId; ?>
+                        </span>
+
+                    </div>
+
+
+                </div>
+
+
+                <!-- PRICE -->
+
+                <div class="price-row">
+
+                    <div>
+
+                        <span class="price-label">
+                            Total Booking Amount
+                        </span>
+
+                        <span class="price-amount">
+                            ₹<?php echo number_format($amount, 2); ?>
+                        </span>
+
+                    </div>
+
+                    <div class="price-note">
+                        Amount recorded<br>
+                        for this reservation
+                    </div>
+
+                </div>
+
+
+                <!-- ACTION BUTTONS -->
+
+                <div class="actions">
+
+
+                    <a
+                        href="invoice.php?id=<?php echo $bookingId; ?>"
+                        class="action-btn invoice-btn"
+                    >
+
+                        <i class="fa-solid fa-file-invoice"></i>
+                        View Invoice
+
+                    </a>
+
+
+                    <?php if ($status === 'confirmed'): ?>
+
+                        <button
+                            type="button"
+                            class="action-btn cancel-btn cancel-booking-btn"
+                            data-id="<?php echo $bookingId; ?>"
+                        >
+
+                            <i class="fa-solid fa-xmark"></i>
+                            Cancel Booking
+
+                        </button>
+
+                    <?php endif; ?>
+
+
+                </div>
+
+
+                <!-- SAVED REVIEW -->
+
+                <?php if ($hasReview): ?>
+
+
+                    <div class="rating-result">
+
+                        <i class="fa-solid fa-star"></i>
+
+                        Your Rating: <?php echo $rating; ?>/5
+
+                    </div>
+
+
+                    <div class="saved-review">
+
+                        <div class="saved-review-title">
+
+                            <i class="fa-solid fa-quote-left"></i>
+
+                            Your Submitted Feedback
+
+                        </div>
+
+
+                        <div class="saved-review-stars">
+
+                            <?php echo str_repeat('★', $rating); ?>
+
+                            <?php echo str_repeat('☆', 5 - $rating); ?>
+
+                        </div>
+
+
+                        <div class="saved-review-text">
+
+                            <?php
+                            echo nl2br(
+                                htmlspecialchars(
+                                    $review,
+                                    ENT_QUOTES,
+                                    'UTF-8'
+                                )
+                            );
+                            ?>
+
+                        </div>
+
+
+                        <?php if (!empty($reviewDate)): ?>
+
+                            <div class="saved-review-date">
+
+                                Submitted on
+
+                                <?php
+                                echo date(
+                                    'd M Y',
+                                    strtotime($reviewDate)
+                                );
+                                ?>
+
+                            </div>
+
+                        <?php endif; ?>
+
+                    </div>
+
+
+                <?php elseif ($status === 'confirmed'): ?>
+
+
+                    <!-- REVIEW FORM -->
+
+                    <div class="review-form">
+
+                        <div class="review-heading">
+
+                            <?php
+                            echo $rating > 0
+                                ? 'Complete Your Guest Review'
+                                : 'Share Your Experience';
+                            ?>
+
+                        </div>
+
+
+                        <div class="review-description">
+
+                            <?php if ($rating > 0): ?>
+
+                                Your star rating is already saved.
+                                Add your written feedback to complete your review.
+
+                            <?php else: ?>
+
+                                Tell us about your stay, room comfort
+                                and overall experience at HotelLux.
+
+                            <?php endif; ?>
+
+                        </div>
+
+
+                        <div
+                            class="star-rating ajax-rating"
+                            data-id="<?php echo $bookingId; ?>"
+                            data-current-rating="<?php echo $rating; ?>"
+                            role="group"
+                            aria-label="Rate your stay"
+                        >
+
+                            <?php for ($i = 1; $i <= 5; $i++): ?>
+
+                                <span
+                                    data-value="<?php echo $i; ?>"
+                                    class="<?php echo $i <= $rating ? 'selected' : ''; ?>"
+                                    role="button"
+                                    tabindex="0"
+                                    aria-label="<?php echo $i; ?> stars"
+                                    aria-pressed="<?php echo $i <= $rating ? 'true' : 'false'; ?>"
+                                >★</span>
+
+                            <?php endfor; ?>
+
+                        </div>
+
+
+                        <textarea
+                            class="review-textarea"
+                            maxlength="1000"
+                            minlength="10"
+                            placeholder="Write your experience here (minimum 10 characters)..."
+                            aria-label="Write your guest feedback"
+                        ></textarea>
+
+
+                        <div class="review-footer">
+
+                            <span class="review-counter">
+                                <span class="character-count">0</span>/1000
+                            </span>
+
+
+                            <button
+                                type="button"
+                                class="submit-review-btn"
+                                disabled
+                            >
+
+                                Submit Feedback
+                                <i class="fa-solid fa-arrow-right"></i>
+
+                            </button>
+
+                        </div>
+
+                    </div>
+
+
+                <?php endif; ?>
+
+
+            </div>
+
+        </article>
+
+
+        <?php endforeach; ?>
+
+
+        </div>
+
+
+        <!-- NO FILTER RESULTS -->
+
+        <div class="no-results" id="noBookingResults">
+
+            <i class="fa-solid fa-magnifying-glass"></i>
+
+            <h3>No matching reservations</h3>
+
+            <p>
+                Try changing your search or selecting another booking status.
+            </p>
+
+        </div>
+
+
+        <?php else: ?>
+
+
+        <!-- EMPTY STATE -->
+
+        <div class="empty-state">
+
+            <div class="empty-icon">
+                <i class="fa-solid fa-calendar-xmark"></i>
+            </div>
+
+            <h2>Your Next Stay Awaits</h2>
+
+            <p>
+                You haven't made a reservation with HotelLux yet.
+                Discover our rooms and find the perfect space
+                for your next stay.
+            </p>
+
+            <a href="rooms.php" class="browse-btn">
+
+                <i class="fa-solid fa-bed"></i>
+                Explore Available Rooms
+
+            </a>
+
+        </div>
+
+
+        <?php endif; ?>
+
+
+    </section>
+
+</div>
 </div>
 
+
 <script>
+
 document.addEventListener("DOMContentLoaded", function () {
 
-    /* TOAST */
+    const page = document.getElementById("hl-bookings");
+
+    if (!page) return;
+
+
+    /* =====================================
+       TOAST NOTIFICATION
+    ===================================== */
+
     function showToast(message, icon = "success") {
 
         if (typeof Swal === "undefined") {
@@ -1551,53 +2034,170 @@ document.addEventListener("DOMContentLoaded", function () {
             icon: icon,
             title: message,
             showConfirmButton: false,
-            timer: 2500,
+            timer: 2800,
             timerProgressBar: true
         });
+
     }
 
-    /* CANCEL BOOKING */
-    document.querySelectorAll(".cancel-booking-btn").forEach(function (btn) {
+
+    /* =====================================
+       BOOKING SEARCH & FILTER
+    ===================================== */
+
+    const searchInput = page.querySelector("#bookingSearch");
+
+    const filterButtons = page.querySelectorAll(".filter-btn");
+
+    const bookingCards = page.querySelectorAll(".booking-card");
+
+    const noResults = page.querySelector("#noBookingResults");
+
+    let activeFilter = "all";
+
+
+    function filterBookings() {
+
+        if (!searchInput) return;
+
+        const searchValue = searchInput.value
+            .trim()
+            .toLowerCase();
+
+        let visibleCount = 0;
+
+        bookingCards.forEach(function (card) {
+
+            const status = card.dataset.status || "";
+
+            const searchText = card.dataset.search || "";
+
+            const matchesStatus = (
+                activeFilter === "all" ||
+                status === activeFilter
+            );
+
+            const matchesSearch = searchText.includes(searchValue);
+
+            const shouldShow = matchesStatus && matchesSearch;
+
+            card.classList.toggle("hidden", !shouldShow);
+
+            if (shouldShow) {
+                visibleCount++;
+            }
+
+        });
+
+
+        if (noResults) {
+
+            noResults.style.display =
+                visibleCount === 0 ? "block" : "none";
+
+        }
+
+    }
+
+
+    if (searchInput) {
+
+        searchInput.addEventListener("input", filterBookings);
+
+    }
+
+
+    filterButtons.forEach(function (button) {
+
+        button.addEventListener("click", function () {
+
+            filterButtons.forEach(function (btn) {
+                btn.classList.remove("active");
+            });
+
+            this.classList.add("active");
+
+            activeFilter = this.dataset.filter || "all";
+
+            filterBookings();
+
+        });
+
+    });
+
+
+    /* =====================================
+       CANCEL BOOKING
+    ===================================== */
+
+    page.querySelectorAll(".cancel-booking-btn").forEach(function (btn) {
 
         btn.addEventListener("click", function () {
 
             const bookingId = this.dataset.id;
 
+            const cancelUrl =
+                "cancel_booking.php?id=" +
+                encodeURIComponent(bookingId);
+
+
             if (typeof Swal === "undefined") {
 
-                if (confirm("Are you sure you want to cancel this booking?")) {
-                    window.location.href =
-                        "cancel_booking.php?id=" + encodeURIComponent(bookingId);
+                if (confirm(
+                    "Are you sure you want to cancel this booking?"
+                )) {
+
+                    window.location.href = cancelUrl;
+
                 }
 
                 return;
+
             }
 
+
             Swal.fire({
+
                 title: "Cancel Booking?",
+
                 text: "Are you sure you want to cancel this reservation?",
+
                 icon: "warning",
+
                 showCancelButton: true,
+
                 confirmButtonColor: "#b94f4a",
+
                 cancelButtonColor: "#687386",
+
                 confirmButtonText: "Yes, Cancel Booking",
+
                 cancelButtonText: "Keep Booking",
+
                 reverseButtons: true
+
             }).then(function (result) {
 
                 if (result.isConfirmed) {
 
                     Swal.fire({
+
                         title: "Processing...",
+
                         text: "Please wait while we process your request.",
+
                         allowOutsideClick: false,
+
+                        allowEscapeKey: false,
+
                         didOpen: function () {
                             Swal.showLoading();
                         }
+
                     });
 
-                    window.location.href =
-                        "cancel_booking.php?id=" + encodeURIComponent(bookingId);
+                    window.location.href = cancelUrl;
+
                 }
 
             });
@@ -1606,40 +2206,62 @@ document.addEventListener("DOMContentLoaded", function () {
 
     });
 
-    /* GUEST RATING & WRITTEN REVIEW */
-    document.querySelectorAll(".review-form").forEach(function (form) {
+
+    /* =====================================
+       GUEST RATING & WRITTEN REVIEW
+    ===================================== */
+
+    page.querySelectorAll(".review-form").forEach(function (form) {
 
         const box = form.querySelector(".ajax-rating");
 
-        if (!box) {
-            return;
-        }
+        if (!box) return;
+
 
         const stars = box.querySelectorAll("span");
+
         const textarea = form.querySelector(".review-textarea");
+
         const counter = form.querySelector(".character-count");
+
         const submitBtn = form.querySelector(".submit-review-btn");
 
         const orderId = box.dataset.id;
 
-        let selectedRating = Number(box.dataset.currentRating || 0);
+
+        let selectedRating = Number(
+            box.dataset.currentRating || 0
+        );
+
         let isSubmitting = false;
 
-        /* STAR STATE */
+
+        /* STAR DISPLAY */
+
         function updateStars(rating) {
 
             stars.forEach(function (star) {
-                star.classList.toggle(
-                    "selected",
-                    Number(star.dataset.value) <= rating
+
+                const selected =
+                    Number(star.dataset.value) <= rating;
+
+                star.classList.toggle("selected", selected);
+
+                star.setAttribute(
+                    "aria-pressed",
+                    selected ? "true" : "false"
                 );
+
             });
 
         }
 
+
         updateStars(selectedRating);
 
+
         /* STAR SELECTION */
+
         stars.forEach(function (star) {
 
             function selectStar() {
@@ -1651,23 +2273,35 @@ document.addEventListener("DOMContentLoaded", function () {
                 selectedRating = Number(star.dataset.value);
 
                 updateStars(selectedRating);
+
                 validateForm();
+
             }
+
 
             star.addEventListener("click", selectStar);
 
+
             star.addEventListener("keydown", function (event) {
 
-                if (event.key === "Enter" || event.key === " ") {
+                if (
+                    event.key === "Enter" ||
+                    event.key === " "
+                ) {
+
                     event.preventDefault();
+
                     selectStar();
+
                 }
 
             });
 
         });
 
+
         /* CHARACTER COUNTER & VALIDATION */
+
         function validateForm() {
 
             const length = textarea.value.trim().length;
@@ -1683,68 +2317,113 @@ document.addEventListener("DOMContentLoaded", function () {
 
         }
 
+
         textarea.addEventListener("input", validateForm);
 
+
         /* SUBMIT REVIEW */
+
         submitBtn.addEventListener("click", async function () {
 
             if (submitBtn.disabled || isSubmitting) {
                 return;
             }
 
+
             const review = textarea.value.trim();
 
+
             if (selectedRating < 1) {
-                showToast("Please select a star rating.", "warning");
+
+                showToast(
+                    "Please select a star rating.",
+                    "warning"
+                );
+
                 return;
+
             }
 
+
             if (review.length < 10 || review.length > 1000) {
+
                 showToast(
                     "Feedback must be between 10 and 1000 characters.",
                     "warning"
                 );
+
                 return;
+
             }
 
+
             isSubmitting = true;
+
             submitBtn.disabled = true;
 
             submitBtn.innerHTML =
                 '<i class="fa-solid fa-spinner fa-spin"></i> Submitting...';
 
+
             try {
 
                 const response = await fetch("rate.php", {
+
                     method: "POST",
+
                     headers: {
                         "Content-Type": "application/json"
                     },
+
                     body: JSON.stringify({
+
                         order_id: orderId,
+
                         rating: selectedRating,
+
                         review: review
+
                     })
+
                 });
 
+
+                if (!response.ok) {
+                    throw new Error("Request failed");
+                }
+
+
                 const data = await response.json();
+
 
                 if (data.status === "success") {
 
                     if (typeof Swal !== "undefined") {
 
                         await Swal.fire({
+
                             icon: "success",
+
                             title: "Thank You!",
+
                             text: "Your guest feedback has been submitted successfully.",
+
                             confirmButtonColor: "#7656a8"
+
                         });
 
                     } else {
-                        alert(data.message);
+
+                        alert(
+                            data.message ||
+                            "Your feedback has been submitted."
+                        );
+
                     }
 
+
                     window.location.reload();
+
 
                 } else {
 
@@ -1759,7 +2438,9 @@ document.addEventListener("DOMContentLoaded", function () {
                         'Submit Feedback <i class="fa-solid fa-arrow-right"></i>';
 
                     validateForm();
+
                 }
+
 
             } catch (error) {
 
@@ -1779,11 +2460,14 @@ document.addEventListener("DOMContentLoaded", function () {
 
         });
 
+
         validateForm();
 
     });
 
 });
+
 </script>
+
 
 <?php include("includes/footer.php"); ?>
