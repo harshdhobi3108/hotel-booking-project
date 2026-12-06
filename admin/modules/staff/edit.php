@@ -70,24 +70,11 @@ $shifts = [
 ];
 
 $escape = static function ($value): string {
-    return htmlspecialchars(
-        (string)($value ?? ''),
-        ENT_QUOTES,
-        'UTF-8'
-    );
+    return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
 };
 
 /* =========================================================
-   PHOTO PATH HELPERS
-
-   Database path:
-   uploads/staff/filename.jpg
-
-   Physical path:
-   project-root/uploads/staff/filename.jpg
-
-   Browser URL:
-   /hotel-booking/uploads/staff/filename.jpg
+   PHOTO HELPERS
 ========================================================= */
 
 function staffEditNormalizePhoto(string $photo): string
@@ -143,9 +130,7 @@ function staffEditResolvePhoto(string $photo, string $projectRoot): array
     ];
 
     foreach ($candidates as $candidate) {
-
         if (is_file($candidate['absolute'])) {
-
             return [
                 'url' => $candidate['url'],
                 'absolute' => $candidate['absolute'],
@@ -169,8 +154,7 @@ function staffEditValidDate(string $date): bool
 
     $parsed = DateTime::createFromFormat('Y-m-d', $date);
 
-    return $parsed !== false &&
-        $parsed->format('Y-m-d') === $date;
+    return $parsed !== false && $parsed->format('Y-m-d') === $date;
 }
 
 function staffEditValidPhone(string $phone): bool
@@ -322,7 +306,6 @@ $successMessage = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     foreach ($fields as $key => $default) {
-
         if (isset($_POST[$key]) && !is_array($_POST[$key])) {
             $fields[$key] = trim((string)$_POST[$key]);
         }
@@ -330,18 +313,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $fields['email'] = strtolower($fields['email']);
 
-    $password = isset($_POST['password']) &&
-        !is_array($_POST['password'])
+    $password = isset($_POST['password']) && !is_array($_POST['password'])
         ? $_POST['password']
         : '';
 
-    $confirmPassword = isset($_POST['confirm_password']) &&
-        !is_array($_POST['confirm_password'])
+    $confirmPassword = isset($_POST['confirm_password']) && !is_array($_POST['confirm_password'])
         ? $_POST['confirm_password']
         : '';
 
-    $csrfToken = isset($_POST['csrf_token']) &&
-        is_string($_POST['csrf_token'])
+    $csrfToken = isset($_POST['csrf_token']) && is_string($_POST['csrf_token'])
         ? $_POST['csrf_token']
         : '';
 
@@ -387,7 +367,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     /* PASSWORD VALIDATION */
 
     if ($password !== '') {
-
         if (strlen($password) < 8) {
             $errors[] = "New password must contain at least 8 characters.";
         }
@@ -479,7 +458,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ];
 
     foreach ($lengthLimits as $key => $limit) {
-
         if (mb_strlen($fields[$key]) > $limit) {
             $errors[] = ucfirst(str_replace('_', ' ', $key))
                 . " cannot exceed {$limit} characters.";
@@ -499,17 +477,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ");
 
         if (!$duplicateStmt) {
-
             $errors[] = "Unable to validate the email address.";
-
         } else {
 
-            $duplicateStmt->bind_param(
-                "si",
-                $fields['email'],
-                $staffDbId
-            );
-
+            $duplicateStmt->bind_param("si", $fields['email'], $staffDbId);
             $duplicateStmt->execute();
 
             $duplicate = $duplicateStmt->get_result()->fetch_assoc();
@@ -544,17 +515,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ) {
 
         if ($photo['error'] !== UPLOAD_ERR_OK) {
-
             $errors[] = "Profile photo upload failed.";
-
         } elseif ($photo['size'] > 2 * 1024 * 1024) {
-
             $errors[] = "Profile photo must be smaller than 2 MB.";
-
         } elseif (!is_uploaded_file($photo['tmp_name'])) {
-
             $errors[] = "Invalid profile photo upload.";
-
         } else {
 
             $finfo = finfo_open(FILEINFO_MIME_TYPE);
@@ -582,12 +547,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         try {
 
-            /* SAVE NEW PHOTO IN PROJECT ROOT */
+            /* SAVE NEW PHOTO */
 
-            if (
-                $photo &&
-                $photo['error'] === UPLOAD_ERR_OK
-            ) {
+            if ($photo && $photo['error'] === UPLOAD_ERR_OK) {
 
                 $uploadDirectory =
                     $projectRoot . DIRECTORY_SEPARATOR .
@@ -608,13 +570,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $fileName = bin2hex(random_bytes(20)) . "." . $extension;
 
                 $newPhotoAbsolutePath = $uploadDirectory . $fileName;
-
                 $newPhotoPath = "uploads/staff/" . $fileName;
 
-                if (!move_uploaded_file(
-                    $photo['tmp_name'],
-                    $newPhotoAbsolutePath
-                )) {
+                if (!move_uploaded_file($photo['tmp_name'], $newPhotoAbsolutePath)) {
                     throw new Exception("Unable to save profile photo.");
                 }
             }
@@ -810,7 +768,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $transactionStarted = false;
             $databaseCommitted = true;
 
-            /* DELETE OLD PHOTO ONLY AFTER COMMIT */
+            /* DELETE OLD PHOTO AFTER COMMIT */
 
             if (
                 $oldPhotoToDelete !== null &&
@@ -882,7 +840,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $staff = $reloadedStaff;
 
             foreach ($fields as $key => $value) {
-
                 if (
                     array_key_exists($key, $staff) &&
                     $staff[$key] !== null
@@ -912,7 +869,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (Throwable $e) {
 
             if ($transactionStarted) {
-
                 try {
                     $conn->rollback();
                 } catch (Throwable $rollbackError) {
@@ -938,7 +894,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 /* =========================================================
-   RESOLVE PHOTO FOR PREVIEW
+   PHOTO PREVIEW
 ========================================================= */
 
 $photoInfo = staffEditResolvePhoto(
@@ -947,7 +903,6 @@ $photoInfo = staffEditResolvePhoto(
 );
 
 $photoUrl = $photoInfo['url'];
-$photoAbsolutePath = $photoInfo['absolute'];
 $photoFileExists = $photoInfo['exists'];
 
 /* =========================================================
@@ -958,400 +913,928 @@ $joinedDate = !empty($staff['created_at'])
     ? date('d M Y', strtotime($staff['created_at']))
     : '—';
 
+$staffName = trim((string)($fields['name'] ?? 'Staff Member'));
+
+$nameParts = preg_split('/\s+/', $staffName, -1, PREG_SPLIT_NO_EMPTY);
+
+$initials = '';
+
+if (!empty($nameParts)) {
+    $initials = strtoupper(substr($nameParts[0], 0, 1));
+
+    if (count($nameParts) > 1) {
+        $initials .= strtoupper(substr($nameParts[count($nameParts) - 1], 0, 1));
+    }
+}
+
+if ($initials === '') {
+    $initials = 'ST';
+}
+
+$isActive = strtolower((string)$fields['status']) === 'active';
+
 require_once __DIR__ . "/../../includes/header.php";
 
 ?>
 
 <style>
-.staff-edit-page,
-.staff-edit-page * {
+/* =========================================================
+   HOTELUX — PREMIUM STAFF EDIT EXPERIENCE
+========================================================= */
+
+.staff-edit-page {
+    --se-primary: #7865ed;
+    --se-primary-dark: #5d4acb;
+    --se-navy: #171a32;
+    --se-text: #30354c;
+    --se-muted: #858ba2;
+    --se-border: #e9eaf2;
+    --se-bg: #f5f6fb;
+
+    width: 100%;
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 28px 30px 55px;
+    color: var(--se-text);
+    font-family: inherit;
+}
+
+.staff-edit-page *,
+.staff-edit-page *::before,
+.staff-edit-page *::after {
     box-sizing: border-box;
 }
 
-.staff-edit-page {
-    width: 100%;
-    max-width: 1150px;
-    margin: 0 auto;
-    padding: 8px 4px 35px;
-    color: #202a3c;
-    font-family: 'DM Sans', sans-serif;
-}
+/* =========================================================
+   PAGE HEADER — MATCHING PROFESSIONAL STAFF PAGE STYLE
+========================================================= */
 
-.staff-edit-heading {
+.se-page-header {
     display: flex;
+    align-items: center;
     justify-content: space-between;
-    align-items: center;
-    gap: 15px;
-    margin-bottom: 25px;
+    gap: 25px;
+    margin-bottom: 28px;
+    padding: 0 0 22px;
+    border-bottom: 1px solid #e9eaf2;
 }
 
-.staff-edit-heading h1 {
-    margin: 0;
-    color: #192338;
-    font-size: 26px;
-    font-weight: 750;
-    letter-spacing: -.6px;
-}
-
-.staff-edit-heading p {
-    margin: 7px 0 0;
-    color: #8992a3;
-    font-size: 12px;
-}
-
-.staff-edit-back {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    color: #6555c7;
-    font-size: 11px;
-    font-weight: 700;
-    text-decoration: none;
-}
-
-.staff-edit-card {
-    background: #fff;
-    border: 1px solid #e8eaf0;
-    border-radius: 13px;
-    overflow: hidden;
-    box-shadow: 0 3px 12px rgba(24, 35, 56, .025);
-}
-
-.staff-edit-card-header {
-    padding: 21px 24px;
-    border-bottom: 1px solid #edf0f4;
-}
-
-.staff-edit-card-header h2 {
-    margin: 0;
-    color: #202a3d;
-    font-size: 15px;
-    font-weight: 750;
-}
-
-.staff-edit-card-header p {
-    margin: 6px 0 0;
-    color: #929aaa;
-    font-size: 11px;
-}
-
-.staff-edit-form {
-    padding: 25px 24px;
-}
-
-.staff-edit-section {
-    margin-bottom: 30px;
-}
-
-.staff-edit-section:last-of-type {
-    margin-bottom: 25px;
-}
-
-.staff-edit-section-title {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    margin: 0 0 18px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid #edf0f4;
-    color: #273249;
-    font-size: 13px;
-    font-weight: 750;
-}
-
-.staff-edit-section-title i {
-    color: #6555c7;
-}
-
-.staff-edit-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 19px;
-}
-
-.staff-edit-group {
+.se-heading {
     min-width: 0;
 }
 
-.staff-edit-group.full-width {
-    grid-column: 1 / -1;
-}
-
-.staff-edit-group label {
-    display: block;
-    margin-bottom: 8px;
-    color: #4b566c;
-    font-size: 11px;
-    font-weight: 700;
-}
-
-.staff-edit-group label span {
-    color: #d05d65;
-}
-
-.staff-edit-control {
-    width: 100%;
-    min-height: 43px;
-    padding: 10px 13px;
-    border: 1px solid #e1e5ed;
-    border-radius: 8px;
-    outline: none;
-    background: #fff;
-    color: #303b51;
-    font-family: inherit;
-    font-size: 12px;
-    transition: .2s ease;
-}
-
-.staff-edit-control:focus {
-    border-color: #8274d2;
-    box-shadow: 0 0 0 3px rgba(101, 85, 199, .08);
-}
-
-.staff-edit-control:disabled,
-.staff-edit-control[readonly] {
-    background: #f7f8fb;
-    color: #8992a3;
-    cursor: not-allowed;
-}
-
-textarea.staff-edit-control {
-    min-height: 90px;
-    resize: vertical;
-}
-
-.staff-edit-help {
-    display: block;
-    margin-top: 7px;
-    color: #929aaa;
-    font-size: 10px;
-    line-height: 1.5;
-}
-
-.staff-edit-id-box {
-    display: flex;
+.se-eyebrow {
+    display: inline-flex;
     align-items: center;
-    gap: 12px;
-    padding: 15px;
-    background: #f8f7ff;
-    border: 1px solid #e9e5ff;
-    border-radius: 9px;
-    margin-bottom: 25px;
-}
-
-.staff-edit-id-icon {
-    width: 37px;
-    height: 37px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    border-radius: 9px;
-    background: #eeebff;
-    color: #6555c7;
-}
-
-.staff-edit-id-box strong {
-    display: block;
-    margin-bottom: 4px;
-    color: #3c3479;
-    font-size: 12px;
-    letter-spacing: .5px;
-}
-
-.staff-edit-id-box span {
-    color: #85809f;
+    gap: 9px;
+    margin-bottom: 11px;
+    color: var(--se-primary);
     font-size: 10px;
+    font-weight: 850;
+    letter-spacing: 2px;
+    text-transform: uppercase;
 }
 
-.staff-edit-password-wrap {
-    position: relative;
+.se-eyebrow i {
+    font-size: 12px;
 }
 
-.staff-edit-password-wrap .staff-edit-control {
-    padding-right: 43px;
+.se-page-title {
+    margin: 0;
+    color: var(--se-navy);
+    font-size: clamp(27px, 3vw, 35px);
+    line-height: 1.2;
+    font-weight: 850;
+    letter-spacing: -1.2px;
 }
 
-.staff-edit-password-toggle {
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 42px;
-    height: 43px;
-    border: 0;
-    background: transparent;
-    color: #8992a3;
-    cursor: pointer;
-}
-
-.staff-edit-alert {
-    margin-bottom: 20px;
-    padding: 13px 15px;
-    border-radius: 8px;
-    font-size: 11px;
+.se-page-subtitle {
+    margin: 9px 0 0;
+    color: var(--se-muted);
+    font-size: 12px;
     line-height: 1.7;
 }
 
-.staff-edit-alert.error {
-    color: #a83e48;
-    background: #fff1f1;
-    border: 1px solid #f6d9dc;
-}
-
-.staff-edit-alert.success {
-    color: #20734f;
-    background: #eef9f2;
-    border: 1px solid #d5efdf;
-}
-
-.staff-edit-alert ul {
-    margin: 7px 0 0;
-    padding-left: 18px;
-}
-
-.staff-edit-self-note {
-    padding: 12px 14px;
-    margin-bottom: 20px;
-    border: 1px solid #f2e5c6;
-    border-radius: 8px;
-    background: #fffaf0;
-    color: #8a6b32;
-    font-size: 10px;
-    line-height: 1.6;
-}
-
-.staff-edit-photo {
+.se-header-actions {
     display: flex;
     align-items: center;
-    gap: 15px;
-    margin-bottom: 15px;
-}
-
-.staff-edit-photo img,
-.staff-edit-photo-placeholder {
-    width: 85px;
-    height: 85px;
-    flex-shrink: 0;
-    border-radius: 12px;
-    border: 1px solid #e7e9ef;
-    object-fit: cover;
-    background: #f6f7fb;
-}
-
-.staff-edit-photo-placeholder {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: #f0edff;
-    color: #6555c7;
-    font-size: 25px;
-}
-
-.staff-edit-photo-info {
-    color: #8992a3;
-    font-size: 10px;
-    line-height: 1.7;
-}
-
-.staff-edit-photo-info strong {
-    color: #4b566c;
-}
-
-.staff-edit-id-note {
-    padding: 12px 14px;
-    margin-bottom: 20px;
-    border: 1px solid #e9e5ff;
-    border-radius: 8px;
-    background: #f8f7ff;
-    color: #70689b;
-    font-size: 10px;
-    line-height: 1.6;
-}
-
-.staff-edit-actions {
-    display: flex;
     justify-content: flex-end;
-    align-items: center;
+    flex-wrap: wrap;
     gap: 10px;
-    padding-top: 20px;
-    border-top: 1px solid #edf0f4;
+    flex-shrink: 0;
 }
 
-.staff-edit-cancel,
-.staff-edit-submit {
+.se-button {
+    min-height: 43px;
+    padding: 0 17px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    min-height: 42px;
-    padding: 0 17px;
-    border-radius: 8px;
-    font-family: inherit;
+    gap: 9px;
+    border-radius: 10px;
     font-size: 11px;
     font-weight: 750;
     text-decoration: none;
+    transition: .25s ease;
+    white-space: nowrap;
+}
+
+.se-button-back {
+    color: #535b75;
+    background: #fff;
+    border: 1px solid #e7e8f0;
+    box-shadow: 0 3px 10px rgba(20,25,60,.035);
+}
+
+.se-button-back:hover {
+    color: var(--se-primary);
+    border-color: #c9c1ff;
+    background: #faf9ff;
+    transform: translateY(-2px);
+}
+
+/* PROFILE HERO */
+
+.se-profile-banner {
+    position: relative;
+    overflow: hidden;
+    margin-bottom: 25px;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 19px;
+    background: linear-gradient(115deg,#171a34 0%,#292552 55%,#5140a9 100%);
+    box-shadow: 0 12px 35px rgba(29,26,75,.15);
+}
+
+.se-banner-cover {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    background:
+        radial-gradient(circle at 85% 10%,rgba(177,157,255,.34),transparent 25%),
+        radial-gradient(circle at 55% 120%,rgba(120,101,237,.34),transparent 38%);
+}
+
+.se-banner-cover::before,
+.se-banner-cover::after {
+    content: "";
+    position: absolute;
+    border: 1px solid rgba(255,255,255,.10);
+    border-radius: 50%;
+}
+
+.se-banner-cover::before {
+    width: 340px;
+    height: 340px;
+    right: 7%;
+    top: -245px;
+    box-shadow: 0 0 0 30px rgba(255,255,255,.025),
+                0 0 0 65px rgba(255,255,255,.02);
+}
+
+.se-banner-cover::after {
+    width: 210px;
+    height: 210px;
+    right: 25%;
+    bottom: -175px;
+}
+
+.se-profile-content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 25px 28px;
+}
+
+.se-avatar {
+    width: 91px;
+    height: 91px;
+    flex: 0 0 91px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 4px solid rgba(255,255,255,.9);
+    border-radius: 19px;
+    color: white;
+    background: linear-gradient(135deg,#9888ff,#5140b6);
+    box-shadow: 0 9px 25px rgba(0,0,0,.25);
+    font-size: 27px;
+    font-weight: 850;
+}
+
+.se-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.se-profile-details {
+    flex: 1;
+    min-width: 0;
+}
+
+.se-profile-name {
+    margin: 0;
+    color: #fff;
+    font-size: clamp(21px,2.5vw,28px);
+    font-weight: 850;
+    letter-spacing: -.7px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.se-profile-email {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 8px;
+    color: rgba(255,255,255,.72);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.se-profile-email i {
+    color: #b7aaff;
+}
+
+.se-account-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border: 1px solid rgba(255,255,255,.13);
+    border-radius: 30px;
+    font-size: 10px;
+    font-weight: 800;
+    white-space: nowrap;
+    backdrop-filter: blur(8px);
+}
+
+.se-account-status::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 10px currentColor;
+}
+
+.se-status-active {
+    color: #83efbd;
+    background: rgba(45,190,125,.13);
+}
+
+.se-status-inactive {
+    color: #ffb6a9;
+    background: rgba(230,100,90,.13);
+}
+
+/* ALERTS */
+
+.se-alert {
+    padding: 16px 18px;
+    margin-bottom: 20px;
+    border-radius: 12px;
+    font-size: 12px;
+    line-height: 1.8;
+}
+
+.se-alert-error {
+    color: #a83e48;
+    background: #fff1f1;
+    border: 1px solid #f5d7dc;
+}
+
+.se-alert-success {
+    color: #20734f;
+    background: #edfaf3;
+    border: 1px solid #d2efde;
+}
+
+.se-alert ul {
+    margin: 7px 0 0;
+    padding-left: 20px;
+}
+
+/* MAIN LAYOUT */
+
+.se-form-layout {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) 300px;
+    align-items: start;
+    gap: 23px;
+}
+
+.se-form-main,
+.se-form-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+}
+
+/* FORM CARDS */
+
+.se-card {
+    position: relative;
+    min-width: 0;
+    padding: 25px;
+    overflow: hidden;
+    background: #fff;
+    border: 1px solid #e9eaf2;
+    border-radius: 16px;
+    box-shadow: 0 5px 22px rgba(24,29,66,.035);
+    transition: border-color .25s ease, box-shadow .25s ease;
+}
+
+.se-card:hover {
+    border-color: #dedaf7;
+    box-shadow: 0 9px 28px rgba(24,29,66,.055);
+}
+
+.se-card-header {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding-bottom: 19px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid #f0f0f6;
+}
+
+.se-card-icon {
+    width: 43px;
+    height: 43px;
+    flex: 0 0 43px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    border-radius: 13px;
+    background: linear-gradient(135deg,#8875f4,#5c49c6);
+    box-shadow: 0 5px 12px rgba(105,85,210,.20);
+    font-size: 15px;
+}
+
+.se-card-title {
+    margin: 0;
+    color: var(--se-navy);
+    font-size: 15px;
+    font-weight: 850;
+    letter-spacing: -.3px;
+}
+
+.se-card-description {
+    margin: 4px 0 0;
+    color: var(--se-muted);
+    font-size: 10px;
+    line-height: 1.6;
+}
+
+/* FORM GRID */
+
+.se-grid {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 20px 22px;
+}
+
+.se-field {
+    min-width: 0;
+}
+
+.se-field-full {
+    grid-column: 1/-1;
+}
+
+.se-field label {
+    display: block;
+    margin-bottom: 8px;
+    color: #424961;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.se-required {
+    color: #e15d70;
+}
+
+.se-control {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 45px;
+    padding: 11px 13px;
+    border: 1px solid #e2e4ed;
+    border-radius: 10px;
+    outline: none;
+    background: #fafbfe;
+    color: #30364c;
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.5;
+    transition: .22s ease;
+}
+
+.se-control:hover {
+    border-color: #c9c3ed;
+    background: #fff;
+}
+
+.se-control:focus {
+    border-color: #7865ed;
+    background: #fff;
+    box-shadow: 0 0 0 4px rgba(120,101,237,.10);
+}
+
+.se-control::placeholder {
+    color: #a8adbc;
+}
+
+.se-control:disabled,
+.se-control[readonly] {
+    color: #9095a7;
+    background: #f1f2f7;
+    cursor: not-allowed;
+}
+
+textarea.se-control {
+    min-height: 100px;
+    resize: vertical;
+}
+
+.se-help {
+    display: block;
+    margin-top: 7px;
+    color: #969caf;
+    font-size: 10px;
+    line-height: 1.6;
+}
+
+/* STAFF ID */
+
+.se-id-panel {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 17px;
+    border: 1px solid #e7e2ff;
+    border-radius: 12px;
+    background: linear-gradient(110deg,#f7f5ff,#fff);
+}
+
+.se-id-icon {
+    width: 45px;
+    height: 45px;
+    flex: 0 0 45px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #6b56d7;
+    background: #ece8ff;
+    border-radius: 12px;
+    font-size: 16px;
+}
+
+.se-id-content {
+    min-width: 0;
+}
+
+.se-id-content strong {
+    display: block;
+    color: #493c9c;
+    font-size: 14px;
+    font-weight: 850;
+    letter-spacing: .5px;
+    overflow-wrap: anywhere;
+}
+
+.se-id-content span {
+    display: block;
+    margin-top: 5px;
+    color: #8985a4;
+    font-size: 10px;
+}
+
+.se-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 13px 15px;
+    margin-top: 15px;
+    border: 1px solid #e9e5ff;
+    border-radius: 10px;
+    background: #f8f7ff;
+    color: #70689b;
+    font-size: 10px;
+    line-height: 1.8;
+}
+
+.se-notice i {
+    margin-top: 2px;
+    color: var(--se-primary);
+}
+
+/* OWN ACCOUNT NOTICE */
+
+.se-self-notice {
+    padding: 14px 16px;
+    margin-top: 17px;
+    border: 1px solid #f0e1bc;
+    border-radius: 10px;
+    background: #fffaf0;
+    color: #896b34;
+    font-size: 11px;
+    line-height: 1.8;
+}
+
+/* PHOTO UPLOAD */
+
+.se-photo-area {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 17px;
+}
+
+.se-photo-preview {
+    width: 100px;
+    height: 100px;
+    flex: 0 0 100px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 2px dashed #d7d1f7;
+    border-radius: 16px;
+    background: #f5f3ff;
+    color: #7764dc;
+    font-size: 27px;
+}
+
+.se-photo-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.se-photo-info {
+    min-width: 0;
+    color: #858da1;
+    font-size: 11px;
+    line-height: 1.9;
+    overflow-wrap: anywhere;
+}
+
+.se-photo-info strong {
+    color: #414860;
+    font-size: 12px;
+}
+
+/* PASSWORD */
+
+.se-password-wrap {
+    position: relative;
+}
+
+.se-password-wrap .se-control {
+    padding-right: 47px;
+}
+
+.se-password-toggle {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 45px;
+    height: 45px;
+    border: 0;
+    background: transparent;
+    color: #8c91a4;
     cursor: pointer;
 }
 
-.staff-edit-cancel {
-    border: 1px solid #e3e6ed;
-    background: #fff;
-    color: #657087;
+.se-password-toggle:hover {
+    color: var(--se-primary);
 }
 
-.staff-edit-submit {
-    border: 0;
-    background: #6555c7;
+/* SIDEBAR */
+
+.se-side-panel {
+    position: relative;
+    overflow: hidden;
+    padding: 24px;
+    border: 1px solid rgba(255,255,255,.08);
+    border-radius: 16px;
+    background: linear-gradient(145deg,#171a34,#30295f 65%,#5946bd);
+    box-shadow: 0 9px 25px rgba(30,25,80,.13);
+}
+
+.se-side-panel::after {
+    content: "";
+    position: absolute;
+    width: 170px;
+    height: 170px;
+    right: -90px;
+    bottom: -105px;
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 50%;
+    box-shadow: 0 0 0 20px rgba(255,255,255,.025);
+}
+
+.se-side-panel-icon {
+    position: relative;
+    z-index: 1;
+    width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     color: #fff;
-    box-shadow: 0 4px 12px rgba(101, 85, 199, .15);
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 14px;
+    background: rgba(255,255,255,.12);
+    font-size: 18px;
 }
 
-.staff-edit-submit:hover {
-    background: #5142ad;
+.se-side-panel h3 {
+    position: relative;
+    z-index: 1;
+    margin: 18px 0 8px;
+    color: #fff;
+    font-size: 17px;
+    font-weight: 850;
 }
 
-.staff-edit-cancel:hover {
-    background: #f8f9fb;
+.se-side-panel p {
+    position: relative;
+    z-index: 1;
+    margin: 0;
+    color: rgba(255,255,255,.72);
+    font-size: 11px;
+    line-height: 1.9;
 }
 
-@media (max-width: 650px) {
+.se-side-card {
+    padding: 21px;
+    border: 1px solid #e9eaf2;
+    border-radius: 15px;
+    background: #fff;
+    box-shadow: 0 5px 20px rgba(24,29,66,.035);
+}
 
-    .staff-edit-page {
-        padding: 0 0 25px;
+.se-side-card-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 17px;
+    color: var(--se-navy);
+    font-size: 13px;
+    font-weight: 850;
+}
+
+.se-side-card-title i {
+    color: var(--se-primary);
+}
+
+.se-side-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid #f0f1f6;
+}
+
+.se-side-row:first-of-type {
+    padding-top: 0;
+}
+
+.se-side-row:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+
+.se-side-label {
+    color: #8a90a3;
+    font-size: 10px;
+    line-height: 1.7;
+}
+
+.se-side-value {
+    color: #343b53;
+    font-size: 10px;
+    font-weight: 800;
+    text-align: right;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+}
+
+/* ACTION BAR */
+
+.se-form-actions {
+    position: sticky;
+    z-index: 5;
+    bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 11px;
+    padding: 15px 17px;
+    margin-top: 4px;
+    border: 1px solid rgba(230,231,242,.9);
+    border-radius: 14px;
+    background: rgba(255,255,255,.94);
+    box-shadow: 0 9px 30px rgba(25,28,65,.10);
+    backdrop-filter: blur(14px);
+}
+
+.se-action-button {
+    min-height: 44px;
+    padding: 0 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 850;
+    text-decoration: none;
+    cursor: pointer;
+    transition: .22s ease;
+}
+
+.se-cancel-button {
+    color: #636b81;
+    border: 1px solid #e4e6ee;
+    background: #fff;
+}
+
+.se-cancel-button:hover {
+    color: #333b55;
+    background: #f7f8fc;
+}
+
+.se-save-button {
+    color: #fff;
+    border: 1px solid #6956d8;
+    background: linear-gradient(110deg,#8170f2,#5b47c6);
+    box-shadow: 0 5px 14px rgba(104,83,210,.23);
+}
+
+.se-save-button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 19px rgba(104,83,210,.30);
+}
+
+.se-save-button:disabled {
+    opacity: .7;
+    cursor: wait;
+    transform: none;
+}
+
+.se-button:focus-visible,
+.se-action-button:focus-visible,
+.se-password-toggle:focus-visible {
+    outline: 3px solid rgba(120,101,237,.3);
+    outline-offset: 3px;
+}
+
+/* RESPONSIVE */
+
+@media(max-width:1100px) {
+    .se-form-layout {
+        grid-template-columns: minmax(0,1fr) 265px;
+        gap: 16px;
     }
 
-    .staff-edit-heading {
+    .se-card {
+        padding: 21px;
+    }
+}
+
+@media(max-width:900px) {
+    .se-form-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .se-form-sidebar {
+        display: grid;
+        grid-template-columns: repeat(2,minmax(0,1fr));
+        align-items: start;
+    }
+
+    .se-side-panel {
+        grid-column: 1/-1;
+    }
+}
+
+@media(max-width:650px) {
+    .staff-edit-page {
+        padding: 18px 13px 35px;
+    }
+
+    .se-page-header {
         align-items: flex-start;
         flex-direction: column;
+        gap: 15px;
+        padding-bottom: 19px;
+        margin-bottom: 22px;
     }
 
-    .staff-edit-heading h1 {
-        font-size: 23px;
+    .se-header-actions {
+        width: 100%;
+        justify-content: flex-start;
     }
 
-    .staff-edit-form {
-        padding: 19px 16px;
+    .se-header-actions .se-button {
+        flex: 1;
     }
 
-    .staff-edit-card-header {
-        padding: 18px 16px;
+    .se-profile-content {
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 13px;
+        padding: 20px;
     }
 
-    .staff-edit-grid {
+    .se-avatar {
+        width: 75px;
+        height: 75px;
+        flex-basis: 75px;
+        border-radius: 15px;
+    }
+
+    .se-profile-details {
+        flex: 1 1 calc(100% - 90px);
+        padding-top: 4px;
+    }
+
+    .se-profile-name {
+        font-size: 20px;
+    }
+
+    .se-account-status {
+        margin-left: 88px;
+    }
+
+    .se-card {
+        padding: 17px;
+        border-radius: 13px;
+    }
+
+    .se-card-header {
+        margin-bottom: 18px;
+    }
+
+    .se-form-sidebar {
+        display: flex;
+    }
+
+    .se-form-actions {
+        flex-direction: column-reverse;
+        bottom: 8px;
+    }
+
+    .se-action-button {
+        width: 100%;
+    }
+}
+
+@media(max-width:420px) {
+    .staff-edit-page {
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+
+    .se-grid {
         grid-template-columns: 1fr;
         gap: 16px;
     }
 
-    .staff-edit-group.full-width {
+    .se-field-full {
         grid-column: auto;
     }
 
-    .staff-edit-actions {
-        flex-direction: column-reverse;
+    .se-profile-content {
+        padding: 16px;
     }
 
-    .staff-edit-cancel,
-    .staff-edit-submit {
+    .se-profile-name {
+        font-size: 17px;
+    }
+
+    .se-photo-area {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .se-header-actions {
+        flex-direction: column;
+    }
+
+    .se-header-actions .se-button {
         width: 100%;
     }
 }
@@ -1359,657 +1842,1008 @@ textarea.staff-edit-control {
 
 <div class="staff-edit-page">
 
-    <div class="staff-edit-heading">
-        <div>
-            <h1>Edit Staff Profile</h1>
-            <p>Manage employee information, professional details and account settings.</p>
+    <!-- PAGE HEADER -->
+
+    <div class="se-page-header">
+
+        <div class="se-heading">
+
+            <div class="se-eyebrow">
+                <i class="fas fa-users"></i>
+                PEOPLE MANAGEMENT
+            </div>
+
+            <h1 class="se-page-title">Edit Staff Profile</h1>
+
+            <p class="se-page-subtitle">
+                Update employee details, employment information and account settings.
+            </p>
+
         </div>
 
-        <a href="list.php" class="staff-edit-back">
-            <i class="fa-solid fa-arrow-left"></i>
-            Back to Staff
-        </a>
+        <div class="se-header-actions">
+
+            <a href="list.php" class="se-button se-button-back">
+                <i class="fas fa-arrow-left"></i>
+                Back to Staff
+            </a>
+
+            <a href="view.php?id=<?= (int)$staff['id'] ?>" class="se-button se-button-back">
+                <i class="fas fa-eye"></i>
+                View Profile
+            </a>
+
+        </div>
+
     </div>
 
+
+    <!-- ALERTS -->
+
     <?php if (!empty($errors)): ?>
-        <div class="staff-edit-alert error">
-            <strong>Please correct the following:</strong>
+
+        <div class="se-alert se-alert-error">
+
+            <strong>
+                <i class="fas fa-exclamation-circle"></i>
+                Please correct the following:
+            </strong>
+
             <ul>
                 <?php foreach ($errors as $error): ?>
                     <li><?= $escape($error) ?></li>
                 <?php endforeach; ?>
             </ul>
+
         </div>
+
     <?php endif; ?>
+
 
     <?php if ($successMessage !== ''): ?>
-        <div class="staff-edit-alert success">
-            <i class="fa-solid fa-circle-check"></i>
+
+        <div class="se-alert se-alert-success">
+            <i class="fas fa-check-circle"></i>
             <?= $escape($successMessage) ?>
         </div>
+
     <?php endif; ?>
 
-    <section class="staff-edit-card">
 
-        <div class="staff-edit-card-header">
-            <h2>Employee Information</h2>
-            <p>Update the employee's complete profile below.</p>
-        </div>
+    <!-- PROFILE SUMMARY -->
 
-        <form
-            method="POST"
-            class="staff-edit-form"
-            enctype="multipart/form-data"
-            autocomplete="off"
-        >
+    <section class="se-profile-banner">
 
-            <input
-                type="hidden"
-                name="csrf_token"
-                value="<?= $escape($_SESSION['staff_edit_csrf']) ?>"
-            >
+        <div class="se-banner-cover"></div>
 
-            <!-- STAFF IDENTIFICATION -->
+        <div class="se-profile-content">
 
-            <section class="staff-edit-section">
+            <div class="se-avatar" id="seAvatar">
 
-                <h3 class="staff-edit-section-title">
-                    <i class="fa-solid fa-id-card"></i>
-                    Staff Identification
-                </h3>
+                <?php if ($photoUrl !== ''): ?>
 
-                <div class="staff-edit-id-box">
-                    <div class="staff-edit-id-icon">
-                        <i class="fa-solid fa-user-tie"></i>
-                    </div>
-
-                    <div>
-                        <strong>
-                            <?= $escape($staff['staff_id'] ?: 'Not assigned') ?>
-                        </strong>
-                        <span>
-                            Permanent Staff ID · Account created <?= $escape($joinedDate) ?>
-                        </span>
-                    </div>
-                </div>
-
-                <div class="staff-edit-id-note">
-                    The Staff ID is permanent and cannot be changed from this form.
-                    Changing the employee's system role will not change their Staff ID.
-                </div>
-
-            </section>
-
-            <!-- PERSONAL INFORMATION -->
-
-            <section class="staff-edit-section">
-
-                <h3 class="staff-edit-section-title">
-                    <i class="fa-solid fa-user"></i>
-                    Personal Information
-                </h3>
-
-                <div class="staff-edit-grid">
-
-                    <div class="staff-edit-group">
-                        <label for="editName">Full Name <span>*</span></label>
-                        <input
-                            type="text"
-                            id="editName"
-                            name="name"
-                            class="staff-edit-control"
-                            value="<?= $escape($fields['name']) ?>"
-                            maxlength="150"
-                            required
-                        >
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editEmail">Email Address <span>*</span></label>
-                        <input
-                            type="email"
-                            id="editEmail"
-                            name="email"
-                            class="staff-edit-control"
-                            value="<?= $escape($fields['email']) ?>"
-                            maxlength="150"
-                            required
-                        >
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editGender">Gender</label>
-                        <select id="editGender" name="gender" class="staff-edit-control">
-                            <option value="">Select gender</option>
-                            <?php foreach ($genders as $gender): ?>
-                                <option
-                                    value="<?= $escape($gender) ?>"
-                                    <?= $fields['gender'] === $gender ? 'selected' : '' ?>
-                                >
-                                    <?= $escape($gender) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editDOB">Date of Birth</label>
-                        <input
-                            type="date"
-                            id="editDOB"
-                            name="date_of_birth"
-                            class="staff-edit-control"
-                            max="<?= date('Y-m-d') ?>"
-                            value="<?= $escape($fields['date_of_birth']) ?>"
-                        >
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editPhone">Primary Phone</label>
-                        <input
-                            type="tel"
-                            id="editPhone"
-                            name="phone"
-                            class="staff-edit-control"
-                            maxlength="20"
-                            placeholder="+91 98765 43210"
-                            value="<?= $escape($fields['phone']) ?>"
-                        >
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editAlternatePhone">Alternate Phone</label>
-                        <input
-                            type="tel"
-                            id="editAlternatePhone"
-                            name="alternate_phone"
-                            class="staff-edit-control"
-                            maxlength="20"
-                            value="<?= $escape($fields['alternate_phone']) ?>"
-                        >
-                    </div>
-
-                    <div class="staff-edit-group full-width">
-                        <label for="editAddress">Residential Address</label>
-                        <textarea
-                            id="editAddress"
-                            name="address"
-                            class="staff-edit-control"
-                        ><?= $escape($fields['address']) ?></textarea>
-                    </div>
-
-                </div>
-            </section>
-
-            <!-- EMERGENCY CONTACT -->
-
-            <section class="staff-edit-section">
-
-                <h3 class="staff-edit-section-title">
-                    <i class="fa-solid fa-phone-volume"></i>
-                    Emergency Contact
-                </h3>
-
-                <div class="staff-edit-grid">
-
-                    <div class="staff-edit-group">
-                        <label for="editEmergencyName">Contact Person Name</label>
-                        <input
-                            type="text"
-                            id="editEmergencyName"
-                            name="emergency_contact_name"
-                            class="staff-edit-control"
-                            maxlength="150"
-                            value="<?= $escape($fields['emergency_contact_name']) ?>"
-                        >
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editEmergencyPhone">Emergency Phone</label>
-                        <input
-                            type="tel"
-                            id="editEmergencyPhone"
-                            name="emergency_contact_phone"
-                            class="staff-edit-control"
-                            maxlength="20"
-                            value="<?= $escape($fields['emergency_contact_phone']) ?>"
-                        >
-                    </div>
-
-                </div>
-            </section>
-
-            <!-- EMPLOYMENT INFORMATION -->
-
-            <section class="staff-edit-section">
-
-                <h3 class="staff-edit-section-title">
-                    <i class="fa-solid fa-briefcase"></i>
-                    Employment Information
-                </h3>
-
-                <div class="staff-edit-grid">
-
-                    <div class="staff-edit-group">
-                        <label for="editRole">System Access Role <span>*</span></label>
-                        <select
-                            id="editRole"
-                            name="role"
-                            class="staff-edit-control"
-                            <?= $isEditingOwnAccount ? 'disabled' : '' ?>
-                        >
-                            <?php foreach ($roles as $key => $label): ?>
-                                <option
-                                    value="<?= $escape($key) ?>"
-                                    <?= $fields['role'] === $key ? 'selected' : '' ?>
-                                >
-                                    <?= $escape($label) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <span class="staff-edit-help">
-                            Controls the employee's system permissions.
-                        </span>
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editStatus">Login Account Status <span>*</span></label>
-                        <select
-                            id="editStatus"
-                            name="status"
-                            class="staff-edit-control"
-                            <?= $isEditingOwnAccount ? 'disabled' : '' ?>
-                        >
-                            <option value="active" <?= $fields['status'] === 'active' ? 'selected' : '' ?>>
-                                Active
-                            </option>
-                            <option value="inactive" <?= $fields['status'] === 'inactive' ? 'selected' : '' ?>>
-                                Inactive
-                            </option>
-                        </select>
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editDepartment">Department</label>
-                        <select id="editDepartment" name="department" class="staff-edit-control">
-                            <option value="">Select department</option>
-                            <?php foreach ($departments as $department): ?>
-                                <option
-                                    value="<?= $escape($department) ?>"
-                                    <?= $fields['department'] === $department ? 'selected' : '' ?>
-                                >
-                                    <?= $escape($department) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editDesignation">Job Designation</label>
-                        <input
-                            type="text"
-                            id="editDesignation"
-                            name="designation"
-                            class="staff-edit-control"
-                            maxlength="100"
-                            placeholder="e.g. Front Office Executive"
-                            value="<?= $escape($fields['designation']) ?>"
-                        >
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editEmploymentType">Employment Type</label>
-                        <select id="editEmploymentType" name="employment_type" class="staff-edit-control">
-                            <?php foreach ($employmentTypes as $key => $label): ?>
-                                <option
-                                    value="<?= $escape($key) ?>"
-                                    <?= $fields['employment_type'] === $key ? 'selected' : '' ?>
-                                >
-                                    <?= $escape($label) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editJoiningDate">Joining Date</label>
-                        <input
-                            type="date"
-                            id="editJoiningDate"
-                            name="joining_date"
-                            class="staff-edit-control"
-                            max="<?= date('Y-m-d') ?>"
-                            value="<?= $escape($fields['joining_date']) ?>"
-                        >
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editManager">Reporting Manager</label>
-                        <input
-                            type="text"
-                            id="editManager"
-                            name="reporting_manager"
-                            class="staff-edit-control"
-                            maxlength="150"
-                            value="<?= $escape($fields['reporting_manager']) ?>"
-                        >
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editShift">Work Shift</label>
-                        <select id="editShift" name="work_shift" class="staff-edit-control">
-                            <option value="">Select work shift</option>
-                            <?php foreach ($shifts as $shift): ?>
-                                <option
-                                    value="<?= $escape($shift) ?>"
-                                    <?= $fields['work_shift'] === $shift ? 'selected' : '' ?>
-                                >
-                                    <?= $escape($shift) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-
-                    <div class="staff-edit-group full-width">
-                        <label for="editLocation">Work Location</label>
-                        <input
-                            type="text"
-                            id="editLocation"
-                            name="work_location"
-                            class="staff-edit-control"
-                            maxlength="150"
-                            value="<?= $escape($fields['work_location']) ?>"
-                            placeholder="e.g. HotelLux - Ahmedabad"
-                        >
-                    </div>
-
-                </div>
-
-                <?php if ($isEditingOwnAccount): ?>
-                    <div class="staff-edit-self-note">
-                        <i class="fa-solid fa-shield-halved"></i>
-                        You are editing your own account. Your system role and login
-                        status cannot be changed here.
-                    </div>
-                <?php endif; ?>
-
-            </section>
-
-            <!-- PROFESSIONAL INFORMATION -->
-
-            <section class="staff-edit-section">
-
-                <h3 class="staff-edit-section-title">
-                    <i class="fa-solid fa-graduation-cap"></i>
-                    Professional Information
-                </h3>
-
-                <div class="staff-edit-grid">
-
-                    <div class="staff-edit-group">
-                        <label for="editEducation">Education / Qualification</label>
-                        <input
-                            type="text"
-                            id="editEducation"
-                            name="education"
-                            class="staff-edit-control"
-                            maxlength="150"
-                            value="<?= $escape($fields['education']) ?>"
-                        >
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editExperience">Total Experience (Years)</label>
-                        <input
-                            type="number"
-                            id="editExperience"
-                            name="experience_years"
-                            class="staff-edit-control"
-                            min="0"
-                            max="99.9"
-                            step="0.1"
-                            value="<?= $escape($fields['experience_years']) ?>"
-                        >
-                    </div>
-
-                    <div class="staff-edit-group full-width">
-                        <label for="editPreviousEmployer">Previous Employer</label>
-                        <input
-                            type="text"
-                            id="editPreviousEmployer"
-                            name="previous_employer"
-                            class="staff-edit-control"
-                            maxlength="150"
-                            value="<?= $escape($fields['previous_employer']) ?>"
-                        >
-                    </div>
-
-                    <div class="staff-edit-group full-width">
-                        <label for="editSkills">Professional Skills</label>
-                        <textarea
-                            id="editSkills"
-                            name="skills"
-                            class="staff-edit-control"
-                            placeholder="Guest handling, front desk operations, billing..."
-                        ><?= $escape($fields['skills']) ?></textarea>
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editCertifications">Certifications</label>
-                        <textarea
-                            id="editCertifications"
-                            name="certifications"
-                            class="staff-edit-control"
-                        ><?= $escape($fields['certifications']) ?></textarea>
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editLanguages">Languages Known</label>
-                        <textarea
-                            id="editLanguages"
-                            name="languages"
-                            class="staff-edit-control"
-                            placeholder="English, Hindi, Gujarati..."
-                        ><?= $escape($fields['languages']) ?></textarea>
-                    </div>
-
-                </div>
-            </section>
-
-            <!-- PROFILE PHOTO AND NOTES -->
-
-            <section class="staff-edit-section">
-
-                <h3 class="staff-edit-section-title">
-                    <i class="fa-solid fa-id-card"></i>
-                    Profile & Additional Information
-                </h3>
-
-                <div class="staff-edit-group full-width">
-
-                    <label>Current Profile Photo</label>
-
-                    <div class="staff-edit-photo">
-
-                        <?php if ($photoUrl !== ''): ?>
-
-                            <img
-                                id="currentStaffPhoto"
-                                src="<?= $escape($photoUrl) ?>?v=<?= time() ?>"
-                                alt="Staff profile photo"
-                                onerror="
-                                    this.style.display='none';
-                                    document.getElementById('photoFallback').style.display='flex';
-                                "
-                            >
-
-                            <div
-                                id="photoFallback"
-                                class="staff-edit-photo-placeholder"
-                                style="display:none;"
-                            >
-                                <i class="fa-solid fa-user"></i>
-                            </div>
-
-                        <?php else: ?>
-
-                            <div
-                                id="photoFallback"
-                                class="staff-edit-photo-placeholder"
-                            >
-                                <i class="fa-solid fa-user"></i>
-                            </div>
-
-                        <?php endif; ?>
-
-                        <div class="staff-edit-photo-info">
-
-                            <?php if ($photoFileExists): ?>
-
-                                <strong>Current photo found.</strong>
-
-                            <?php elseif ($currentPhoto !== ''): ?>
-
-                                <strong>Photo URL generated, but physical file was not found.</strong>
-
-                            <?php else: ?>
-
-                                <strong>No profile photo uploaded yet.</strong>
-
-                            <?php endif; ?>
-
-                            <br>
-                            Upload a new image below to replace the current photo.
-                            <br>
-                            JPG, PNG or WEBP · Maximum 2 MB.
-
-                        </div>
-
-                    </div>
-
-                    <input
-                        type="file"
-                        id="editPhoto"
-                        name="profile_photo"
-                        class="staff-edit-control"
-                        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    <img
+                        id="currentStaffPhoto"
+                        src="<?= $escape($photoUrl) ?>?v=<?= time() ?>"
+                        alt="<?= $escape($staffName) ?> profile photo"
+                        onerror="
+                            this.style.display='none';
+                            document.getElementById('seAvatar').textContent='<?= $escape($initials) ?>';
+                        "
                     >
 
-                </div>
+                <?php else: ?>
 
-                <div class="staff-edit-grid" style="margin-top:20px;">
+                    <?= $escape($initials) ?>
 
-                    <div class="staff-edit-group full-width">
-                        <label for="editNotes">Internal Staff Notes</label>
-                        <textarea
-                            id="editNotes"
-                            name="notes"
-                            class="staff-edit-control"
-                            placeholder="Additional internal information about this employee..."
-                        ><?= $escape($fields['notes']) ?></textarea>
-                    </div>
-
-                </div>
-
-            </section>
-
-            <!-- PASSWORD -->
-
-            <section class="staff-edit-section">
-
-                <h3 class="staff-edit-section-title">
-                    <i class="fa-solid fa-lock"></i>
-                    Reset Login Password
-                </h3>
-
-                <div class="staff-edit-grid">
-
-                    <div class="staff-edit-group">
-                        <label for="editPassword">New Password</label>
-
-                        <div class="staff-edit-password-wrap">
-                            <input
-                                type="password"
-                                id="editPassword"
-                                name="password"
-                                class="staff-edit-control"
-                                placeholder="Leave blank to keep current password"
-                                minlength="8"
-                                autocomplete="new-password"
-                            >
-
-                            <button
-                                type="button"
-                                class="staff-edit-password-toggle"
-                                data-target="editPassword"
-                                aria-label="Show password"
-                            >
-                                <i class="fa-regular fa-eye"></i>
-                            </button>
-                        </div>
-
-                        <span class="staff-edit-help">
-                            Leave blank if you do not want to change the password.
-                        </span>
-                    </div>
-
-                    <div class="staff-edit-group">
-                        <label for="editConfirmPassword">Confirm New Password</label>
-
-                        <div class="staff-edit-password-wrap">
-                            <input
-                                type="password"
-                                id="editConfirmPassword"
-                                name="confirm_password"
-                                class="staff-edit-control"
-                                placeholder="Confirm new password"
-                                minlength="8"
-                                autocomplete="new-password"
-                            >
-
-                            <button
-                                type="button"
-                                class="staff-edit-password-toggle"
-                                data-target="editConfirmPassword"
-                                aria-label="Show password"
-                            >
-                                <i class="fa-regular fa-eye"></i>
-                            </button>
-                        </div>
-                    </div>
-
-                </div>
-
-            </section>
-
-            <!-- ACTIONS -->
-
-            <div class="staff-edit-actions">
-
-                <a href="list.php" class="staff-edit-cancel">
-                    Cancel
-                </a>
-
-                <button type="submit" class="staff-edit-submit">
-                    <i class="fa-solid fa-floppy-disk"></i>
-                    Save Staff Changes
-                </button>
+                <?php endif; ?>
 
             </div>
 
-        </form>
+            <div class="se-profile-details">
+
+                <h2 class="se-profile-name">
+                    <?= $escape($staffName) ?>
+                </h2>
+
+                <div class="se-profile-email">
+                    <i class="fas fa-envelope"></i>
+                    <?= $escape($fields['email']) ?>
+                </div>
+
+            </div>
+
+            <span class="se-account-status <?= $isActive ? 'se-status-active' : 'se-status-inactive' ?>">
+                <?= $isActive ? 'Active Account' : 'Inactive Account' ?>
+            </span>
+
+        </div>
 
     </section>
 
+
+    <!-- FORM AND SIDEBAR -->
+
+    <form
+        method="POST"
+        class="staff-edit-form"
+        enctype="multipart/form-data"
+        autocomplete="off"
+    >
+
+        <input
+            type="hidden"
+            name="csrf_token"
+            value="<?= $escape($_SESSION['staff_edit_csrf']) ?>"
+        >
+
+        <div class="se-form-layout">
+
+            <div class="se-form-main">
+
+
+                <!-- STAFF IDENTIFICATION -->
+
+                <section class="se-card">
+
+                    <div class="se-card-header">
+
+                        <div class="se-card-icon">
+                            <i class="fas fa-id-card"></i>
+                        </div>
+
+                        <div class="se-card-heading">
+                            <h3 class="se-card-title">Staff Identification</h3>
+                            <p class="se-card-description">
+                                Permanent employee identification
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <div class="se-id-panel">
+
+                        <div class="se-id-icon">
+                            <i class="fas fa-user-tie"></i>
+                        </div>
+
+                        <div class="se-id-content">
+
+                            <strong>
+                                <?= $escape($staff['staff_id'] ?: 'Not assigned') ?>
+                            </strong>
+
+                            <span>
+                                Permanent Staff ID · Account created <?= $escape($joinedDate) ?>
+                            </span>
+
+                        </div>
+
+                    </div>
+
+                    <div class="se-notice">
+                        <i class="fas fa-info-circle"></i>
+                        <span>
+                            Staff ID is permanent and cannot be changed from this form.
+                        </span>
+                    </div>
+
+                </section>
+
+
+                <!-- PERSONAL INFORMATION -->
+
+                <section class="se-card">
+
+                    <div class="se-card-header">
+
+                        <div class="se-card-icon">
+                            <i class="fas fa-user"></i>
+                        </div>
+
+                        <div class="se-card-heading">
+                            <h3 class="se-card-title">Personal Information</h3>
+                            <p class="se-card-description">
+                                Employee identity and contact details
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <div class="se-grid">
+
+                        <div class="se-field">
+                            <label for="editName">Full Name <span class="se-required">*</span></label>
+
+                            <input
+                                type="text"
+                                id="editName"
+                                name="name"
+                                class="se-control"
+                                value="<?= $escape($fields['name']) ?>"
+                                maxlength="150"
+                                required
+                            >
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editEmail">Email Address <span class="se-required">*</span></label>
+
+                            <input
+                                type="email"
+                                id="editEmail"
+                                name="email"
+                                class="se-control"
+                                value="<?= $escape($fields['email']) ?>"
+                                maxlength="150"
+                                required
+                            >
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editGender">Gender</label>
+
+                            <select id="editGender" name="gender" class="se-control">
+                                <option value="">Select gender</option>
+
+                                <?php foreach ($genders as $gender): ?>
+                                    <option
+                                        value="<?= $escape($gender) ?>"
+                                        <?= $fields['gender'] === $gender ? 'selected' : '' ?>
+                                    >
+                                        <?= $escape($gender) ?>
+                                    </option>
+                                <?php endforeach; ?>
+
+                            </select>
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editDOB">Date of Birth</label>
+
+                            <input
+                                type="date"
+                                id="editDOB"
+                                name="date_of_birth"
+                                class="se-control"
+                                max="<?= date('Y-m-d') ?>"
+                                value="<?= $escape($fields['date_of_birth']) ?>"
+                            >
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editPhone">Primary Phone</label>
+
+                            <input
+                                type="tel"
+                                id="editPhone"
+                                name="phone"
+                                class="se-control"
+                                maxlength="20"
+                                placeholder="+91 98765 43210"
+                                value="<?= $escape($fields['phone']) ?>"
+                            >
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editAlternatePhone">Alternate Phone</label>
+
+                            <input
+                                type="tel"
+                                id="editAlternatePhone"
+                                name="alternate_phone"
+                                class="se-control"
+                                maxlength="20"
+                                value="<?= $escape($fields['alternate_phone']) ?>"
+                            >
+                        </div>
+
+                        <div class="se-field se-field-full">
+                            <label for="editAddress">Residential Address</label>
+
+                            <textarea
+                                id="editAddress"
+                                name="address"
+                                class="se-control"
+                            ><?= $escape($fields['address']) ?></textarea>
+                        </div>
+
+                    </div>
+
+                </section>
+
+
+                <!-- EMERGENCY CONTACT -->
+
+                <section class="se-card">
+
+                    <div class="se-card-header">
+
+                        <div class="se-card-icon">
+                            <i class="fas fa-phone-volume"></i>
+                        </div>
+
+                        <div class="se-card-heading">
+                            <h3 class="se-card-title">Emergency Contact</h3>
+                            <p class="se-card-description">
+                                Emergency contact information
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <div class="se-grid">
+
+                        <div class="se-field">
+                            <label for="editEmergencyName">Contact Person Name</label>
+
+                            <input
+                                type="text"
+                                id="editEmergencyName"
+                                name="emergency_contact_name"
+                                class="se-control"
+                                maxlength="150"
+                                value="<?= $escape($fields['emergency_contact_name']) ?>"
+                            >
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editEmergencyPhone">Emergency Phone</label>
+
+                            <input
+                                type="tel"
+                                id="editEmergencyPhone"
+                                name="emergency_contact_phone"
+                                class="se-control"
+                                maxlength="20"
+                                value="<?= $escape($fields['emergency_contact_phone']) ?>"
+                            >
+                        </div>
+
+                    </div>
+
+                </section>
+
+
+                <!-- EMPLOYMENT INFORMATION -->
+
+                <section class="se-card">
+
+                    <div class="se-card-header">
+
+                        <div class="se-card-icon">
+                            <i class="fas fa-briefcase"></i>
+                        </div>
+
+                        <div class="se-card-heading">
+                            <h3 class="se-card-title">Employment Information</h3>
+                            <p class="se-card-description">
+                                Department, designation and work details
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <div class="se-grid">
+
+                        <div class="se-field">
+                            <label for="editRole">System Access Role <span class="se-required">*</span></label>
+
+                            <select
+                                id="editRole"
+                                name="role"
+                                class="se-control"
+                                <?= $isEditingOwnAccount ? 'disabled' : '' ?>
+                            >
+
+                                <?php foreach ($roles as $key => $label): ?>
+                                    <option
+                                        value="<?= $escape($key) ?>"
+                                        <?= $fields['role'] === $key ? 'selected' : '' ?>
+                                    >
+                                        <?= $escape($label) ?>
+                                    </option>
+                                <?php endforeach; ?>
+
+                            </select>
+
+                            <span class="se-help">
+                                Controls the employee's system permissions.
+                            </span>
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editStatus">Login Account Status <span class="se-required">*</span></label>
+
+                            <select
+                                id="editStatus"
+                                name="status"
+                                class="se-control"
+                                <?= $isEditingOwnAccount ? 'disabled' : '' ?>
+                            >
+                                <option value="active" <?= $fields['status'] === 'active' ? 'selected' : '' ?>>
+                                    Active
+                                </option>
+
+                                <option value="inactive" <?= $fields['status'] === 'inactive' ? 'selected' : '' ?>>
+                                    Inactive
+                                </option>
+                            </select>
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editDepartment">Department</label>
+
+                            <select id="editDepartment" name="department" class="se-control">
+                                <option value="">Select department</option>
+
+                                <?php foreach ($departments as $department): ?>
+                                    <option
+                                        value="<?= $escape($department) ?>"
+                                        <?= $fields['department'] === $department ? 'selected' : '' ?>
+                                    >
+                                        <?= $escape($department) ?>
+                                    </option>
+                                <?php endforeach; ?>
+
+                            </select>
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editDesignation">Job Designation</label>
+
+                            <input
+                                type="text"
+                                id="editDesignation"
+                                name="designation"
+                                class="se-control"
+                                maxlength="100"
+                                placeholder="e.g. Front Office Executive"
+                                value="<?= $escape($fields['designation']) ?>"
+                            >
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editEmploymentType">Employment Type</label>
+
+                            <select id="editEmploymentType" name="employment_type" class="se-control">
+
+                                <?php foreach ($employmentTypes as $key => $label): ?>
+                                    <option
+                                        value="<?= $escape($key) ?>"
+                                        <?= $fields['employment_type'] === $key ? 'selected' : '' ?>
+                                    >
+                                        <?= $escape($label) ?>
+                                    </option>
+                                <?php endforeach; ?>
+
+                            </select>
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editJoiningDate">Joining Date</label>
+
+                            <input
+                                type="date"
+                                id="editJoiningDate"
+                                name="joining_date"
+                                class="se-control"
+                                max="<?= date('Y-m-d') ?>"
+                                value="<?= $escape($fields['joining_date']) ?>"
+                            >
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editManager">Reporting Manager</label>
+
+                            <input
+                                type="text"
+                                id="editManager"
+                                name="reporting_manager"
+                                class="se-control"
+                                maxlength="150"
+                                value="<?= $escape($fields['reporting_manager']) ?>"
+                            >
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editShift">Work Shift</label>
+
+                            <select id="editShift" name="work_shift" class="se-control">
+                                <option value="">Select work shift</option>
+
+                                <?php foreach ($shifts as $shift): ?>
+                                    <option
+                                        value="<?= $escape($shift) ?>"
+                                        <?= $fields['work_shift'] === $shift ? 'selected' : '' ?>
+                                    >
+                                        <?= $escape($shift) ?>
+                                    </option>
+                                <?php endforeach; ?>
+
+                            </select>
+                        </div>
+
+                        <div class="se-field se-field-full">
+                            <label for="editLocation">Work Location</label>
+
+                            <input
+                                type="text"
+                                id="editLocation"
+                                name="work_location"
+                                class="se-control"
+                                maxlength="150"
+                                value="<?= $escape($fields['work_location']) ?>"
+                                placeholder="e.g. HotelLux - Ahmedabad"
+                            >
+                        </div>
+
+                    </div>
+
+                    <?php if ($isEditingOwnAccount): ?>
+
+                        <div class="se-self-notice">
+                            <i class="fas fa-shield-alt"></i>
+                            You are editing your own account. Your system role and login
+                            status cannot be changed here.
+                        </div>
+
+                    <?php endif; ?>
+
+                </section>
+
+
+                <!-- PROFESSIONAL INFORMATION -->
+
+                <section class="se-card">
+
+                    <div class="se-card-header">
+
+                        <div class="se-card-icon">
+                            <i class="fas fa-graduation-cap"></i>
+                        </div>
+
+                        <div class="se-card-heading">
+                            <h3 class="se-card-title">Professional Information</h3>
+                            <p class="se-card-description">
+                                Education, experience and professional skills
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <div class="se-grid">
+
+                        <div class="se-field">
+                            <label for="editEducation">Education / Qualification</label>
+
+                            <input
+                                type="text"
+                                id="editEducation"
+                                name="education"
+                                class="se-control"
+                                maxlength="150"
+                                value="<?= $escape($fields['education']) ?>"
+                            >
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editExperience">Total Experience (Years)</label>
+
+                            <input
+                                type="number"
+                                id="editExperience"
+                                name="experience_years"
+                                class="se-control"
+                                min="0"
+                                max="99.9"
+                                step="0.1"
+                                value="<?= $escape($fields['experience_years']) ?>"
+                            >
+                        </div>
+
+                        <div class="se-field se-field-full">
+                            <label for="editPreviousEmployer">Previous Employer</label>
+
+                            <input
+                                type="text"
+                                id="editPreviousEmployer"
+                                name="previous_employer"
+                                class="se-control"
+                                maxlength="150"
+                                value="<?= $escape($fields['previous_employer']) ?>"
+                            >
+                        </div>
+
+                        <div class="se-field se-field-full">
+                            <label for="editSkills">Professional Skills</label>
+
+                            <textarea
+                                id="editSkills"
+                                name="skills"
+                                class="se-control"
+                                placeholder="Guest handling, front desk operations, billing..."
+                            ><?= $escape($fields['skills']) ?></textarea>
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editCertifications">Certifications</label>
+
+                            <textarea
+                                id="editCertifications"
+                                name="certifications"
+                                class="se-control"
+                            ><?= $escape($fields['certifications']) ?></textarea>
+                        </div>
+
+                        <div class="se-field">
+                            <label for="editLanguages">Languages Known</label>
+
+                            <textarea
+                                id="editLanguages"
+                                name="languages"
+                                class="se-control"
+                                placeholder="English, Hindi, Gujarati..."
+                            ><?= $escape($fields['languages']) ?></textarea>
+                        </div>
+
+                    </div>
+
+                </section>
+
+
+                <!-- PROFILE PHOTO AND NOTES -->
+
+                <section class="se-card">
+
+                    <div class="se-card-header">
+
+                        <div class="se-card-icon">
+                            <i class="fas fa-camera"></i>
+                        </div>
+
+                        <div class="se-card-heading">
+                            <h3 class="se-card-title">Profile & Additional Information</h3>
+                            <p class="se-card-description">
+                                Manage profile photo and internal notes
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <div class="se-field se-field-full">
+
+                        <label>Current Profile Photo</label>
+
+                        <div class="se-photo-area">
+
+                            <div class="se-photo-preview" id="sePhotoPreview">
+
+                                <?php if ($photoUrl !== ''): ?>
+
+                                    <img
+                                        id="editPhotoPreview"
+                                        src="<?= $escape($photoUrl) ?>?v=<?= time() ?>"
+                                        alt="Current staff photo"
+                                        onerror="
+                                            this.style.display='none';
+                                            document.getElementById('sePhotoPreview').innerHTML='<i class=\'fas fa-user\'></i>';
+                                        "
+                                    >
+
+                                <?php else: ?>
+
+                                    <i class="fas fa-user"></i>
+
+                                <?php endif; ?>
+
+                            </div>
+
+                            <div class="se-photo-info">
+
+                                <?php if ($photoFileExists): ?>
+
+                                    <strong>Current photo found.</strong>
+
+                                <?php elseif ($currentPhoto !== ''): ?>
+
+                                    <strong>Photo file not found.</strong>
+
+                                <?php else: ?>
+
+                                    <strong>No profile photo uploaded yet.</strong>
+
+                                <?php endif; ?>
+
+                                <br>
+                                Select a new image below to replace the current photo.
+                                <br>
+                                JPG, PNG or WEBP · Maximum 2 MB.
+
+                            </div>
+
+                        </div>
+
+                        <input
+                            type="file"
+                            id="editPhoto"
+                            name="profile_photo"
+                            class="se-control"
+                            accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                        >
+
+                        <span class="se-help">
+                            Leave this field empty to keep the existing profile photo.
+                        </span>
+
+                    </div>
+
+                    <div class="se-grid" style="margin-top:20px;">
+
+                        <div class="se-field se-field-full">
+                            <label for="editNotes">Internal Staff Notes</label>
+
+                            <textarea
+                                id="editNotes"
+                                name="notes"
+                                class="se-control"
+                                placeholder="Additional internal information about this employee..."
+                            ><?= $escape($fields['notes']) ?></textarea>
+                        </div>
+
+                    </div>
+
+                </section>
+
+
+                <!-- PASSWORD -->
+
+                <section class="se-card">
+
+                    <div class="se-card-header">
+
+                        <div class="se-card-icon">
+                            <i class="fas fa-lock"></i>
+                        </div>
+
+                        <div class="se-card-heading">
+                            <h3 class="se-card-title">Reset Login Password</h3>
+                            <p class="se-card-description">
+                                Optionally update the employee's login password
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <div class="se-grid">
+
+                        <div class="se-field">
+
+                            <label for="editPassword">New Password</label>
+
+                            <div class="se-password-wrap">
+
+                                <input
+                                    type="password"
+                                    id="editPassword"
+                                    name="password"
+                                    class="se-control"
+                                    placeholder="Leave blank to keep current password"
+                                    minlength="8"
+                                    autocomplete="new-password"
+                                >
+
+                                <button
+                                    type="button"
+                                    class="se-password-toggle"
+                                    data-target="editPassword"
+                                    aria-label="Show password"
+                                >
+                                    <i class="far fa-eye"></i>
+                                </button>
+
+                            </div>
+
+                            <span class="se-help">
+                                Minimum 8 characters. Leave blank to keep the existing password.
+                            </span>
+
+                        </div>
+
+                        <div class="se-field">
+
+                            <label for="editConfirmPassword">Confirm New Password</label>
+
+                            <div class="se-password-wrap">
+
+                                <input
+                                    type="password"
+                                    id="editConfirmPassword"
+                                    name="confirm_password"
+                                    class="se-control"
+                                    placeholder="Confirm new password"
+                                    minlength="8"
+                                    autocomplete="new-password"
+                                >
+
+                                <button
+                                    type="button"
+                                    class="se-password-toggle"
+                                    data-target="editConfirmPassword"
+                                    aria-label="Show password"
+                                >
+                                    <i class="far fa-eye"></i>
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    <div class="se-notice">
+                        <i class="fas fa-shield-alt"></i>
+                        <span>
+                            Password is optional. If both password fields are left blank,
+                            the current login password will remain unchanged.
+                        </span>
+                    </div>
+
+                </section>
+
+
+                <!-- FORM ACTIONS -->
+
+                <div class="se-form-actions">
+
+                    <a href="list.php" class="se-action-button se-cancel-button">
+                        Cancel
+                    </a>
+
+                    <button type="submit" class="se-action-button se-save-button">
+                        <i class="fas fa-save"></i>
+                        Save Staff Changes
+                    </button>
+
+                </div>
+
+
+            </div>
+
+
+            <!-- SIDEBAR -->
+
+            <aside class="se-form-sidebar">
+
+                <div class="se-side-panel">
+
+                    <div class="se-side-panel-icon">
+                        <i class="fas fa-user-shield"></i>
+                    </div>
+
+                    <h3>Staff Account</h3>
+
+                    <p>
+                        Manage employee details and account access securely
+                        through the HotelLux administration system.
+                    </p>
+
+                </div>
+
+
+                <section class="se-side-card">
+
+                    <h3 class="se-side-card-title">
+                        <i class="fas fa-info-circle"></i>
+                        Account Overview
+                    </h3>
+
+                    <div class="se-side-row">
+
+                        <span class="se-side-label">Account ID</span>
+
+                        <span class="se-side-value">
+                            #<?= (int)$staff['id'] ?>
+                        </span>
+
+                    </div>
+
+                    <div class="se-side-row">
+
+                        <span class="se-side-label">Staff ID</span>
+
+                        <span class="se-side-value">
+                            <?= $escape($staff['staff_id'] ?: 'Not assigned') ?>
+                        </span>
+
+                    </div>
+
+                    <div class="se-side-row">
+
+                        <span class="se-side-label">Role</span>
+
+                        <span class="se-side-value">
+                            <?= $escape($roles[$fields['role']] ?? ucfirst($fields['role'])) ?>
+                        </span>
+
+                    </div>
+
+                    <div class="se-side-row">
+
+                        <span class="se-side-label">Status</span>
+
+                        <span class="se-side-value" style="color:<?= $isActive ? '#16875d' : '#b45b48' ?>;">
+                            <?= $isActive ? 'Active' : 'Inactive' ?>
+                        </span>
+
+                    </div>
+
+                    <div class="se-side-row">
+
+                        <span class="se-side-label">Created On</span>
+
+                        <span class="se-side-value">
+                            <?= $escape($joinedDate) ?>
+                        </span>
+
+                    </div>
+
+                </section>
+
+
+                <section class="se-side-card">
+
+                    <h3 class="se-side-card-title">
+                        <i class="fas fa-lightbulb"></i>
+                        Before Saving
+                    </h3>
+
+                    <div class="se-side-row">
+                        <span class="se-side-label">Required fields</span>
+                        <span class="se-side-value">Name, Email</span>
+                    </div>
+
+                    <div class="se-side-row">
+                        <span class="se-side-label">Photo formats</span>
+                        <span class="se-side-value">JPG, PNG, WEBP</span>
+                    </div>
+
+                    <div class="se-side-row">
+                        <span class="se-side-label">Maximum photo size</span>
+                        <span class="se-side-value">2 MB</span>
+                    </div>
+
+                    <div class="se-side-row">
+                        <span class="se-side-label">Password</span>
+                        <span class="se-side-value">Optional</span>
+                    </div>
+
+                </section>
+
+
+                <div class="se-notice">
+                    <i class="fas fa-lock"></i>
+                    <span>
+                        Only authorized administrators can modify staff
+                        information and account settings.
+                    </span>
+                </div>
+
+            </aside>
+
+        </div>
+
+    </form>
+
 </div>
 
-<script>
 
+<script>
 /* =========================================================
    PASSWORD VISIBILITY
 ========================================================= */
 
-document.querySelectorAll('.staff-edit-password-toggle').forEach(function(button) {
+document.querySelectorAll('.se-password-toggle').forEach(function(button) {
 
     button.addEventListener('click', function() {
 
@@ -2036,8 +2870,9 @@ document.querySelectorAll('.staff-edit-password-toggle').forEach(function(button
 
 });
 
+
 /* =========================================================
-   NEW PHOTO PREVIEW BEFORE UPLOAD
+   PROFILE PHOTO LIVE PREVIEW
 ========================================================= */
 
 const photoInput = document.getElementById('editPhoto');
@@ -2076,34 +2911,25 @@ if (photoInput) {
             return;
         }
 
-        const previewContainer = document.querySelector('.staff-edit-photo');
+        const previewContainer = document.getElementById('sePhotoPreview');
 
         if (!previewContainer) {
             return;
         }
 
-        let preview = document.getElementById('currentStaffPhoto');
-
-        const placeholder = document.getElementById('photoFallback');
+        let preview = document.getElementById('editPhotoPreview');
 
         if (!preview) {
 
+            previewContainer.innerHTML = '';
+
             preview = document.createElement('img');
 
-            preview.id = 'currentStaffPhoto';
-            preview.alt = 'New profile photo preview';
+            preview.id = 'editPhotoPreview';
+            preview.alt = 'New staff photo preview';
 
-            previewContainer.insertBefore(
-                preview,
-                previewContainer.firstChild
-            );
+            previewContainer.appendChild(preview);
         }
-
-        if (placeholder) {
-            placeholder.style.display = 'none';
-        }
-
-        preview.style.display = 'block';
 
         const reader = new FileReader();
 
@@ -2125,6 +2951,31 @@ if (photoInput) {
 
 }
 
+
+/* =========================================================
+   PREVENT ACCIDENTAL DOUBLE SUBMISSION
+========================================================= */
+
+const staffEditForm = document.querySelector('.staff-edit-form');
+
+if (staffEditForm) {
+
+    staffEditForm.addEventListener('submit', function() {
+
+        const submitButton = this.querySelector('.se-save-button');
+
+        if (submitButton) {
+
+            submitButton.disabled = true;
+
+            submitButton.innerHTML =
+                '<i class="fas fa-spinner fa-spin"></i> Saving Changes...';
+
+        }
+
+    });
+
+}
 </script>
 
 <?php

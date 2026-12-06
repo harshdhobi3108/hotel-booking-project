@@ -8,7 +8,6 @@ if (session_status() === PHP_SESSION_NONE) {
 
 require_once __DIR__ . "/../../includes/auth_check.php";
 
-// Only admin can manage staff.
 if (($_SESSION['admin_role'] ?? '') !== 'admin') {
     header("Location: /hotel-booking/admin/dashboard.php");
     exit();
@@ -16,17 +15,17 @@ if (($_SESSION['admin_role'] ?? '') !== 'admin') {
 
 require_once __DIR__ . "/../../includes/db.php";
 
-/* ==========================================
+/* =====================================================
    HELPERS
-========================================== */
+===================================================== */
 
 $escape = static function ($value): string {
     return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
 };
 
-/* ==========================================
+/* =====================================================
    ROLE LABELS
-========================================== */
+===================================================== */
 
 $roles = [
     'admin' => 'Administrator',
@@ -36,9 +35,9 @@ $roles = [
     'accountant' => 'Accountant'
 ];
 
-/* ==========================================
+/* =====================================================
    FILTERS
-========================================== */
+===================================================== */
 
 $search = trim($_GET['search'] ?? '');
 $roleFilter = $_GET['role'] ?? '';
@@ -52,16 +51,15 @@ if (!in_array($statusFilter, ['active', 'inactive'], true)) {
     $statusFilter = '';
 }
 
-/* ==========================================
+/* =====================================================
    BUILD QUERY
-========================================== */
+===================================================== */
 
 $where = [];
 $params = [];
 $types = '';
 
 if ($search !== '') {
-
     $where[] = "(a.name LIKE ? OR a.email LIKE ? OR a.staff_id LIKE ?)";
 
     $term = "%{$search}%";
@@ -74,26 +72,20 @@ if ($search !== '') {
 }
 
 if ($roleFilter !== '') {
-
     $where[] = "a.role = ?";
-
     $params[] = $roleFilter;
-
     $types .= 's';
 }
 
 if ($statusFilter !== '') {
-
     $where[] = "a.status = ?";
-
     $params[] = $statusFilter;
-
     $types .= 's';
 }
 
-/* ==========================================
+/* =====================================================
    FETCH STAFF + PROFILE PHOTO
-========================================== */
+===================================================== */
 
 $sql = "
     SELECT
@@ -105,9 +97,7 @@ $sql = "
         a.status,
         a.created_at,
         p.profile_photo
-
     FROM admins a
-
     LEFT JOIN staff_profiles p
         ON p.admin_id = a.id
 ";
@@ -135,14 +125,13 @@ if (!$stmt->execute()) {
 }
 
 $result = $stmt->get_result();
-
 $staffMembers = $result->fetch_all(MYSQLI_ASSOC);
 
 $stmt->close();
 
-/* ==========================================
+/* =====================================================
    SUMMARY
-========================================== */
+===================================================== */
 
 $summary = [
     'total' => 0,
@@ -162,75 +151,105 @@ if ($countResult) {
     $summary = $countResult->fetch_assoc();
 }
 
-/* ==========================================
+/* =====================================================
    PROJECT ROOT
-========================================== */
+===================================================== */
 
-// Current directory: admin/modules/staff
 $projectRoot = realpath(__DIR__ . '/../../../');
 
-/* ==========================================
+/* =====================================================
    STAFF PHOTO RESOLVER
-========================================== */
+===================================================== */
 
-$resolveStaffPhoto = static function ($photoPath) use ($projectRoot): string {
+$resolveStaffPhoto = static function ($photoPath) use ($projectRoot): array {
 
     $photoPath = trim((string)($photoPath ?? ''));
 
     if ($photoPath === '' || $projectRoot === false) {
-        return '';
+        return ['url' => '', 'version' => ''];
     }
 
     $photoPath = str_replace('\\', '/', $photoPath);
     $photoPath = ltrim($photoPath, '/');
 
-    // Only accept the expected staff upload path.
     if (
         strpos($photoPath, 'uploads/staff/') !== 0 ||
         strpos($photoPath, '..') !== false
     ) {
-        return '';
+        return ['url' => '', 'version' => ''];
     }
 
     $fileName = basename($photoPath);
 
     if ($fileName === '' || $fileName === '.' || $fileName === '..') {
-        return '';
+        return ['url' => '', 'version' => ''];
     }
 
-    // Candidate 1: admin/uploads/staff
     $adminPhotoPath = $projectRoot
         . DIRECTORY_SEPARATOR . 'admin'
         . DIRECTORY_SEPARATOR . 'uploads'
         . DIRECTORY_SEPARATOR . 'staff'
         . DIRECTORY_SEPARATOR . $fileName;
 
-    // Candidate 2: uploads/staff
     $rootPhotoPath = $projectRoot
         . DIRECTORY_SEPARATOR . 'uploads'
         . DIRECTORY_SEPARATOR . 'staff'
         . DIRECTORY_SEPARATOR . $fileName;
 
     if (is_file($adminPhotoPath)) {
-
-        return '/hotel-booking/admin/uploads/staff/'
-            . rawurlencode($fileName);
-
+        return [
+            'url' => '/hotel-booking/admin/uploads/staff/' . rawurlencode($fileName),
+            'version' => (string)filemtime($adminPhotoPath)
+        ];
     }
 
     if (is_file($rootPhotoPath)) {
-
-        return '/hotel-booking/uploads/staff/'
-            . rawurlencode($fileName);
-
+        return [
+            'url' => '/hotel-booking/uploads/staff/' . rawurlencode($fileName),
+            'version' => (string)filemtime($rootPhotoPath)
+        ];
     }
 
-    return '';
+    return ['url' => '', 'version' => ''];
 };
 
-/* ==========================================
-   INCLUDE HEADER
-========================================== */
+/* =====================================================
+   PREPARE STAFF DISPLAY DATA
+===================================================== */
+
+foreach ($staffMembers as &$staff) {
+
+    $name = trim((string)($staff['name'] ?? ''));
+    $nameParts = preg_split('/\s+/', $name) ?: [];
+    $initials = '';
+
+    foreach (array_slice($nameParts, 0, 2) as $part) {
+        if ($part !== '') {
+            $initials .= strtoupper(substr($part, 0, 1));
+        }
+    }
+
+    $staff['initials'] = $initials !== '' ? $initials : '?';
+
+    $staff['role_label'] = $roles[$staff['role']]
+        ?? ucfirst((string)$staff['role']);
+
+    $staff['safe_status'] = in_array(
+        $staff['status'],
+        ['active', 'inactive'],
+        true
+    ) ? $staff['status'] : 'inactive';
+
+    $staff['joined_date'] = !empty($staff['created_at'])
+        ? date('d M Y', strtotime($staff['created_at']))
+        : '—';
+
+    $staff['photo_data'] = $resolveStaffPhoto(
+        $staff['profile_photo'] ?? ''
+    );
+}
+
+unset($staff);
 
 require_once __DIR__ . "/../../includes/header.php";
 
@@ -239,8 +258,7 @@ require_once __DIR__ . "/../../includes/header.php";
 <style>
 
 /* =====================================================
-   HOTEL LUX — STAFF MANAGEMENT
-   Premium Administration Interface
+   GLOBAL
 ===================================================== */
 
 .staff-page,
@@ -249,9 +267,16 @@ require_once __DIR__ . "/../../includes/header.php";
 }
 
 .staff-page {
+    --staff-primary: #6754c8;
+    --staff-primary-dark: #5140ad;
+    --staff-navy: #202943;
+    --staff-muted: #8490a4;
+    --staff-border: #e9edf3;
+
     width: 100%;
-    padding: 10px 5px 32px;
-    color: #20283a;
+    min-width: 0;
+    padding: 12px 6px 35px;
+    color: var(--staff-navy);
     font-family: 'DM Sans', sans-serif;
 }
 
@@ -259,32 +284,51 @@ require_once __DIR__ . "/../../includes/header.php";
     width: 100%;
     max-width: 1550px;
     margin: 0 auto;
+    min-width: 0;
 }
 
-/* PAGE HEADER */
+/* =====================================================
+   HEADER
+===================================================== */
 
 .staff-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 20px;
-    margin-bottom: 27px;
+    gap: 22px;
+    margin-bottom: 28px;
+}
+
+.staff-heading {
+    min-width: 0;
+}
+
+.staff-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 9px;
+    color: var(--staff-primary);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
 }
 
 .staff-heading h1 {
     margin: 0;
-    color: #192338;
-    font-size: 27px;
-    line-height: 1.3;
-    font-weight: 800;
-    letter-spacing: -.7px;
+    color: #1e2941;
+    font-size: clamp(25px, 3vw, 31px);
+    line-height: 1.2;
+    font-weight: 850;
+    letter-spacing: -1px;
 }
 
 .staff-heading p {
-    margin: 7px 0 0;
-    color: #8791a3;
+    margin: 9px 0 0;
+    color: #8490a4;
     font-size: 12px;
-    line-height: 1.6;
+    line-height: 1.7;
 }
 
 .staff-header-actions {
@@ -298,76 +342,77 @@ require_once __DIR__ . "/../../includes/header.php";
     align-items: center;
     justify-content: center;
     gap: 9px;
-    min-height: 43px;
-    padding: 0 18px;
-    background: #6654c8;
+    min-height: 45px;
+    padding: 0 19px;
+    background: linear-gradient(135deg, #7462d6, #5c49bd);
     color: #fff;
     border: 1px solid #6654c8;
-    border-radius: 9px;
+    border-radius: 10px;
     text-decoration: none;
     font-size: 12px;
     font-weight: 750;
-    box-shadow: 0 5px 13px rgba(101, 85, 199, .16);
+    box-shadow: 0 7px 17px rgba(101, 85, 199, .19);
     transition: .2s ease;
     white-space: nowrap;
 }
 
 .staff-primary-btn:hover {
-    background: #5140ad;
-    border-color: #5140ad;
+    background: linear-gradient(135deg, #6653c7, #4f3da9);
     color: #fff;
-    transform: translateY(-1px);
-    box-shadow: 0 7px 17px rgba(101, 85, 199, .2);
+    transform: translateY(-2px);
 }
 
-/* SUMMARY CARDS */
+/* =====================================================
+   SUMMARY
+===================================================== */
 
 .staff-summary {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 17px;
-    margin-bottom: 24px;
+    margin-bottom: 25px;
 }
 
 .staff-summary-card {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 15px;
+    gap: 16px;
     min-width: 0;
-    padding: 21px;
+    padding: 22px;
+    overflow: hidden;
     background: #fff;
-    border: 1px solid #e9ebf2;
-    border-radius: 13px;
-    box-shadow: 0 3px 12px rgba(24, 35, 56, .025);
-    transition: .2s ease;
+    border: 1px solid var(--staff-border);
+    border-radius: 15px;
+    box-shadow: 0 4px 15px rgba(30, 41, 65, .025);
+    transition: .22s ease;
 }
 
 .staff-summary-card:hover {
-    border-color: #dcd6f8;
-    transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(24, 35, 56, .055);
+    transform: translateY(-3px);
+    border-color: #dcd5fa;
+    box-shadow: 0 12px 25px rgba(30, 41, 65, .065);
 }
 
 .staff-summary-icon {
-    width: 45px;
-    height: 45px;
+    width: 49px;
+    height: 49px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 12px;
-    font-size: 16px;
+    border-radius: 14px;
+    font-size: 17px;
 }
 
 .staff-summary-icon.total {
     background: #f0edff;
-    color: #6555c7;
+    color: #6754c8;
 }
 
 .staff-summary-icon.active {
-    background: #eaf7f0;
-    color: #238653;
+    background: #e9f7ef;
+    color: #258553;
 }
 
 .staff-summary-icon.inactive {
@@ -375,31 +420,36 @@ require_once __DIR__ . "/../../includes/header.php";
     color: #bd7b2c;
 }
 
+.staff-summary-content {
+    min-width: 0;
+}
+
 .staff-summary-label {
-    color: #8791a3;
+    margin-bottom: 8px;
+    color: #8994a7;
     font-size: 10px;
-    font-weight: 750;
-    margin-bottom: 7px;
+    font-weight: 800;
+    letter-spacing: .65px;
     text-transform: uppercase;
-    letter-spacing: .045em;
 }
 
 .staff-summary-number {
-    color: #1d293e;
-    font-size: 26px;
+    color: #202943;
+    font-size: 29px;
     line-height: 1;
     font-weight: 850;
-    letter-spacing: -.6px;
 }
 
-/* DIRECTORY */
+/* =====================================================
+   DIRECTORY
+===================================================== */
 
 .staff-directory {
+    min-width: 0;
     background: #fff;
-    border: 1px solid #e8eaf1;
-    border-radius: 14px;
-    overflow: hidden;
-    box-shadow: 0 4px 17px rgba(24, 35, 56, .035);
+    border: 1px solid var(--staff-border);
+    border-radius: 16px;
+    box-shadow: 0 5px 22px rgba(30, 41, 65, .035);
 }
 
 .staff-directory-heading {
@@ -407,48 +457,54 @@ require_once __DIR__ . "/../../includes/header.php";
     justify-content: space-between;
     align-items: center;
     gap: 15px;
-    padding: 22px 24px;
-    border-bottom: 1px solid #edf0f4;
+    padding: 24px 25px;
+    border-bottom: 1px solid #edf0f5;
+}
+
+.staff-directory-title {
+    min-width: 0;
 }
 
 .staff-directory-heading h2 {
     margin: 0;
+    color: #202943;
     font-size: 16px;
-    font-weight: 800;
-    color: #202a3d;
+    font-weight: 850;
 }
 
 .staff-directory-heading p {
-    margin: 6px 0 0;
-    color: #929aaa;
+    margin: 7px 0 0;
+    color: #929caf;
     font-size: 11px;
-    line-height: 1.5;
+    line-height: 1.6;
 }
 
 .staff-directory-count {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    padding: 7px 11px;
-    border: 1px solid #e9e5fb;
-    border-radius: 7px;
-    background: #f7f5ff;
-    color: #6555c7;
+    gap: 8px;
+    padding: 9px 13px;
+    background: #f5f3ff;
+    border: 1px solid #e8e3ff;
+    border-radius: 8px;
+    color: #6654c4;
     font-size: 10px;
-    font-weight: 800;
+    font-weight: 850;
     white-space: nowrap;
 }
 
-/* FILTER BAR */
+/* =====================================================
+   FILTER BAR
+===================================================== */
 
 .staff-filter-form {
     display: grid;
-    grid-template-columns: minmax(200px, 1fr) 170px 145px auto auto;
+    grid-template-columns: minmax(200px, 1fr) 190px 170px auto auto;
     gap: 10px;
     align-items: center;
-    padding: 17px 24px;
+    padding: 18px 25px;
     background: #fff;
-    border-bottom: 1px solid #edf0f4;
+    border-bottom: 1px solid #edf0f5;
 }
 
 .staff-search-box {
@@ -456,43 +512,172 @@ require_once __DIR__ . "/../../includes/header.php";
     min-width: 0;
 }
 
-.staff-search-box i {
+.staff-search-box > i {
     position: absolute;
-    left: 13px;
+    left: 14px;
     top: 50%;
     transform: translateY(-50%);
-    color: #a0a8b7;
+    color: #9aa4b5;
     font-size: 12px;
     pointer-events: none;
 }
 
-.staff-filter-form input,
-.staff-filter-form select {
+.staff-filter-form input {
     width: 100%;
-    height: 41px;
-    padding: 0 12px;
+    height: 45px;
+    padding: 0 13px;
     background: #fff;
-    border: 1px solid #e2e6ee;
-    border-radius: 8px;
+    border: 1px solid #e3e7ef;
+    border-radius: 9px;
     outline: none;
     color: #39445a;
     font-family: inherit;
     font-size: 11px;
-    transition: .2s;
+    font-weight: 550;
+    transition: border-color .2s, box-shadow .2s;
 }
 
 .staff-filter-form .staff-search-box input {
-    padding-left: 36px;
+    padding-left: 39px;
 }
 
 .staff-filter-form input::placeholder {
-    color: #a0a8b7;
+    color: #a0a9b8;
 }
 
-.staff-filter-form input:focus,
-.staff-filter-form select:focus {
-    border-color: #8274d2;
-    box-shadow: 0 0 0 3px rgba(101, 85, 199, .08);
+.staff-filter-form input:focus {
+    border-color: #8879d7;
+    box-shadow: 0 0 0 3px rgba(103, 84, 200, .09);
+}
+
+/* =====================================================
+   CUSTOM DROPDOWNS
+===================================================== */
+
+.staff-custom-select {
+    position: relative;
+    min-width: 0;
+    width: 100%;
+}
+
+.staff-select-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    height: 45px;
+    padding: 0 13px;
+    background: #fff;
+    border: 1px solid #e3e7ef;
+    border-radius: 9px;
+    color: #39445a;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .2s, box-shadow .2s;
+}
+
+.staff-select-trigger:hover,
+.staff-select-trigger[aria-expanded="true"] {
+    border-color: #8879d7;
+    box-shadow: 0 0 0 3px rgba(103, 84, 200, .08);
+}
+
+.staff-select-trigger .select-label {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.staff-select-trigger .select-arrow {
+    flex-shrink: 0;
+    color: #929caf;
+    font-size: 10px;
+    transition: transform .2s ease;
+}
+
+.staff-select-trigger[aria-expanded="true"] .select-arrow {
+    transform: rotate(180deg);
+}
+
+.staff-select-menu {
+    position: fixed;
+    z-index: 999999;
+    display: none;
+    min-width: 150px;
+    max-height: 280px;
+    overflow-y: auto;
+    padding: 6px;
+    background: #fff;
+    border: 1px solid #e7eaf1;
+    border-radius: 11px;
+    box-shadow: 0 14px 38px rgba(25, 35, 58, .17);
+    scrollbar-width: thin;
+    scrollbar-color: #d7d2ee transparent;
+    overscroll-behavior: contain;
+}
+
+.staff-select-menu.is-open {
+    display: block;
+    animation: staffMenuIn .15s ease;
+}
+
+@keyframes staffMenuIn {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.staff-select-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-height: 39px;
+    padding: 9px 11px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #59647a;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+}
+
+.staff-select-option:hover {
+    background: #f5f3ff;
+    color: #5f4ebd;
+}
+
+.staff-select-option.is-selected {
+    background: #f0edff;
+    color: #5f4ebd;
+    font-weight: 800;
+}
+
+.staff-select-option i {
+    font-size: 10px;
+}
+
+.staff-native-select {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    overflow: hidden !important;
 }
 
 .staff-filter-button,
@@ -500,13 +685,13 @@ require_once __DIR__ . "/../../includes/header.php";
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
-    height: 41px;
+    gap: 8px;
+    min-height: 45px;
     padding: 0 15px;
-    border-radius: 8px;
+    border-radius: 9px;
     font-family: inherit;
     font-size: 11px;
-    font-weight: 750;
+    font-weight: 800;
     text-decoration: none;
     cursor: pointer;
     white-space: nowrap;
@@ -514,33 +699,37 @@ require_once __DIR__ . "/../../includes/header.php";
 }
 
 .staff-filter-button {
-    border: 1px solid #292f43;
-    background: #292f43;
+    border: 1px solid #29334b;
+    background: #29334b;
     color: #fff;
 }
 
 .staff-filter-button:hover {
-    background: #171f33;
-    border-color: #171f33;
+    background: #19233a;
+    border-color: #19233a;
 }
 
 .staff-reset-button {
-    border: 1px solid #e2e6ee;
+    border: 1px solid #e3e7ef;
     background: #fff;
-    color: #68748a;
+    color: #68758b;
 }
 
 .staff-reset-button:hover {
-    background: #f6f7fa;
-    color: #28334a;
-    border-color: #d6dbe5;
+    background: #f7f8fb;
+    color: #29334b;
+    border-color: #d5dbe6;
 }
 
-/* TABLE */
+/* =====================================================
+   TABLE
+===================================================== */
 
 .staff-table-container {
     width: 100%;
     overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #d9d4ef transparent;
 }
 
 .staff-table {
@@ -550,21 +739,21 @@ require_once __DIR__ . "/../../includes/header.php";
 }
 
 .staff-table thead th {
-    padding: 14px 20px;
-    background: #f9fafc;
-    color: #8993a4;
+    padding: 15px 20px;
+    background: #f8f9fc;
+    color: #8b96a8;
     text-align: left;
     white-space: nowrap;
     font-size: 9px;
     font-weight: 850;
-    letter-spacing: .75px;
+    letter-spacing: .8px;
     text-transform: uppercase;
-    border-bottom: 1px solid #edf0f4;
+    border-bottom: 1px solid #edf0f5;
 }
 
 .staff-table tbody td {
-    padding: 15px 20px;
-    border-bottom: 1px solid #f0f1f5;
+    padding: 16px 20px;
+    border-bottom: 1px solid #f0f2f6;
     color: #59647a;
     font-size: 11px;
     vertical-align: middle;
@@ -575,81 +764,90 @@ require_once __DIR__ . "/../../includes/header.php";
 }
 
 .staff-table tbody tr {
-    transition: background .15s ease;
+    transition: background .18s ease;
 }
 
 .staff-table tbody tr:hover {
-    background: #fafaff;
+    background: #fbfaff;
 }
 
-/* STAFF PERSON */
+/* =====================================================
+   STAFF PROFILE
+===================================================== */
 
 .staff-person {
     display: flex;
     align-items: center;
     gap: 12px;
-    min-width: 195px;
+    min-width: 205px;
 }
 
 .directory-avatar,
 .directory-avatar-image {
-    width: 40px;
-    height: 40px;
+    width: 43px;
+    height: 43px;
     flex-shrink: 0;
-    border-radius: 11px;
+    border-radius: 12px;
 }
 
 .directory-avatar {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(145deg, #f0edff, #e9e4ff);
-    color: #6555c7;
+    background: linear-gradient(145deg, #f0edff, #e7e2ff);
+    color: #6554c3;
     font-size: 13px;
     font-weight: 850;
-    letter-spacing: .3px;
 }
 
 .directory-avatar-image {
     display: block;
     object-fit: cover;
     background: #f0edff;
+    border: 1px solid #ece8fb;
+}
+
+.directory-person-info {
+    min-width: 0;
 }
 
 .directory-person-name {
-    margin-bottom: 4px;
-    color: #273249;
+    margin-bottom: 5px;
+    color: #263149;
     font-size: 11px;
-    font-weight: 800;
+    font-weight: 850;
+    line-height: 1.4;
 }
 
 .directory-person-email {
-    color: #929aaa;
+    color: #929caf;
     font-size: 10px;
+    line-height: 1.4;
     overflow-wrap: anywhere;
 }
 
 .directory-staff-id {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 9px;
     color: #596780;
     background: #f7f8fb;
     border: 1px solid #edf0f4;
-    padding: 5px 8px;
-    border-radius: 6px;
+    border-radius: 7px;
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 750;
     white-space: nowrap;
 }
 
 .directory-role {
     display: inline-flex;
     align-items: center;
-    padding: 6px 10px;
+    padding: 7px 10px;
     border-radius: 7px;
     background: #f1efff;
     color: #6253b8;
     font-size: 9px;
-    font-weight: 800;
+    font-weight: 850;
     white-space: nowrap;
 }
 
@@ -657,10 +855,10 @@ require_once __DIR__ . "/../../includes/header.php";
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 6px 10px;
+    padding: 7px 10px;
     border-radius: 20px;
     font-size: 9px;
-    font-weight: 800;
+    font-weight: 850;
     text-transform: capitalize;
     white-space: nowrap;
 }
@@ -687,10 +885,12 @@ require_once __DIR__ . "/../../includes/header.php";
     color: #778297;
     white-space: nowrap;
     font-size: 10px;
-    font-weight: 600;
+    font-weight: 650;
 }
 
-/* ACTION BUTTONS */
+/* =====================================================
+   ACTIONS
+===================================================== */
 
 .directory-actions {
     display: flex;
@@ -703,14 +903,14 @@ require_once __DIR__ . "/../../includes/header.php";
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    min-height: 33px;
+    gap: 7px;
+    min-height: 34px;
     padding: 0 11px;
     border: 1px solid transparent;
-    border-radius: 7px;
+    border-radius: 8px;
     text-decoration: none;
     font-size: 10px;
-    font-weight: 800;
+    font-weight: 850;
     transition: .2s ease;
 }
 
@@ -723,7 +923,6 @@ require_once __DIR__ . "/../../includes/header.php";
 .directory-view:hover {
     color: #344568;
     background: #e9edf5;
-    border-color: #d9dfeb;
 }
 
 .directory-edit {
@@ -735,13 +934,14 @@ require_once __DIR__ . "/../../includes/header.php";
 .directory-edit:hover {
     color: #5142ad;
     background: #eae5ff;
-    border-color: #d8cffb;
 }
 
-/* EMPTY STATE */
+/* =====================================================
+   EMPTY STATE
+===================================================== */
 
 .staff-empty-state {
-    padding: 58px 20px !important;
+    padding: 65px 20px !important;
     text-align: center;
 }
 
@@ -749,20 +949,21 @@ require_once __DIR__ . "/../../includes/header.php";
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 52px;
-    height: 52px;
-    margin: 0 auto 14px;
-    border-radius: 14px;
+    width: 58px;
+    height: 58px;
+    margin: 0 auto 16px;
+    border-radius: 17px;
     background: #f1efff;
-    color: #8a7bd3;
-    font-size: 21px;
+    color: #8879d7;
+    font-size: 22px;
 }
 
 .staff-empty-state strong {
     display: block;
-    margin-bottom: 7px;
+    margin-bottom: 8px;
     color: #28334a;
-    font-size: 13px;
+    font-size: 14px;
+    font-weight: 850;
 }
 
 .staff-empty-state span {
@@ -770,45 +971,61 @@ require_once __DIR__ . "/../../includes/header.php";
     font-size: 11px;
 }
 
-/* FOOTER */
+/* =====================================================
+   FOOTER
+===================================================== */
 
 .staff-directory-footer {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 15px 23px;
+    padding: 16px 24px;
     background: #fcfcfe;
-    border-top: 1px solid #edf0f4;
+    border-top: 1px solid #edf0f5;
     color: #929aaa;
     font-size: 10px;
 }
 
 .staff-directory-footer strong {
     color: #59647a;
-    font-weight: 750;
+    font-weight: 850;
 }
 
-/* RESPONSIVE */
+/* =====================================================
+   TABLET
+===================================================== */
 
 @media (max-width: 1150px) {
     .staff-filter-form {
-        grid-template-columns: minmax(200px, 1fr) 1fr 1fr;
+        grid-template-columns: minmax(180px, 1fr) 1fr 1fr;
     }
 
     .staff-search-box {
         grid-column: 1 / -1;
     }
+
+    .staff-filter-button,
+    .staff-reset-button {
+        width: 100%;
+    }
 }
 
+/* =====================================================
+   MOBILE
+===================================================== */
+
 @media (max-width: 768px) {
+
     .staff-page {
-        padding: 0 0 25px;
+        padding: 5px 0 25px;
     }
 
     .staff-header {
         align-items: flex-start;
         flex-direction: column;
+        gap: 17px;
+        margin-bottom: 22px;
     }
 
     .staff-header-actions,
@@ -816,39 +1033,58 @@ require_once __DIR__ . "/../../includes/header.php";
         width: 100%;
     }
 
+    .staff-primary-btn {
+        min-height: 46px;
+    }
+
     .staff-summary {
-        grid-template-columns: 1fr;
-        gap: 11px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 19px;
     }
 
     .staff-summary-card {
-        padding: 16px;
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 11px;
+        padding: 14px;
+        border-radius: 12px;
     }
 
-    .staff-directory-heading {
-        padding: 18px;
+    .staff-summary-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        font-size: 14px;
     }
 
-    .staff-filter-form {
-        padding: 15px 18px;
+    .staff-summary-label {
+        font-size: 8px;
+        line-height: 1.5;
+        min-height: 24px;
     }
 
-    .staff-directory-footer {
-        padding: 13px 16px;
-    }
-}
-
-@media (max-width: 480px) {
-    .staff-heading h1 {
+    .staff-summary-number {
         font-size: 23px;
     }
 
+    .staff-directory {
+        border-radius: 13px;
+    }
+
+    .staff-directory-heading {
+        align-items: flex-start;
+        padding: 19px;
+    }
+
     .staff-filter-form {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 16px 18px;
+        gap: 10px;
     }
 
     .staff-search-box {
-        grid-column: auto;
+        grid-column: 1 / -1;
     }
 
     .staff-filter-button,
@@ -856,15 +1092,213 @@ require_once __DIR__ . "/../../includes/header.php";
         width: 100%;
     }
 
-    .staff-directory-heading {
-        align-items: flex-start;
+    /* Mobile staff cards */
+
+    .staff-table-container {
+        overflow: visible;
+        padding: 13px;
+        background: #f8f9fc;
+    }
+
+    .staff-table {
+        display: block;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .staff-table thead {
+        display: none;
+    }
+
+    .staff-table tbody {
+        display: grid;
+        gap: 12px;
+    }
+
+    .staff-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0;
+        padding: 14px;
+        background: #fff;
+        border: 1px solid #e9edf3;
+        border-radius: 12px;
+        box-shadow: 0 3px 10px rgba(30, 41, 65, .025);
+    }
+
+    .staff-table tbody tr:hover {
+        background: #fff;
+    }
+
+    .staff-table tbody td {
+        display: flex;
         flex-direction: column;
+        align-items: flex-start;
+        gap: 7px;
+        min-width: 0;
+        padding: 11px 8px;
+        border-bottom: 1px solid #f0f2f6;
+        font-size: 11px;
+    }
+
+    .staff-table tbody td::before {
+        content: attr(data-label);
+        color: #98a1b1;
+        font-size: 8px;
+        font-weight: 850;
+        letter-spacing: .65px;
+        text-transform: uppercase;
+    }
+
+    .staff-table tbody td:first-child {
+        grid-column: 1 / -1;
+        padding: 5px 5px 14px;
+    }
+
+    .staff-table tbody td:first-child::before {
+        display: none;
+    }
+
+    .staff-table tbody td:last-child {
+        grid-column: 1 / -1;
+        padding-bottom: 4px;
+        border-bottom: 0;
+    }
+
+    .staff-person {
+        min-width: 0;
+        width: 100%;
+        gap: 12px;
+    }
+
+    .directory-avatar,
+    .directory-avatar-image {
+        width: 48px;
+        height: 48px;
+        border-radius: 13px;
+    }
+
+    .directory-person-name {
+        font-size: 12px;
+    }
+
+    .directory-actions {
+        width: 100%;
+    }
+
+    .directory-action {
+        flex: 1;
+        min-height: 38px;
+    }
+
+    .staff-empty-state {
+        display: block !important;
+        grid-column: 1 / -1;
+        padding: 45px 15px !important;
+        text-align: center !important;
+    }
+
+    .staff-empty-state::before {
+        display: none !important;
+    }
+
+    .staff-directory-footer {
+        padding: 14px 18px;
+    }
+}
+
+/* =====================================================
+   SMALL MOBILE
+===================================================== */
+
+@media (max-width: 480px) {
+
+    .staff-heading h1 {
+        font-size: 25px;
+    }
+
+    .staff-heading p {
+        font-size: 11px;
+    }
+
+    .staff-summary {
+        gap: 7px;
+    }
+
+    .staff-summary-card {
+        padding: 11px 9px;
+    }
+
+    .staff-summary-icon {
+        width: 34px;
+        height: 34px;
+    }
+
+    .staff-summary-label {
+        font-size: 7px;
+        letter-spacing: .3px;
+    }
+
+    .staff-summary-number {
+        font-size: 20px;
+    }
+
+    .staff-directory-heading {
+        flex-direction: column;
+        gap: 12px;
+        padding: 17px;
+    }
+
+    .staff-directory-count {
+        align-self: flex-start;
+    }
+
+    .staff-filter-form {
+        grid-template-columns: 1fr;
+        padding: 14px;
+    }
+
+    .staff-search-box {
+        grid-column: auto;
+    }
+
+    .staff-table-container {
+        padding: 10px;
+    }
+
+    .staff-table tbody tr {
+        padding: 11px;
+    }
+
+    .staff-table tbody td {
+        padding: 10px 5px;
     }
 
     .staff-directory-footer {
         align-items: flex-start;
         flex-direction: column;
-        gap: 6px;
+        gap: 7px;
+    }
+}
+
+/* =====================================================
+   ACCESSIBILITY
+===================================================== */
+
+.staff-page button:focus-visible,
+.staff-page a:focus-visible,
+.staff-page input:focus-visible {
+    outline: 3px solid rgba(103, 84, 200, .22);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .staff-page *,
+    .staff-page *::before,
+    .staff-page *::after {
+        transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
+        scroll-behavior: auto !important;
     }
 }
 
@@ -879,20 +1313,32 @@ require_once __DIR__ . "/../../includes/header.php";
         <header class="staff-header">
 
             <div class="staff-heading">
+
+                <div class="staff-eyebrow">
+                    <i class="fa-solid fa-shield-halved"></i>
+                    HotelLux Administration
+                </div>
+
                 <h1>Staff Management</h1>
-                <p>Manage your hotel team, staff accounts and access permissions.</p>
+
+                <p>
+                    Manage your hotel team, staff accounts and access permissions.
+                </p>
+
             </div>
 
             <div class="staff-header-actions">
+
                 <a href="add.php" class="staff-primary-btn">
                     <i class="fa-solid fa-plus"></i>
                     Add New Staff
                 </a>
+
             </div>
 
         </header>
 
-        <!-- SUMMARY -->
+        <!-- SUMMARY CARDS -->
 
         <section class="staff-summary">
 
@@ -902,9 +1348,8 @@ require_once __DIR__ . "/../../includes/header.php";
                     <i class="fa-solid fa-users"></i>
                 </div>
 
-                <div>
-                    <div class="staff-summary-label">Total Staff Accounts</div>
-
+                <div class="staff-summary-content">
+                    <div class="staff-summary-label">Total Staff</div>
                     <div class="staff-summary-number">
                         <?= (int)$summary['total'] ?>
                     </div>
@@ -918,9 +1363,8 @@ require_once __DIR__ . "/../../includes/header.php";
                     <i class="fa-solid fa-user-check"></i>
                 </div>
 
-                <div>
+                <div class="staff-summary-content">
                     <div class="staff-summary-label">Active Accounts</div>
-
                     <div class="staff-summary-number">
                         <?= (int)$summary['active'] ?>
                     </div>
@@ -934,9 +1378,8 @@ require_once __DIR__ . "/../../includes/header.php";
                     <i class="fa-solid fa-user-clock"></i>
                 </div>
 
-                <div>
+                <div class="staff-summary-content">
                     <div class="staff-summary-label">Inactive Accounts</div>
-
                     <div class="staff-summary-number">
                         <?= (int)$summary['inactive'] ?>
                     </div>
@@ -952,9 +1395,11 @@ require_once __DIR__ . "/../../includes/header.php";
 
             <div class="staff-directory-heading">
 
-                <div>
+                <div class="staff-directory-title">
                     <h2>Staff Directory</h2>
-                    <p>All registered staff members and their account details.</p>
+                    <p>
+                        View and manage all registered staff members.
+                    </p>
                 </div>
 
                 <div class="staff-directory-count">
@@ -966,7 +1411,7 @@ require_once __DIR__ . "/../../includes/header.php";
 
             <!-- FILTERS -->
 
-            <form method="GET" class="staff-filter-form">
+            <form method="GET" class="staff-filter-form" id="staffFilterForm">
 
                 <div class="staff-search-box">
 
@@ -981,40 +1426,108 @@ require_once __DIR__ . "/../../includes/header.php";
 
                 </div>
 
-                <select name="role" aria-label="Filter by role">
+                <!-- ROLE CUSTOM DROPDOWN -->
 
-                    <option value="">All Roles</option>
+                <div class="staff-custom-select" data-select="role">
 
-                    <?php foreach ($roles as $key => $label): ?>
+                    <select
+                        name="role"
+                        class="staff-native-select"
+                        tabindex="-1"
+                        aria-hidden="true"
+                    >
+
+                        <option value="">All Roles</option>
+
+                        <?php foreach ($roles as $key => $label): ?>
+
+                            <option
+                                value="<?= $escape($key) ?>"
+                                <?= $roleFilter === $key ? 'selected' : '' ?>
+                            >
+                                <?= $escape($label) ?>
+                            </option>
+
+                        <?php endforeach; ?>
+
+                    </select>
+
+                    <button
+                        type="button"
+                        class="staff-select-trigger"
+                        aria-label="Filter by role"
+                        aria-haspopup="listbox"
+                        aria-expanded="false"
+                    >
+                        <span class="select-label">
+                            <?= $roleFilter !== ''
+                                ? $escape($roles[$roleFilter])
+                                : 'All Roles' ?>
+                        </span>
+
+                        <i class="fa-solid fa-chevron-down select-arrow"></i>
+                    </button>
+
+                    <div class="staff-select-menu" role="listbox"></div>
+
+                </div>
+
+                <!-- STATUS CUSTOM DROPDOWN -->
+
+                <div class="staff-custom-select" data-select="status">
+
+                    <select
+                        name="status"
+                        class="staff-native-select"
+                        tabindex="-1"
+                        aria-hidden="true"
+                    >
+
+                        <option value="">All Statuses</option>
 
                         <option
-                            value="<?= $escape($key) ?>"
-                            <?= $roleFilter === $key ? 'selected' : '' ?>
+                            value="active"
+                            <?= $statusFilter === 'active' ? 'selected' : '' ?>
                         >
-                            <?= $escape($label) ?>
+                            Active
                         </option>
 
-                    <?php endforeach; ?>
+                        <option
+                            value="inactive"
+                            <?= $statusFilter === 'inactive' ? 'selected' : '' ?>
+                        >
+                            Inactive
+                        </option>
 
-                </select>
+                    </select>
 
-                <select name="status" aria-label="Filter by account status">
+                    <button
+                        type="button"
+                        class="staff-select-trigger"
+                        aria-label="Filter by account status"
+                        aria-haspopup="listbox"
+                        aria-expanded="false"
+                    >
+                        <span class="select-label">
+                            <?php
+                            echo $statusFilter === 'active'
+                                ? 'Active'
+                                : ($statusFilter === 'inactive'
+                                    ? 'Inactive'
+                                    : 'All Statuses');
+                            ?>
+                        </span>
 
-                    <option value="">All Statuses</option>
+                        <i class="fa-solid fa-chevron-down select-arrow"></i>
+                    </button>
 
-                    <option value="active" <?= $statusFilter === 'active' ? 'selected' : '' ?>>
-                        Active
-                    </option>
+                    <div class="staff-select-menu" role="listbox"></div>
 
-                    <option value="inactive" <?= $statusFilter === 'inactive' ? 'selected' : '' ?>>
-                        Inactive
-                    </option>
-
-                </select>
+                </div>
 
                 <button type="submit" class="staff-filter-button">
                     <i class="fa-solid fa-filter"></i>
-                    Filter
+                    Apply Filters
                 </button>
 
                 <a href="list.php" class="staff-reset-button">
@@ -1031,7 +1544,6 @@ require_once __DIR__ . "/../../includes/header.php";
                 <table class="staff-table">
 
                     <thead>
-
                         <tr>
                             <th>Staff Member</th>
                             <th>Staff ID</th>
@@ -1040,7 +1552,6 @@ require_once __DIR__ . "/../../includes/header.php";
                             <th>Joined Date</th>
                             <th>Actions</th>
                         </tr>
-
                     </thead>
 
                     <tbody>
@@ -1048,99 +1559,60 @@ require_once __DIR__ . "/../../includes/header.php";
                     <?php if (empty($staffMembers)): ?>
 
                         <tr>
-
                             <td colspan="6" class="staff-empty-state">
-
                                 <i class="fa-solid fa-users"></i>
-
                                 <strong>No staff members found</strong>
-
                                 <span>
                                     Try changing your search or filter criteria.
                                 </span>
-
                             </td>
-
                         </tr>
 
                     <?php else: ?>
 
                         <?php foreach ($staffMembers as $staff): ?>
 
-                            <?php
-
-                                $name = trim($staff['name'] ?? '');
-
-                                $nameParts = preg_split('/\s+/', $name);
-
-                                $initials = '';
-
-                                foreach (array_slice($nameParts ?: [], 0, 2) as $part) {
-
-                                    if ($part !== '') {
-                                        $initials .= strtoupper(substr($part, 0, 1));
-                                    }
-                                }
-
-                                if ($initials === '') {
-                                    $initials = '?';
-                                }
-
-                                $roleName = $roles[$staff['role']]
-                                    ?? ucfirst((string)$staff['role']);
-
-                                $status = $staff['status'] ?? 'inactive';
-
-                                $joined = !empty($staff['created_at'])
-                                    ? date('d M Y', strtotime($staff['created_at']))
-                                    : '—';
-
-                                $staffPhotoUrl = $resolveStaffPhoto(
-                                    $staff['profile_photo'] ?? ''
-                                );
-
-                            ?>
-
                             <tr>
 
                                 <!-- STAFF MEMBER -->
 
-                                <td>
+                                <td data-label="Staff Member">
 
                                     <div class="staff-person">
 
-                                        <?php if ($staffPhotoUrl !== ''): ?>
+                                        <?php if ($staff['photo_data']['url'] !== ''): ?>
 
                                             <img
-                                                src="<?= $escape($staffPhotoUrl) ?>?v=<?= (int)@filemtime(
-                                                    $projectRoot
-                                                        . DIRECTORY_SEPARATOR . 'admin'
-                                                        . DIRECTORY_SEPARATOR . 'uploads'
-                                                        . DIRECTORY_SEPARATOR . 'staff'
-                                                        . DIRECTORY_SEPARATOR . basename((string)($staff['profile_photo'] ?? ''))
+                                                src="<?= $escape(
+                                                    $staff['photo_data']['url']
+                                                    . '?v='
+                                                    . $staff['photo_data']['version']
                                                 ) ?>"
-                                                alt="<?= $escape($name) ?> profile photo"
+                                                alt="<?= $escape($staff['name']) ?> profile photo"
                                                 class="directory-avatar-image"
                                                 loading="lazy"
                                                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
                                             >
 
-                                            <div class="directory-avatar" style="display:none;">
-                                                <?= $escape($initials) ?>
+                                            <div
+                                                class="directory-avatar"
+                                                style="display:none;"
+                                            >
+                                                <?= $escape($staff['initials']) ?>
                                             </div>
 
                                         <?php else: ?>
 
                                             <div class="directory-avatar">
-                                                <?= $escape($initials) ?>
+                                                <?= $escape($staff['initials']) ?>
                                             </div>
 
                                         <?php endif; ?>
 
-                                        <div>
+                                        <div class="directory-person-info">
 
                                             <div class="directory-person-name">
-                                                <?= $escape($name) ?>
+                                                <?= $escape($staff['name']) ?>
                                             </div>
 
                                             <div class="directory-person-email">
@@ -1155,47 +1627,39 @@ require_once __DIR__ . "/../../includes/header.php";
 
                                 <!-- STAFF ID -->
 
-                                <td>
-
+                                <td data-label="Staff ID">
                                     <span class="directory-staff-id">
                                         <?= $escape($staff['staff_id'] ?: 'Not assigned') ?>
                                     </span>
-
                                 </td>
 
                                 <!-- ROLE -->
 
-                                <td>
-
+                                <td data-label="Role">
                                     <span class="directory-role">
-                                        <?= $escape($roleName) ?>
+                                        <?= $escape($staff['role_label']) ?>
                                     </span>
-
                                 </td>
 
                                 <!-- STATUS -->
 
-                                <td>
-
-                                    <span class="directory-status <?= $status === 'active' ? 'active' : 'inactive' ?>">
-                                        <?= $escape($status) ?>
+                                <td data-label="Account Status">
+                                    <span class="directory-status <?= $escape($staff['safe_status']) ?>">
+                                        <?= $escape($staff['safe_status']) ?>
                                     </span>
-
                                 </td>
 
                                 <!-- JOINED DATE -->
 
-                                <td>
-
+                                <td data-label="Joined Date">
                                     <span class="directory-date">
-                                        <?= $escape($joined) ?>
+                                        <?= $escape($staff['joined_date']) ?>
                                     </span>
-
                                 </td>
 
                                 <!-- ACTIONS -->
 
-                                <td>
+                                <td data-label="Actions">
 
                                     <div class="directory-actions">
 
@@ -1243,7 +1707,10 @@ require_once __DIR__ . "/../../includes/header.php";
                     staff account(s)
                 </span>
 
-                <span>HotelLux Administration</span>
+                <span>
+                    <i class="fa-solid fa-lock"></i>
+                    HotelLux Administration
+                </span>
 
             </footer>
 
@@ -1252,6 +1719,275 @@ require_once __DIR__ . "/../../includes/header.php";
     </div>
 
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    'use strict';
+
+    const dropdowns = Array.from(
+        document.querySelectorAll('.staff-custom-select')
+    );
+
+    let activeDropdown = null;
+
+    function closeDropdown(dropdown) {
+
+        if (!dropdown) return;
+
+        const trigger = dropdown.querySelector('.staff-select-trigger');
+        const menu = dropdown.querySelector('.staff-select-menu');
+
+        menu.classList.remove('is-open');
+        menu.style.display = 'none';
+
+        trigger.setAttribute('aria-expanded', 'false');
+
+        if (activeDropdown === dropdown) {
+            activeDropdown = null;
+        }
+    }
+
+    function closeAllDropdowns() {
+        dropdowns.forEach(closeDropdown);
+    }
+
+    function positionMenu(dropdown) {
+
+        const trigger = dropdown.querySelector('.staff-select-trigger');
+        const menu = dropdown.querySelector('.staff-select-menu');
+
+        const rect = trigger.getBoundingClientRect();
+
+        const viewportHeight = window.innerHeight;
+        const viewportWidth = window.innerWidth;
+
+        const gap = 7;
+        const edge = 8;
+
+        const availableBelow = viewportHeight - rect.bottom - edge - gap;
+        const availableAbove = rect.top - edge - gap;
+
+        const openAbove =
+            availableBelow < 190 &&
+            availableAbove > availableBelow;
+
+        const availableSpace = openAbove
+            ? availableAbove
+            : availableBelow;
+
+        const maxHeight = Math.max(
+            100,
+            Math.min(280, availableSpace)
+        );
+
+        const menuWidth = Math.min(
+            rect.width,
+            viewportWidth - (edge * 2)
+        );
+
+        let left = rect.left;
+
+        left = Math.max(
+            edge,
+            Math.min(left, viewportWidth - menuWidth - edge)
+        );
+
+        menu.style.width = menuWidth + 'px';
+        menu.style.left = left + 'px';
+        menu.style.maxHeight = maxHeight + 'px';
+
+        menu.style.top = openAbove
+            ? Math.max(edge, rect.top - Math.min(menu.scrollHeight, maxHeight) - gap) + 'px'
+            : (rect.bottom + gap) + 'px';
+    }
+
+    function openDropdown(dropdown) {
+
+        closeAllDropdowns();
+
+        const trigger = dropdown.querySelector('.staff-select-trigger');
+        const menu = dropdown.querySelector('.staff-select-menu');
+
+        menu.style.display = 'block';
+        menu.classList.add('is-open');
+
+        trigger.setAttribute('aria-expanded', 'true');
+
+        activeDropdown = dropdown;
+
+        positionMenu(dropdown);
+    }
+
+    function buildDropdown(dropdown) {
+
+        const select = dropdown.querySelector('select');
+        const trigger = dropdown.querySelector('.staff-select-trigger');
+        const label = trigger.querySelector('.select-label');
+        const menu = dropdown.querySelector('.staff-select-menu');
+
+        menu.innerHTML = '';
+
+        Array.from(select.options).forEach(function (option, index) {
+
+            const button = document.createElement('button');
+
+            button.type = 'button';
+            button.className = 'staff-select-option';
+            button.setAttribute('role', 'option');
+            button.setAttribute('aria-selected', option.selected ? 'true' : 'false');
+
+            const text = document.createElement('span');
+            text.textContent = option.textContent.trim();
+
+            button.appendChild(text);
+
+            if (option.selected) {
+
+                button.classList.add('is-selected');
+
+                const check = document.createElement('i');
+                check.className = 'fa-solid fa-check';
+
+                button.appendChild(check);
+            }
+
+            button.addEventListener('click', function () {
+
+                select.selectedIndex = index;
+
+                select.dispatchEvent(
+                    new Event('change', { bubbles: true })
+                );
+
+                label.textContent = option.textContent.trim();
+
+                buildDropdown(dropdown);
+
+                closeDropdown(dropdown);
+
+            });
+
+            menu.appendChild(button);
+
+        });
+
+    }
+
+    dropdowns.forEach(function (dropdown) {
+
+        const trigger = dropdown.querySelector('.staff-select-trigger');
+
+        buildDropdown(dropdown);
+
+        trigger.addEventListener('click', function (event) {
+
+            event.preventDefault();
+
+            if (activeDropdown === dropdown) {
+                closeDropdown(dropdown);
+            } else {
+                openDropdown(dropdown);
+            }
+
+        });
+
+    });
+
+    /* Outside click */
+
+    document.addEventListener('pointerdown', function (event) {
+
+        if (!activeDropdown) return;
+
+        if (
+            !activeDropdown.contains(event.target) &&
+            !activeDropdown.querySelector('.staff-select-menu').contains(event.target)
+        ) {
+            closeAllDropdowns();
+        }
+
+    });
+
+    /* Escape key */
+
+    document.addEventListener('keydown', function (event) {
+
+        if (event.key === 'Escape' && activeDropdown) {
+
+            const trigger = activeDropdown.querySelector('.staff-select-trigger');
+
+            closeAllDropdowns();
+            trigger.focus();
+
+        }
+
+        if (
+            activeDropdown &&
+            ['ArrowDown', 'ArrowUp'].includes(event.key)
+        ) {
+
+            event.preventDefault();
+
+            const options = Array.from(
+                activeDropdown.querySelectorAll('.staff-select-option')
+            );
+
+            const selectedIndex = options.findIndex(
+                option => option.classList.contains('is-selected')
+            );
+
+            let nextIndex = selectedIndex;
+
+            if (event.key === 'ArrowDown') {
+                nextIndex = Math.min(options.length - 1, selectedIndex + 1);
+            } else {
+                nextIndex = Math.max(0, selectedIndex - 1);
+            }
+
+            if (options[nextIndex]) {
+                options[nextIndex].focus();
+            }
+
+        }
+
+    });
+
+    /* Reposition on viewport changes */
+
+    window.addEventListener('resize', function () {
+
+        if (activeDropdown) {
+            positionMenu(activeDropdown);
+        }
+
+    });
+
+    window.addEventListener('scroll', function () {
+
+        if (activeDropdown) {
+            positionMenu(activeDropdown);
+        }
+
+    }, true);
+
+    /* Prevent form submission from dropdown buttons */
+
+    document
+        .querySelectorAll('.staff-select-trigger, .staff-select-option')
+        .forEach(function (button) {
+            button.addEventListener('keydown', function (event) {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    if (button.classList.contains('staff-select-option')) {
+                        event.preventDefault();
+                        button.click();
+                    }
+                }
+            });
+        });
+
+});
+</script>
 
 <?php
 require_once __DIR__ . "/../../includes/footer.php";
