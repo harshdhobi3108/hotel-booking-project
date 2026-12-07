@@ -15,6 +15,426 @@ date_default_timezone_set('Asia/Kolkata');
 $user_id = (int) $_SESSION['user_id'];
 
 /* =========================================
+   HELPERS
+========================================= */
+
+if (!function_exists('hl_e')) {
+    function hl_e($value) {
+        return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+    }
+}
+
+/*
+ * Redirect to the exact current page.
+ * This avoids 404 errors caused by hardcoded relative paths.
+ */
+function hl_stay_redirect($type, $message) {
+
+    $allowedTypes = ['stay_success', 'stay_error'];
+
+    if (!in_array($type, $allowedTypes, true)) {
+        $type = 'stay_error';
+        $message = 'Invalid request response.';
+    }
+
+    $currentPage = $_SERVER['SCRIPT_NAME'] ?? '';
+
+    if (empty($currentPage)) {
+        $currentPage = '/my-booking.php';
+    }
+
+    $redirectUrl = $currentPage . '?' . http_build_query([
+        $type => $message
+    ]);
+
+    header('Location: ' . $redirectUrl, true, 303);
+    exit();
+}
+
+if (empty($_SESSION['stay_csrf_token'])) {
+    $_SESSION['stay_csrf_token'] = bin2hex(random_bytes(32));
+}
+
+$stayCsrfToken = $_SESSION['stay_csrf_token'];
+
+/* =========================================
+   ONLINE CHECK-IN / CHECK-OUT REQUESTS
+========================================= */
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['stay_action'])) {
+
+    $action = trim((string)$_POST['stay_action']);
+    $postedToken = (string)($_POST['stay_csrf_token'] ?? '');
+
+    if (
+        empty($postedToken) ||
+        !hash_equals($_SESSION['stay_csrf_token'], $postedToken)
+    ) {
+        hl_stay_redirect('stay_error', 'Your session expired. Please refresh and try again.');
+    }
+
+    $orderId = filter_var(
+        $_POST['order_id'] ?? null,
+        FILTER_VALIDATE_INT
+    );
+
+    if (!$orderId || $orderId < 1) {
+        hl_stay_redirect('stay_error', 'Invalid reservation selected.');
+    }
+
+    if (!in_array($action, ['checkin', 'checkout'], true)) {
+        hl_stay_redirect('stay_error', 'Invalid stay request.');
+    }
+
+    $expectedArrival = '';
+    $guestCount = 1;
+    $specialRequests = '';
+    $checkoutNotes = '';
+
+    if ($action === 'checkin') {
+
+        $expectedArrival = trim(
+            (string)($_POST['expected_arrival_time'] ?? '')
+        );
+
+        $guestCount = filter_var(
+            $_POST['guest_count'] ?? 1,
+            FILTER_VALIDATE_INT
+        );
+
+        $specialRequests = trim(
+            (string)($_POST['checkin_special_requests'] ?? '')
+        );
+
+        if (
+            !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $expectedArrival)
+        ) {
+            hl_stay_redirect('stay_error', 'Please select a valid expected arrival time.');
+        }
+
+        if ($guestCount === false || $guestCount < 1 || $guestCount > 20) {
+            hl_stay_redirect('stay_error', 'Guest count must be between 1 and 20.');
+        }
+
+        if (mb_strlen($specialRequests) > 2000) {
+            hl_stay_redirect('stay_error', 'Special requests cannot exceed 2000 characters.');
+        }
+    }
+
+    if ($action === 'checkout') {
+
+        $checkoutNotes = trim(
+            (string)($_POST['checkout_request_notes'] ?? '')
+        );
+
+        if (mb_strlen($checkoutNotes) > 2000) {
+            hl_stay_redirect('stay_error', 'Checkout notes cannot exceed 2000 characters.');
+        }
+    }
+
+    try {
+
+        $conn->begin_transaction();
+
+        /* ---------------------------------
+           LOCK AND VERIFY CUSTOMER BOOKING
+        --------------------------------- */
+
+        $bookingStmt = $conn->prepare("
+            SELECT id, booking_status
+            FROM orders
+            WHERE id = ?
+              AND user_id = ?
+            LIMIT 1
+            FOR UPDATE
+        ");
+
+        if (!$bookingStmt) {
+            throw new Exception('Unable to verify reservation.');
+        }
+
+        $bookingStmt->bind_param("ii", $orderId, $user_id);
+        $bookingStmt->execute();
+
+        $bookingResult = $bookingStmt->get_result();
+        $customerBooking = $bookingResult->fetch_assoc();
+
+        $bookingStmt->close();
+
+        if (!$customerBooking) {
+            throw new Exception('Reservation not found.');
+        }
+
+        if (strtolower(trim($customerBooking['booking_status'] ?? '')) !== 'confirmed') {
+            throw new Exception('Only confirmed reservations can use online check-in and checkout.');
+        }
+
+        /* ---------------------------------
+           CREATE WORKFLOW ROW IF MISSING
+        --------------------------------- */
+
+        $createWorkflow = $conn->prepare("
+            INSERT IGNORE INTO booking_stay_workflows
+                (order_id, checkin_status, checkout_status)
+            VALUES
+                (?, 'not_requested', 'not_requested')
+        ");
+
+        if (!$createWorkflow) {
+            throw new Exception('Unable to initialize stay workflow.');
+        }
+
+        $createWorkflow->bind_param("i", $orderId);
+        $createWorkflow->execute();
+        $createWorkflow->close();
+
+        /* ---------------------------------
+           LOCK WORKFLOW
+        --------------------------------- */
+
+        $workflowStmt = $conn->prepare("
+            SELECT
+                checkin_status,
+                checkout_status,
+                actual_checkin_at,
+                actual_checkout_at
+            FROM booking_stay_workflows
+            WHERE order_id = ?
+            LIMIT 1
+            FOR UPDATE
+        ");
+
+        if (!$workflowStmt) {
+            throw new Exception('Unable to load stay workflow.');
+        }
+
+        $workflowStmt->bind_param("i", $orderId);
+        $workflowStmt->execute();
+
+        $workflowResult = $workflowStmt->get_result();
+        $workflow = $workflowResult->fetch_assoc();
+
+        $workflowStmt->close();
+
+        if (!$workflow) {
+            throw new Exception('Stay workflow could not be found.');
+        }
+
+        $oldStatus = '';
+        $newStatus = '';
+        $logAction = '';
+        $logDescription = '';
+
+        /* =================================
+           CUSTOMER CHECK-IN REQUEST
+        ================================= */
+
+        if ($action === 'checkin') {
+
+            $oldStatus = strtolower(
+                trim($workflow['checkin_status'] ?? 'not_requested')
+            );
+
+            $actualCheckin = $workflow['actual_checkin_at'] ?? null;
+
+            if (!in_array($oldStatus, ['not_requested', 'rejected'], true)) {
+                throw new Exception('A check-in request is already being processed or completed.');
+            }
+
+            if (!empty($actualCheckin)) {
+                throw new Exception('You have already checked in.');
+            }
+
+            $newStatus = 'requested';
+
+            $updateStmt = $conn->prepare("
+                UPDATE booking_stay_workflows
+                SET
+                    checkin_status = 'requested',
+                    expected_arrival_time = ?,
+                    guest_count = ?,
+                    checkin_special_requests = ?,
+                    checkin_requested_at = NOW()
+                WHERE order_id = ?
+            ");
+
+            if (!$updateStmt) {
+                throw new Exception('Unable to submit check-in request.');
+            }
+
+            $updateStmt->bind_param(
+                "sisi",
+                $expectedArrival,
+                $guestCount,
+                $specialRequests,
+                $orderId
+            );
+
+            $updateStmt->execute();
+            $updateStmt->close();
+
+            $logAction = 'checkin_requested';
+
+            $logDescription = 'Customer submitted an online check-in request.';
+        }
+
+        /* =================================
+           CUSTOMER CHECK-OUT REQUEST
+        ================================= */
+
+        if ($action === 'checkout') {
+
+            $checkinStatus = strtolower(
+                trim($workflow['checkin_status'] ?? 'not_requested')
+            );
+
+            $oldStatus = strtolower(
+                trim($workflow['checkout_status'] ?? 'not_requested')
+            );
+
+            if (
+                $checkinStatus !== 'checked_in' ||
+                empty($workflow['actual_checkin_at'])
+            ) {
+                throw new Exception('Checkout can only be requested after staff confirms your check-in.');
+            }
+
+            if (!in_array($oldStatus, ['not_requested', 'rejected'], true)) {
+                throw new Exception('A checkout request is already being processed or completed.');
+            }
+
+            if (!empty($workflow['actual_checkout_at'])) {
+                throw new Exception('This reservation has already been checked out.');
+            }
+
+            $newStatus = 'requested';
+
+            $updateStmt = $conn->prepare("
+                UPDATE booking_stay_workflows
+                SET
+                    checkout_status = 'requested',
+                    checkout_request_notes = ?,
+                    checkout_requested_at = NOW()
+                WHERE order_id = ?
+            ");
+
+            if (!$updateStmt) {
+                throw new Exception('Unable to submit checkout request.');
+            }
+
+            $updateStmt->bind_param(
+                "si",
+                $checkoutNotes,
+                $orderId
+            );
+
+            $updateStmt->execute();
+            $updateStmt->close();
+
+            $logAction = 'checkout_requested';
+
+            $logDescription = 'Customer submitted an online checkout request.';
+        }
+
+        /* ---------------------------------
+           SAVE AUDIT LOG
+        --------------------------------- */
+
+        $actorType = 'customer';
+        $actorRole = 'customer';
+
+        $logStmt = $conn->prepare("
+            INSERT INTO booking_stay_logs (
+                order_id,
+                actor_type,
+                actor_user_id,
+                actor_staff_id,
+                actor_role,
+                action,
+                old_status,
+                new_status,
+                description
+            ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?)
+        ");
+
+        if (!$logStmt) {
+            throw new Exception('Unable to save stay activity.');
+        }
+
+        $logStmt->bind_param(
+            "isisssss",
+            $orderId,
+            $actorType,
+            $user_id,
+            $actorRole,
+            $logAction,
+            $oldStatus,
+            $newStatus,
+            $logDescription
+        );
+
+        $logStmt->execute();
+        $logStmt->close();
+
+        $conn->commit();
+
+        if ($action === 'checkin') {
+            hl_stay_redirect(
+                'stay_success',
+                'Your online check-in request has been submitted successfully. Please wait for staff verification.'
+            );
+        }
+
+        hl_stay_redirect(
+            'stay_success',
+            'Your online checkout request has been submitted successfully. Please wait for staff verification.'
+        );
+
+    } catch (Throwable $e) {
+
+        try {
+            $conn->rollback();
+        } catch (Throwable $rollbackError) {
+            // Transaction may already be closed.
+        }
+
+        error_log('HotelLux stay workflow error: ' . $e->getMessage());
+
+        $safeMessage = $e->getMessage();
+
+        $allowedMessages = [
+            'Invalid reservation selected.',
+            'Reservation not found.',
+            'Only confirmed reservations can use online check-in and checkout.',
+            'Unable to verify reservation.',
+            'Unable to initialize stay workflow.',
+            'Unable to load stay workflow.',
+            'Stay workflow could not be found.',
+            'A check-in request is already being processed or completed.',
+            'You have already checked in.',
+            'Unable to submit check-in request.',
+            'Checkout can only be requested after staff confirms your check-in.',
+            'A checkout request is already being processed or completed.',
+            'This reservation has already been checked out.',
+            'Unable to submit checkout request.',
+            'Unable to save stay activity.'
+        ];
+
+        if (
+            !in_array($safeMessage, $allowedMessages, true) &&
+            strpos($safeMessage, 'Guest count') !== 0 &&
+            strpos($safeMessage, 'Special requests') !== 0 &&
+            strpos($safeMessage, 'Checkout notes') !== 0 &&
+            strpos($safeMessage, 'Please select') !== 0
+        ) {
+            $safeMessage = 'Unable to process your request. Please try again.';
+        }
+
+        hl_stay_redirect('stay_error', $safeMessage);
+    }
+}
+
+/* =========================================
    FETCH USER BOOKINGS
 ========================================= */
 
@@ -25,15 +445,41 @@ SELECT
     r.location,
     r.price,
     r.image,
+
     CASE
         WHEN LOWER(TRIM(COALESCE(o.booking_status, 'pending'))) = 'pending'
              AND o.created_at < DATE_SUB(NOW(), INTERVAL 15 MINUTE)
         THEN 1
         ELSE 0
-    END AS pending_expired
+    END AS pending_expired,
+
+    COALESCE(w.checkin_status, 'not_requested') AS stay_checkin_status,
+    w.expected_arrival_time AS stay_expected_arrival_time,
+    COALESCE(w.guest_count, 1) AS stay_guest_count,
+    w.checkin_special_requests AS stay_checkin_special_requests,
+    w.checkin_requested_at AS stay_checkin_requested_at,
+    w.actual_checkin_at AS stay_actual_checkin_at,
+    w.checkin_staff_notes AS stay_checkin_staff_notes,
+
+    COALESCE(w.checkout_status, 'not_requested') AS stay_checkout_status,
+    w.checkout_request_notes AS stay_checkout_request_notes,
+    w.checkout_requested_at AS stay_checkout_requested_at,
+    w.actual_checkout_at AS stay_actual_checkout_at,
+    w.checkout_staff_notes AS stay_checkout_staff_notes,
+
+    COALESCE(w.payment_verified, 0) AS stay_payment_verified,
+    COALESCE(w.room_cleared, 0) AS stay_room_cleared
+
 FROM orders o
-JOIN rooms r ON o.room_id = r.id
+
+JOIN rooms r
+    ON o.room_id = r.id
+
+LEFT JOIN booking_stay_workflows w
+    ON w.order_id = o.id
+
 WHERE o.user_id = ?
+
 ORDER BY o.id DESC
 ";
 
@@ -144,9 +590,7 @@ rel="stylesheet">
     padding-top: 55px;
 }
 
-/* =========================================
-   HEADER
-========================================= */
+/* HEADER */
 
 #hl-bookings .page-header {
     display: flex;
@@ -217,9 +661,7 @@ rel="stylesheet">
     box-shadow: 0 8px 20px rgba(91,62,137,.15);
 }
 
-/* =========================================
-   SUMMARY
-========================================= */
+/* SUMMARY */
 
 #hl-bookings .overview {
     display: grid;
@@ -322,9 +764,7 @@ rel="stylesheet">
     font-weight: 800;
 }
 
-/* =========================================
-   PAYMENT NOTICE
-========================================= */
+/* PAYMENT NOTICE */
 
 #hl-bookings .notice {
     display: flex;
@@ -363,9 +803,7 @@ rel="stylesheet">
     line-height: 1.8;
 }
 
-/* =========================================
-   SECTION HEADING
-========================================= */
+/* SECTION HEADING */
 
 #hl-bookings .section-heading {
     display: flex;
@@ -399,9 +837,7 @@ rel="stylesheet">
     white-space: nowrap;
 }
 
-/* =========================================
-   SEARCH AND FILTER
-========================================= */
+/* SEARCH AND FILTER */
 
 #hl-bookings .toolbar {
     display: flex;
@@ -469,9 +905,7 @@ rel="stylesheet">
     color: #fff;
 }
 
-/* =========================================
-   BOOKING GRID
-========================================= */
+/* BOOKING GRID */
 
 #hl-bookings .booking-grid {
     display: grid;
@@ -494,9 +928,7 @@ rel="stylesheet">
     box-shadow: 0 14px 35px rgba(31,29,48,.075);
 }
 
-/* =========================================
-   ROOM IMAGE
-========================================= */
+/* ROOM IMAGE */
 
 #hl-bookings .booking-image {
     height: 245px;
@@ -577,9 +1009,7 @@ rel="stylesheet">
     text-shadow: 0 2px 7px rgba(0,0,0,.5);
 }
 
-/* =========================================
-   BOOKING BODY
-========================================= */
+/* BOOKING BODY */
 
 #hl-bookings .booking-body {
     padding: 23px 24px 24px;
@@ -608,9 +1038,7 @@ rel="stylesheet">
     color: var(--purple);
 }
 
-/* =========================================
-   STAY INFORMATION
-========================================= */
+/* STAY INFORMATION */
 
 #hl-bookings .amenities {
     display: flex;
@@ -677,9 +1105,7 @@ rel="stylesheet">
     overflow-wrap: anywhere;
 }
 
-/* =========================================
-   PRICE
-========================================= */
+/* PRICE */
 
 #hl-bookings .price-row {
     display: flex;
@@ -714,9 +1140,7 @@ rel="stylesheet">
     text-align: right;
 }
 
-/* =========================================
-   ACTION BUTTONS
-========================================= */
+/* ACTION BUTTONS */
 
 #hl-bookings .actions {
     display: flex;
@@ -762,8 +1186,231 @@ rel="stylesheet">
 }
 
 /* =========================================
-   REVIEW FORM
+   ONLINE STAY WORKFLOW
 ========================================= */
+
+#hl-bookings .stay-workflow {
+    margin-top: 22px;
+    padding: 19px;
+    border: 1px solid #e9e3f0;
+    border-radius: 6px;
+    background: #fcfbfe;
+}
+
+#hl-bookings .stay-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 7px;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+#hl-bookings .stay-heading i {
+    color: var(--purple);
+}
+
+#hl-bookings .stay-description {
+    margin: 0 0 16px;
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.8;
+}
+
+#hl-bookings .stay-section {
+    padding: 15px 0;
+    border-top: 1px solid #ebe7f0;
+}
+
+#hl-bookings .stay-section:first-of-type {
+    border-top: 0;
+}
+
+#hl-bookings .stay-section-title {
+    margin-bottom: 11px;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+#hl-bookings .stay-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 11px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+#hl-bookings .stay-status.not-requested {
+    background: #f0eff3;
+    color: #707183;
+}
+
+#hl-bookings .stay-status.requested {
+    background: #fff5e5;
+    color: #986a24;
+}
+
+#hl-bookings .stay-status.completed {
+    background: #eaf6ee;
+    color: #28764a;
+}
+
+#hl-bookings .stay-status.rejected {
+    background: #fff0ef;
+    color: #b94f4a;
+}
+
+#hl-bookings .stay-meta {
+    margin-top: 10px;
+    color: #777b8b;
+    font-size: 10px;
+    line-height: 1.8;
+}
+
+#hl-bookings .stay-meta strong {
+    color: var(--ink);
+}
+
+#hl-bookings .stay-note {
+    margin-top: 11px;
+    padding: 11px 12px;
+    border-left: 3px solid #b9a3d5;
+    border-radius: 3px;
+    background: #f5f1fa;
+    color: #686176;
+    font-size: 10px;
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+}
+
+#hl-bookings .stay-progress {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 9px;
+    margin-top: 13px;
+}
+
+#hl-bookings .stay-progress-item {
+    padding: 11px;
+    border: 1px solid #ebe8ef;
+    border-radius: 4px;
+    background: #fff;
+}
+
+#hl-bookings .stay-progress-item span {
+    display: block;
+    margin-bottom: 6px;
+    color: #999aaa;
+    font-size: 9px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+}
+
+#hl-bookings .stay-progress-item strong {
+    display: block;
+    color: #626879;
+    font-size: 10px;
+}
+
+#hl-bookings .stay-form {
+    margin-top: 14px;
+    padding: 15px;
+    border: 1px solid #ebe6f1;
+    border-radius: 5px;
+    background: #fff;
+}
+
+#hl-bookings .stay-form-title {
+    margin-bottom: 12px;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+#hl-bookings .stay-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 12px;
+}
+
+#hl-bookings .stay-field {
+    min-width: 0;
+    margin-bottom: 12px;
+}
+
+#hl-bookings .stay-field.full {
+    grid-column: 1 / -1;
+}
+
+#hl-bookings .stay-field label {
+    display: block;
+    margin-bottom: 7px;
+    color: #626879;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+#hl-bookings .stay-input {
+    width: 100%;
+    min-height: 42px;
+    display: block;
+    padding: 10px 11px;
+    border: 1px solid #e6e2eb;
+    border-radius: 4px;
+    outline: none;
+    background: #fff;
+    color: var(--ink);
+    font-size: 11px;
+}
+
+#hl-bookings .stay-input:focus {
+    border-color: var(--purple);
+    box-shadow: 0 0 0 3px rgba(118,86,168,.08);
+}
+
+#hl-bookings .stay-textarea {
+    min-height: 85px;
+    resize: vertical;
+    line-height: 1.7;
+}
+
+#hl-bookings .stay-submit {
+    width: 100%;
+    min-height: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 4px;
+    background: var(--purple);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+#hl-bookings .stay-submit:hover {
+    background: var(--purple-dark);
+}
+
+#hl-bookings .stay-submit:focus-visible {
+    outline: 3px solid rgba(118,86,168,.25);
+    outline-offset: 2px;
+}
+
+#hl-bookings .stay-completed-message {
+    margin-top: 10px;
+    color: #39845a;
+    font-size: 10px;
+    line-height: 1.7;
+}
+
+/* REVIEW FORM */
 
 #hl-bookings .review-form {
     margin-top: 20px;
@@ -870,9 +1517,7 @@ rel="stylesheet">
     cursor: not-allowed;
 }
 
-/* =========================================
-   SAVED REVIEW
-========================================= */
+/* SAVED REVIEW */
 
 #hl-bookings .rating-result {
     display: flex;
@@ -929,9 +1574,7 @@ rel="stylesheet">
     font-size: 9px;
 }
 
-/* =========================================
-   EMPTY STATE
-========================================= */
+/* EMPTY STATE */
 
 #hl-bookings .empty-state {
     padding: 75px 25px;
@@ -974,9 +1617,7 @@ rel="stylesheet">
     display: inline-flex;
 }
 
-/* =========================================
-   NO SEARCH RESULTS
-========================================= */
+/* NO SEARCH RESULTS */
 
 #hl-bookings .no-results {
     display: none;
@@ -1009,12 +1650,9 @@ rel="stylesheet">
     display: none;
 }
 
-/* =========================================
-   RESPONSIVE
-========================================= */
+/* RESPONSIVE */
 
 @media (max-width: 1100px) {
-
     #hl-bookings .overview {
         grid-template-columns: repeat(4,minmax(0,1fr));
     }
@@ -1030,7 +1668,6 @@ rel="stylesheet">
 }
 
 @media (max-width: 900px) {
-
     #hl-bookings .booking-grid {
         grid-template-columns: 1fr;
     }
@@ -1041,7 +1678,6 @@ rel="stylesheet">
 }
 
 @media (max-width: 650px) {
-
     #hl-bookings {
         padding-bottom: 55px;
     }
@@ -1190,10 +1826,25 @@ rel="stylesheet">
     #hl-bookings .empty-state {
         padding: 50px 17px;
     }
+
+    #hl-bookings .stay-workflow {
+        padding: 14px;
+    }
+
+    #hl-bookings .stay-form {
+        padding: 12px;
+    }
+
+    #hl-bookings .stay-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    #hl-bookings .stay-field.full {
+        grid-column: auto;
+    }
 }
 
 @media (max-width: 360px) {
-
     #hl-bookings .overview-item {
         gap: 7px;
         padding: 9px;
@@ -1216,10 +1867,13 @@ rel="stylesheet">
     #hl-bookings .price-note {
         font-size: 9px;
     }
+
+    #hl-bookings .stay-progress {
+        grid-template-columns: 1fr;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
-
     #hl-bookings *,
     #hl-bookings *::before,
     #hl-bookings *::after {
@@ -1260,6 +1914,49 @@ rel="stylesheet">
     </header>
 
 
+    <!-- FLASH MESSAGES -->
+
+    <?php if (!empty($_GET['stay_success'])): ?>
+
+        <div class="notice" style="border-left-color:#39845a;background:#f6fcf7;border-color:#dceee1;">
+
+            <div class="notice-icon" style="background:#eaf6ee;color:#39845a;">
+                <i class="fa-solid fa-circle-check"></i>
+            </div>
+
+            <div>
+                <strong style="color:#28764a;">Request submitted successfully</strong>
+                <p style="color:#52745e;">
+                    <?php echo hl_e($_GET['stay_success']); ?>
+                    Your request is now awaiting hotel staff approval.
+                </p>
+            </div>
+
+        </div>
+
+    <?php endif; ?>
+
+
+    <?php if (!empty($_GET['stay_error'])): ?>
+
+        <div class="notice" style="border-left-color:#b94f4a;background:#fff8f7;border-color:#f0dddd;">
+
+            <div class="notice-icon" style="background:#fff0ef;color:#b94f4a;">
+                <i class="fa-solid fa-circle-exclamation"></i>
+            </div>
+
+            <div>
+                <strong style="color:#a44843;">Request not completed</strong>
+                <p style="color:#895d5a;">
+                    <?php echo hl_e($_GET['stay_error']); ?>
+                </p>
+            </div>
+
+        </div>
+
+    <?php endif; ?>
+
+
     <!-- BOOKING SUMMARY -->
 
     <section class="overview">
@@ -1277,7 +1974,6 @@ rel="stylesheet">
 
         </div>
 
-
         <div class="overview-item confirmed">
 
             <div class="overview-icon">
@@ -1290,7 +1986,6 @@ rel="stylesheet">
             </div>
 
         </div>
-
 
         <div class="overview-item pending">
 
@@ -1305,7 +2000,6 @@ rel="stylesheet">
 
         </div>
 
-
         <div class="overview-item cancelled">
 
             <div class="overview-icon">
@@ -1318,7 +2012,6 @@ rel="stylesheet">
             </div>
 
         </div>
-
 
         <div class="overview-item">
 
@@ -1407,35 +2100,11 @@ rel="stylesheet">
 
             <div class="filter-list">
 
-                <button type="button"
-                        class="filter-btn active"
-                        data-filter="all">
-                    All
-                </button>
-
-                <button type="button"
-                        class="filter-btn"
-                        data-filter="confirmed">
-                    Confirmed
-                </button>
-
-                <button type="button"
-                        class="filter-btn"
-                        data-filter="pending">
-                    Pending
-                </button>
-
-                <button type="button"
-                        class="filter-btn"
-                        data-filter="cancelled">
-                    Cancelled
-                </button>
-
-                <button type="button"
-                        class="filter-btn"
-                        data-filter="expired">
-                    Expired
-                </button>
+                <button type="button" class="filter-btn active" data-filter="all">All</button>
+                <button type="button" class="filter-btn" data-filter="confirmed">Confirmed</button>
+                <button type="button" class="filter-btn" data-filter="pending">Pending</button>
+                <button type="button" class="filter-btn" data-filter="cancelled">Cancelled</button>
+                <button type="button" class="filter-btn" data-filter="expired">Expired</button>
 
             </div>
 
@@ -1499,21 +2168,13 @@ rel="stylesheet">
             $image = trim($row['image'] ?? '');
 
             if ($image !== '' && preg_match('/^https?:\/\//i', $image)) {
-
                 $finalImage = $image;
-
             } elseif (strpos($image, 'uploads/') === 0) {
-
                 $finalImage = $image;
-
             } elseif ($image !== '') {
-
                 $finalImage = 'uploads/rooms/' . $image;
-
             } else {
-
                 $finalImage = 'uploads/rooms/Standard-Room.jpg';
-
             }
 
 
@@ -1527,6 +2188,8 @@ rel="stylesheet">
             $bookingId = (int) $row['id'];
             $amount = (float) ($row['amount'] ?? 0);
 
+            /* EXISTING RATING DATA */
+
             $rating = (int) ($row['rating'] ?? 0);
             $rating = max(0, min(5, $rating));
 
@@ -1539,13 +2202,37 @@ rel="stylesheet">
                 $roomName . ' ' . $location . ' ' . $bookingId
             );
 
+            /* STAY WORKFLOW DATA */
+
+            $checkinStatus = strtolower(
+                trim($row['stay_checkin_status'] ?? 'not_requested')
+            );
+
+            $checkoutStatus = strtolower(
+                trim($row['stay_checkout_status'] ?? 'not_requested')
+            );
+
+            $expectedArrival = $row['stay_expected_arrival_time'] ?? '';
+            $guestCount = (int)($row['stay_guest_count'] ?? 1);
+
+            $checkinRequestedAt = $row['stay_checkin_requested_at'] ?? '';
+            $actualCheckinAt = $row['stay_actual_checkin_at'] ?? '';
+            $checkinStaffNotes = $row['stay_checkin_staff_notes'] ?? '';
+
+            $checkoutRequestedAt = $row['stay_checkout_requested_at'] ?? '';
+            $actualCheckoutAt = $row['stay_actual_checkout_at'] ?? '';
+            $checkoutStaffNotes = $row['stay_checkout_staff_notes'] ?? '';
+
+            $paymentVerified = (int)($row['stay_payment_verified'] ?? 0);
+            $roomCleared = (int)($row['stay_room_cleared'] ?? 0);
+
         ?>
 
 
         <article
             class="booking-card"
-            data-status="<?php echo htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?>"
-            data-search="<?php echo htmlspecialchars($searchText, ENT_QUOTES, 'UTF-8'); ?>"
+            data-status="<?php echo hl_e($status); ?>"
+            data-search="<?php echo hl_e($searchText); ?>"
         >
 
 
@@ -1554,29 +2241,25 @@ rel="stylesheet">
             <div class="booking-image">
 
                 <img
-                    src="<?php echo htmlspecialchars($finalImage, ENT_QUOTES, 'UTF-8'); ?>"
-                    alt="<?php echo htmlspecialchars($roomName, ENT_QUOTES, 'UTF-8'); ?>"
+                    src="<?php echo hl_e($finalImage); ?>"
+                    alt="<?php echo hl_e($roomName); ?>"
                     loading="lazy"
                     onerror="this.onerror=null;this.src='uploads/rooms/Standard-Room.jpg';"
                 >
 
                 <div class="image-overlay"></div>
 
+                <div class="status-badge <?php echo hl_e($statusClass); ?>">
 
-                <div class="status-badge <?php echo $statusClass; ?>">
+                    <i class="fa-solid <?php echo hl_e($statusIcon); ?>"></i>
 
-                    <i class="fa-solid <?php echo $statusIcon; ?>"></i>
-
-                    <?php echo htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8'); ?>
+                    <?php echo hl_e($statusLabel); ?>
 
                 </div>
 
-
                 <div class="booking-id">
-
                     HOTEL LUX &nbsp; / &nbsp;
                     BOOKING #<?php echo $bookingId; ?>
-
                 </div>
 
             </div>
@@ -1588,15 +2271,7 @@ rel="stylesheet">
 
 
                 <h3 class="room-name">
-
-                    <?php
-                    echo htmlspecialchars(
-                        $roomName,
-                        ENT_QUOTES,
-                        'UTF-8'
-                    );
-                    ?>
-
+                    <?php echo hl_e($roomName); ?>
                 </h3>
 
 
@@ -1604,13 +2279,7 @@ rel="stylesheet">
 
                     <i class="fa-solid fa-location-dot"></i>
 
-                    <?php
-                    echo htmlspecialchars(
-                        $location,
-                        ENT_QUOTES,
-                        'UTF-8'
-                    );
-                    ?>
+                    <?php echo hl_e($location); ?>
 
                 </div>
 
@@ -1646,21 +2315,16 @@ rel="stylesheet">
 
                 <div class="details-grid">
 
-
                     <div class="detail-item">
 
-                        <span class="detail-label">
-                            Check-in
-                        </span>
+                        <span class="detail-label">Check-in</span>
 
                         <span class="detail-value">
-
                             <?php
                             echo $bookingDate
                                 ? date('d M Y', strtotime($bookingDate))
                                 : '—';
                             ?>
-
                         </span>
 
                     </div>
@@ -1668,18 +2332,14 @@ rel="stylesheet">
 
                     <div class="detail-item">
 
-                        <span class="detail-label">
-                            Check-out
-                        </span>
+                        <span class="detail-label">Check-out</span>
 
                         <span class="detail-value">
-
                             <?php
                             echo $checkOut
                                 ? date('d M Y', strtotime($checkOut))
                                 : '—';
                             ?>
-
                         </span>
 
                     </div>
@@ -1687,20 +2347,10 @@ rel="stylesheet">
 
                     <div class="detail-item">
 
-                        <span class="detail-label">
-                            Booking Time
-                        </span>
+                        <span class="detail-label">Booking Time</span>
 
                         <span class="detail-value">
-
-                            <?php
-                            echo htmlspecialchars(
-                                $bookingTime ?: '—',
-                                ENT_QUOTES,
-                                'UTF-8'
-                            );
-                            ?>
-
+                            <?php echo hl_e($bookingTime ?: '—'); ?>
                         </span>
 
                     </div>
@@ -1708,16 +2358,13 @@ rel="stylesheet">
 
                     <div class="detail-item">
 
-                        <span class="detail-label">
-                            Booking ID
-                        </span>
+                        <span class="detail-label">Booking ID</span>
 
                         <span class="detail-value">
                             #<?php echo $bookingId; ?>
                         </span>
 
                     </div>
-
 
                 </div>
 
@@ -1728,9 +2375,7 @@ rel="stylesheet">
 
                     <div>
 
-                        <span class="price-label">
-                            Total Booking Amount
-                        </span>
+                        <span class="price-label">Total Booking Amount</span>
 
                         <span class="price-amount">
                             ₹<?php echo number_format($amount, 2); ?>
@@ -1750,15 +2395,12 @@ rel="stylesheet">
 
                 <div class="actions">
 
-
                     <a
                         href="invoice.php?id=<?php echo $bookingId; ?>"
                         class="action-btn invoice-btn"
                     >
-
                         <i class="fa-solid fa-file-invoice"></i>
                         View Invoice
-
                     </a>
 
 
@@ -1769,22 +2411,399 @@ rel="stylesheet">
                             class="action-btn cancel-btn cancel-booking-btn"
                             data-id="<?php echo $bookingId; ?>"
                         >
-
                             <i class="fa-solid fa-xmark"></i>
                             Cancel Booking
-
                         </button>
 
                     <?php endif; ?>
 
-
                 </div>
 
 
-                <!-- SAVED REVIEW -->
+                <!-- ONLINE CHECK-IN / CHECK-OUT -->
+
+                <?php if ($status === 'confirmed'): ?>
+
+                    <section class="stay-workflow">
+
+                        <div class="stay-heading">
+                            <i class="fa-solid fa-concierge-bell"></i>
+                            Online Stay Management
+                        </div>
+
+                        <p class="stay-description">
+                            Submit your arrival and departure requests online.
+                            Hotel staff will verify and update your stay status.
+                        </p>
+
+
+                        <!-- CHECK-IN SECTION -->
+
+                        <div class="stay-section">
+
+                            <div class="stay-section-title">
+                                <i class="fa-solid fa-right-to-bracket"></i>
+                                &nbsp; Online Check-in
+                            </div>
+
+
+                            <?php if ($checkinStatus === 'checked_in' || !empty($actualCheckinAt)): ?>
+
+                                <span class="stay-status completed">
+                                    <i class="fa-solid fa-circle-check"></i>
+                                    Checked In
+                                </span>
+
+                                <div class="stay-meta">
+                                    Actual check-in:
+                                    <strong>
+                                        <?php
+                                        echo $actualCheckinAt
+                                            ? date('d M Y, h:i A', strtotime($actualCheckinAt))
+                                            : 'Confirmed by staff';
+                                        ?>
+                                    </strong>
+                                </div>
+
+                                <?php if (!empty($checkinStaffNotes)): ?>
+                                    <div class="stay-note">
+                                        <strong>Staff note:</strong>
+                                        <?php echo nl2br(hl_e($checkinStaffNotes)); ?>
+                                    </div>
+                                <?php endif; ?>
+
+
+                            <?php elseif ($checkinStatus === 'requested'): ?>
+
+                                <span class="stay-status requested">
+                                    <i class="fa-solid fa-clock"></i>
+                                    Pending Staff Approval
+                                </span>
+
+                                <div class="stay-meta">
+
+                                    Your check-in request has been submitted successfully.
+                                    It is currently waiting for hotel staff verification.
+
+                                    <?php if (!empty($checkinRequestedAt)): ?>
+                                        <br>
+                                        Requested:
+                                        <strong>
+                                            <?php echo date('d M Y, h:i A', strtotime($checkinRequestedAt)); ?>
+                                        </strong>
+                                    <?php endif; ?>
+
+                                    <?php if (!empty($expectedArrival)): ?>
+                                        <br>
+                                        Expected arrival:
+                                        <strong>
+                                            <?php echo date('h:i A', strtotime($expectedArrival)); ?>
+                                        </strong>
+                                    <?php endif; ?>
+
+                                    <br>
+                                    Guests:
+                                    <strong><?php echo $guestCount; ?></strong>
+
+                                </div>
+
+
+                            <?php else: ?>
+
+                                <?php if ($checkinStatus === 'rejected'): ?>
+
+                                    <span class="stay-status rejected">
+                                        <i class="fa-solid fa-circle-exclamation"></i>
+                                        Request Needs Attention
+                                    </span>
+
+                                    <?php if (!empty($checkinStaffNotes)): ?>
+                                        <div class="stay-note">
+                                            <strong>Staff feedback:</strong>
+                                            <?php echo nl2br(hl_e($checkinStaffNotes)); ?>
+                                        </div>
+                                    <?php endif; ?>
+
+                                <?php else: ?>
+
+                                    <span class="stay-status not-requested">
+                                        <i class="fa-regular fa-circle"></i>
+                                        Not Requested
+                                    </span>
+
+                                <?php endif; ?>
+
+
+                                <form method="POST" class="stay-form">
+
+                                    <input type="hidden" name="stay_action" value="checkin">
+
+                                    <input type="hidden" name="order_id" value="<?php echo $bookingId; ?>">
+
+                                    <input
+                                        type="hidden"
+                                        name="stay_csrf_token"
+                                        value="<?php echo hl_e($stayCsrfToken); ?>"
+                                    >
+
+                                    <div class="stay-form-title">
+                                        Submit Check-in Details
+                                    </div>
+
+                                    <div class="stay-form-grid">
+
+                                        <div class="stay-field">
+
+                                            <label>Expected Arrival Time *</label>
+
+                                            <input
+                                                type="time"
+                                                name="expected_arrival_time"
+                                                class="stay-input"
+                                                value="<?php echo hl_e($expectedArrival ? substr($expectedArrival, 0, 5) : '14:00'); ?>"
+                                                required
+                                            >
+
+                                        </div>
+
+
+                                        <div class="stay-field">
+
+                                            <label>Number of Guests *</label>
+
+                                            <input
+                                                type="number"
+                                                name="guest_count"
+                                                class="stay-input"
+                                                min="1"
+                                                max="20"
+                                                value="<?php echo max(1, min(20, $guestCount)); ?>"
+                                                required
+                                            >
+
+                                        </div>
+
+
+                                        <div class="stay-field full">
+
+                                            <label>Special Requests (Optional)</label>
+
+                                            <textarea
+                                                name="checkin_special_requests"
+                                                class="stay-input stay-textarea"
+                                                maxlength="2000"
+                                                placeholder="Any arrival instructions or special requirements..."
+                                            ><?php echo hl_e($row['stay_checkin_special_requests'] ?? ''); ?></textarea>
+
+                                        </div>
+
+                                    </div>
+
+                                    <button type="submit" class="stay-submit">
+                                        <i class="fa-solid fa-paper-plane"></i>
+                                        Submit Check-in Request
+                                    </button>
+
+                                </form>
+
+                            <?php endif; ?>
+
+                        </div>
+
+
+                        <!-- CHECK-OUT SECTION -->
+
+                        <div class="stay-section">
+
+                            <div class="stay-section-title">
+                                <i class="fa-solid fa-right-from-bracket"></i>
+                                &nbsp; Online Check-out
+                            </div>
+
+
+                            <?php if ($checkoutStatus === 'completed' || $checkoutStatus === 'checked_out' || !empty($actualCheckoutAt)): ?>
+
+                                <span class="stay-status completed">
+                                    <i class="fa-solid fa-circle-check"></i>
+                                    Checked Out
+                                </span>
+
+                                <div class="stay-meta">
+                                    Actual checkout:
+                                    <strong>
+                                        <?php
+                                        echo $actualCheckoutAt
+                                            ? date('d M Y, h:i A', strtotime($actualCheckoutAt))
+                                            : 'Completed by staff';
+                                        ?>
+                                    </strong>
+                                </div>
+
+                                <?php if (!empty($checkoutStaffNotes)): ?>
+                                    <div class="stay-note">
+                                        <strong>Staff note:</strong>
+                                        <?php echo nl2br(hl_e($checkoutStaffNotes)); ?>
+                                    </div>
+                                <?php endif; ?>
+
+
+                            <?php elseif ($checkoutStatus === 'requested'): ?>
+
+                                <span class="stay-status requested">
+                                    <i class="fa-solid fa-clock"></i>
+                                    Pending Staff Approval
+                                </span>
+
+                                <div class="stay-meta">
+
+                                    Your checkout request has been submitted successfully.
+                                    It is currently waiting for hotel staff verification.
+
+                                    <?php if (!empty($checkoutRequestedAt)): ?>
+                                        <br>
+                                        Requested:
+                                        <strong>
+                                            <?php echo date('d M Y, h:i A', strtotime($checkoutRequestedAt)); ?>
+                                        </strong>
+                                    <?php endif; ?>
+
+                                </div>
+
+
+                            <?php elseif ($checkinStatus === 'checked_in' || !empty($actualCheckinAt)): ?>
+
+                                <?php if ($checkoutStatus === 'rejected'): ?>
+
+                                    <span class="stay-status rejected">
+                                        <i class="fa-solid fa-circle-exclamation"></i>
+                                        Checkout Request Needs Attention
+                                    </span>
+
+                                    <?php if (!empty($checkoutStaffNotes)): ?>
+                                        <div class="stay-note">
+                                            <strong>Staff feedback:</strong>
+                                            <?php echo nl2br(hl_e($checkoutStaffNotes)); ?>
+                                        </div>
+                                    <?php endif; ?>
+
+                                <?php else: ?>
+
+                                    <span class="stay-status not-requested">
+                                        <i class="fa-regular fa-circle"></i>
+                                        Ready for Checkout Request
+                                    </span>
+
+                                <?php endif; ?>
+
+
+                                <form method="POST" class="stay-form">
+
+                                    <input type="hidden" name="stay_action" value="checkout">
+
+                                    <input type="hidden" name="order_id" value="<?php echo $bookingId; ?>">
+
+                                    <input
+                                        type="hidden"
+                                        name="stay_csrf_token"
+                                        value="<?php echo hl_e($stayCsrfToken); ?>"
+                                    >
+
+                                    <div class="stay-form-title">
+                                        Request Online Check-out
+                                    </div>
+
+                                    <div class="stay-field">
+
+                                        <label>Checkout Notes (Optional)</label>
+
+                                        <textarea
+                                            name="checkout_request_notes"
+                                            class="stay-input stay-textarea"
+                                            maxlength="2000"
+                                            placeholder="Add any departure instructions or notes..."
+                                        ><?php echo hl_e($row['stay_checkout_request_notes'] ?? ''); ?></textarea>
+
+                                    </div>
+
+                                    <button type="submit" class="stay-submit">
+                                        <i class="fa-solid fa-paper-plane"></i>
+                                        Submit Checkout Request
+                                    </button>
+
+                                </form>
+
+
+                            <?php else: ?>
+
+                                <span class="stay-status not-requested">
+                                    <i class="fa-solid fa-lock"></i>
+                                    Available After Check-in
+                                </span>
+
+                                <div class="stay-meta">
+                                    Online checkout becomes available after hotel staff confirms your actual check-in.
+                                </div>
+
+                            <?php endif; ?>
+
+                        </div>
+
+
+                        <!-- PAYMENT AND ROOM CLEARANCE INFORMATION -->
+
+                        <div class="stay-section">
+
+                            <div class="stay-section-title">
+                                Stay Completion Status
+                            </div>
+
+                            <div class="stay-progress">
+
+                                <div class="stay-progress-item">
+
+                                    <span>Payment Verification</span>
+
+                                    <strong style="color:<?php echo $paymentVerified ? '#28764a' : '#986a24'; ?>;">
+
+                                        <i class="fa-solid <?php echo $paymentVerified ? 'fa-circle-check' : 'fa-clock'; ?>"></i>
+
+                                        <?php echo $paymentVerified ? 'Verified by Hotel' : 'Pending Verification'; ?>
+
+                                    </strong>
+
+                                </div>
+
+
+                                <div class="stay-progress-item">
+
+                                    <span>Room Clearance</span>
+
+                                    <strong style="color:<?php echo $roomCleared ? '#28764a' : '#707183'; ?>;">
+
+                                        <i class="fa-solid <?php echo $roomCleared ? 'fa-circle-check' : 'fa-hourglass-half'; ?>"></i>
+
+                                        <?php echo $roomCleared ? 'Cleared by Housekeeping' : 'Awaiting Inspection'; ?>
+
+                                    </strong>
+
+                                </div>
+
+                            </div>
+
+                            <div class="stay-meta">
+                                Payment verification and room clearance are handled by authorized hotel staff.
+                            </div>
+
+                        </div>
+
+                    </section>
+
+                <?php endif; ?>
+
+
+                <!-- EXISTING SAVED REVIEW -->
 
                 <?php if ($hasReview): ?>
-
 
                     <div class="rating-result">
 
@@ -1798,25 +2817,18 @@ rel="stylesheet">
                     <div class="saved-review">
 
                         <div class="saved-review-title">
-
                             <i class="fa-solid fa-quote-left"></i>
-
                             Your Submitted Feedback
-
                         </div>
 
 
                         <div class="saved-review-stars">
-
                             <?php echo str_repeat('★', $rating); ?>
-
                             <?php echo str_repeat('☆', 5 - $rating); ?>
-
                         </div>
 
 
                         <div class="saved-review-text">
-
                             <?php
                             echo nl2br(
                                 htmlspecialchars(
@@ -1826,23 +2838,14 @@ rel="stylesheet">
                                 )
                             );
                             ?>
-
                         </div>
 
 
                         <?php if (!empty($reviewDate)): ?>
 
                             <div class="saved-review-date">
-
                                 Submitted on
-
-                                <?php
-                                echo date(
-                                    'd M Y',
-                                    strtotime($reviewDate)
-                                );
-                                ?>
-
+                                <?php echo date('d M Y', strtotime($reviewDate)); ?>
                             </div>
 
                         <?php endif; ?>
@@ -1853,7 +2856,7 @@ rel="stylesheet">
                 <?php elseif ($status === 'confirmed'): ?>
 
 
-                    <!-- REVIEW FORM -->
+                    <!-- EXISTING REVIEW FORM -->
 
                     <div class="review-form">
 
@@ -1930,10 +2933,8 @@ rel="stylesheet">
                                 class="submit-review-btn"
                                 disabled
                             >
-
                                 Submit Feedback
                                 <i class="fa-solid fa-arrow-right"></i>
-
                             </button>
 
                         </div>
@@ -1990,10 +2991,8 @@ rel="stylesheet">
             </p>
 
             <a href="rooms.php" class="browse-btn">
-
                 <i class="fa-solid fa-bed"></i>
                 Explore Available Rooms
-
             </a>
 
         </div>
@@ -2101,9 +3100,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
     if (searchInput) {
-
         searchInput.addEventListener("input", filterBookings);
-
     }
 
 
@@ -2146,9 +3143,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (confirm(
                     "Are you sure you want to cancel this booking?"
                 )) {
-
                     window.location.href = cancelUrl;
-
                 }
 
                 return;
@@ -2209,6 +3204,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     /* =====================================
        GUEST RATING & WRITTEN REVIEW
+       ORIGINAL AJAX FEATURE PRESERVED
     ===================================== */
 
     page.querySelectorAll(".review-form").forEach(function (form) {

@@ -1,4 +1,3 @@
-
 <?php
 
 date_default_timezone_set('Asia/Kolkata');
@@ -69,6 +68,58 @@ function bookingStatusClass($status): string
 }
 
 /* =========================================
+   STAY WORKFLOW HELPERS
+========================================= */
+
+function stayStatusLabel($status): string
+{
+    $status = strtolower(trim((string)($status ?? 'not_requested')));
+
+    $labels = [
+        'not_requested' => 'Not Requested',
+        'requested'     => 'Requested',
+        'approved'      => 'Approved',
+        'checked_in'    => 'Checked In',
+        'rejected'      => 'Rejected',
+        'completed'     => 'Completed'
+    ];
+
+    return $labels[$status] ?? ucwords(str_replace('_', ' ', $status));
+}
+
+function stayStatusClass($status): string
+{
+    $status = strtolower(trim((string)($status ?? 'not_requested')));
+
+    $classes = [
+        'not_requested' => 'stay-neutral',
+        'requested'     => 'stay-requested',
+        'approved'      => 'stay-approved',
+        'checked_in'    => 'stay-completed',
+        'rejected'      => 'stay-rejected',
+        'completed'     => 'stay-completed'
+    ];
+
+    return $classes[$status] ?? 'stay-neutral';
+}
+
+function stayStatusIcon($status): string
+{
+    $status = strtolower(trim((string)($status ?? 'not_requested')));
+
+    $icons = [
+        'not_requested' => 'fa-minus-circle',
+        'requested'     => 'fa-clock',
+        'approved'      => 'fa-circle-check',
+        'checked_in'    => 'fa-door-open',
+        'rejected'      => 'fa-circle-xmark',
+        'completed'     => 'fa-check-double'
+    ];
+
+    return $icons[$status] ?? 'fa-circle-info';
+}
+
+/* =========================================
    FLASH MESSAGES
 ========================================= */
 
@@ -103,7 +154,9 @@ $stats = [
     'total' => 0,
     'active' => 0,
     'pending' => 0,
-    'cancelled' => 0
+    'cancelled' => 0,
+    'checkin_requests' => 0,
+    'checkout_requests' => 0
 ];
 
 $statsQuery = "
@@ -112,27 +165,46 @@ $statsQuery = "
 
         COALESCE(SUM(
             CASE
-                WHEN LOWER(TRIM(COALESCE(booking_status, ''))) = 'confirmed'
+                WHEN LOWER(TRIM(COALESCE(o.booking_status, ''))) = 'confirmed'
                 THEN 1 ELSE 0
             END
         ), 0) AS active,
 
         COALESCE(SUM(
             CASE
-                WHEN LOWER(TRIM(COALESCE(booking_status, ''))) = 'pending'
-                 AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+                WHEN LOWER(TRIM(COALESCE(o.booking_status, ''))) = 'pending'
+                 AND o.created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)
                 THEN 1 ELSE 0
             END
         ), 0) AS pending,
 
         COALESCE(SUM(
             CASE
-                WHEN LOWER(TRIM(COALESCE(booking_status, ''))) = 'cancelled'
+                WHEN LOWER(TRIM(COALESCE(o.booking_status, ''))) = 'cancelled'
                 THEN 1 ELSE 0
             END
-        ), 0) AS cancelled
+        ), 0) AS cancelled,
 
-    FROM orders
+        COALESCE(SUM(
+            CASE
+                WHEN LOWER(TRIM(COALESCE(w.checkin_status, 'not_requested'))) = 'requested'
+                 AND LOWER(TRIM(COALESCE(o.booking_status, ''))) = 'confirmed'
+                THEN 1 ELSE 0
+            END
+        ), 0) AS checkin_requests,
+
+        COALESCE(SUM(
+            CASE
+                WHEN LOWER(TRIM(COALESCE(w.checkout_status, 'not_requested'))) = 'requested'
+                 AND LOWER(TRIM(COALESCE(o.booking_status, ''))) = 'confirmed'
+                THEN 1 ELSE 0
+            END
+        ), 0) AS checkout_requests
+
+    FROM orders o
+
+    LEFT JOIN booking_stay_workflows w
+        ON w.order_id = o.id
 ";
 
 $statsResult = $conn->query($statsQuery);
@@ -171,12 +243,37 @@ $sql = "
         o.booking_status,
         o.cancelled_at,
         o.created_at,
-        r.name AS room_name
+
+        r.name AS room_name,
+
+        COALESCE(
+            w.checkin_status,
+            'not_requested'
+        ) AS checkin_status,
+
+        COALESCE(
+            w.checkout_status,
+            'not_requested'
+        ) AS checkout_status,
+
+        w.expected_arrival_time,
+        w.guest_count,
+        w.checkin_requested_at,
+        w.actual_checkin_at,
+        w.checkout_requested_at,
+        w.actual_checkout_at,
+
+        COALESCE(w.payment_verified, 0) AS payment_verified,
+        COALESCE(w.room_cleared, 0) AS room_cleared,
+        COALESCE(w.checkout_override, 0) AS checkout_override
 
     FROM orders o
 
     LEFT JOIN rooms r
         ON o.room_id = r.id
+
+    LEFT JOIN booking_stay_workflows w
+        ON w.order_id = o.id
 
     WHERE 1 = 1
 ";
@@ -432,7 +529,7 @@ $filterCounts = [
 
 .stats-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
     margin-bottom: 24px;
 }
@@ -498,6 +595,16 @@ $filterCounts = [
 .stat-icon.red {
     color: #b54747;
     background: #fdeaea;
+}
+
+.stat-icon.blue {
+    color: #31669d;
+    background: #edf4fc;
+}
+
+.stat-icon.teal {
+    color: #16817c;
+    background: #e7f6f4;
 }
 
 .stat-number {
@@ -704,7 +811,7 @@ $filterCounts = [
 
 .booking-table {
     width: 100%;
-    min-width: 1100px;
+    min-width: 1280px;
     border-collapse: collapse;
 }
 
@@ -822,7 +929,7 @@ $filterCounts = [
     white-space: nowrap;
 }
 
-/* STATUS */
+/* RESERVATION STATUS */
 
 .status-badge {
     display: inline-flex;
@@ -862,6 +969,70 @@ $filterCounts = [
 .status-badge.unknown {
     color: #697587;
     background: #eef0f4;
+}
+
+/* STAY PROGRESS */
+
+.stay-progress {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 145px;
+}
+
+.stay-line {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.stay-line-label {
+    width: 36px;
+    color: #85869a;
+    font-size: 9px;
+    font-weight: 750;
+    text-transform: uppercase;
+}
+
+.stay-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    font-size: 9px;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+.stay-badge i {
+    font-size: 9px;
+}
+
+.stay-neutral {
+    color: #707589;
+    background: #f0f1f5;
+}
+
+.stay-requested {
+    color: #a66b13;
+    background: #fff4df;
+}
+
+.stay-approved {
+    color: #31669d;
+    background: #edf4fc;
+}
+
+.stay-completed {
+    color: #168057;
+    background: #e7f5ed;
+}
+
+.stay-rejected {
+    color: #ae4444;
+    background: #fdeeee;
 }
 
 /* ACTIONS */
@@ -1087,7 +1258,7 @@ $filterCounts = [
             <h1>Reservation Management</h1>
 
             <p>
-                Manage guest reservations, monitor booking activity and review reservation records.
+                Manage guest reservations, monitor booking activity and coordinate guest arrivals and departures.
             </p>
 
         </div>
@@ -1209,6 +1380,46 @@ $filterCounts = [
 
         </div>
 
+        <div class="stat-card">
+
+            <div class="stat-top">
+                <span class="stat-label">Check-in Requests</span>
+
+                <div class="stat-icon blue">
+                    <i class="fa-solid fa-door-open"></i>
+                </div>
+            </div>
+
+            <div class="stat-number">
+                <?php echo number_format($stats['checkin_requests']); ?>
+            </div>
+
+            <div class="stat-description">
+                Guests waiting for arrival verification
+            </div>
+
+        </div>
+
+        <div class="stat-card">
+
+            <div class="stat-top">
+                <span class="stat-label">Checkout Requests</span>
+
+                <div class="stat-icon teal">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                </div>
+            </div>
+
+            <div class="stat-number">
+                <?php echo number_format($stats['checkout_requests']); ?>
+            </div>
+
+            <div class="stat-description">
+                Guest departures awaiting processing
+            </div>
+
+        </div>
+
     </div>
 
     <!-- RESERVATION PANEL -->
@@ -1222,7 +1433,7 @@ $filterCounts = [
                 <h2>Reservation Records</h2>
 
                 <p>
-                    Review booking information and manage individual reservations.
+                    Review booking information, stay progress and individual reservation records.
                 </p>
 
             </div>
@@ -1304,7 +1515,8 @@ $filterCounts = [
                             <th>Room Details</th>
                             <th>Stay Period</th>
                             <th>Amount</th>
-                            <th>Status</th>
+                            <th>Reservation</th>
+                            <th>Stay Progress</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -1317,6 +1529,14 @@ $filterCounts = [
 
                             $status = strtolower(
                                 trim($row['booking_status'] ?? 'pending')
+                            );
+
+                            $checkinStatus = strtolower(
+                                trim($row['checkin_status'] ?? 'not_requested')
+                            );
+
+                            $checkoutStatus = strtolower(
+                                trim($row['checkout_status'] ?? 'not_requested')
                             );
 
                             ?>
@@ -1397,13 +1617,55 @@ $filterCounts = [
                                     </span>
                                 </td>
 
-                                <!-- STATUS -->
+                                <!-- RESERVATION STATUS -->
 
                                 <td>
 
                                     <span class="status-badge <?php echo e(bookingStatusClass($status)); ?>">
                                         <?php echo e($status); ?>
                                     </span>
+
+                                </td>
+
+                                <!-- STAY PROGRESS -->
+
+                                <td>
+
+                                    <div class="stay-progress">
+
+                                        <div class="stay-line">
+
+                                            <span class="stay-line-label">
+                                                Check-in
+                                            </span>
+
+                                            <span class="stay-badge <?php echo e(stayStatusClass($checkinStatus)); ?>">
+
+                                                <i class="fa-solid <?php echo e(stayStatusIcon($checkinStatus)); ?>"></i>
+
+                                                <?php echo e(stayStatusLabel($checkinStatus)); ?>
+
+                                            </span>
+
+                                        </div>
+
+                                        <div class="stay-line">
+
+                                            <span class="stay-line-label">
+                                                Checkout
+                                            </span>
+
+                                            <span class="stay-badge <?php echo e(stayStatusClass($checkoutStatus)); ?>">
+
+                                                <i class="fa-solid <?php echo e(stayStatusIcon($checkoutStatus)); ?>"></i>
+
+                                                <?php echo e(stayStatusLabel($checkoutStatus)); ?>
+
+                                            </span>
+
+                                        </div>
+
+                                    </div>
 
                                 </td>
 
@@ -1416,7 +1678,7 @@ $filterCounts = [
                                         <a
                                             href="view.php?id=<?php echo (int)$row['id']; ?>"
                                             class="action-btn view-btn"
-                                            title="View reservation details"
+                                            title="View reservation and stay details"
                                         >
                                             <i class="fa-regular fa-eye"></i>
                                             View

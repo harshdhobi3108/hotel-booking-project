@@ -53,8 +53,12 @@ $roleLabels = [
 
 $hotelLuxPermissions = [
 
-    /* ADMIN - FULL ACCESS */
+    /* =====================================================
+       ADMIN - FULL SYSTEM ACCESS
+    ===================================================== */
+
     'admin' => [
+
         'ai_assist',
 
         'dashboard',
@@ -74,11 +78,22 @@ $hotelLuxPermissions = [
         'expenses_delete',
 
         'revenue',
-        'staff'
+        'staff',
+
+        // Stay workflow
+        'checkin_manage',
+        'checkout_manage',
+        'checkout_override',
+        'checkout_clearance',
+        'checkout_payment_verify'
     ],
 
-    /* MANAGER - HOTEL OPERATIONS & FINANCE */
+    /* =====================================================
+       MANAGER - HOTEL OPERATIONS & FINANCE
+    ===================================================== */
+
     'manager' => [
+
         'ai_assist',
 
         'dashboard',
@@ -97,11 +112,22 @@ $hotelLuxPermissions = [
         'expenses_manage',
         'expenses_delete',
 
-        'revenue'
+        'revenue',
+
+        // Stay workflow
+        'checkin_manage',
+        'checkout_manage',
+        'checkout_override',
+        'checkout_clearance',
+        'checkout_payment_verify'
     ],
 
-    /* RECEPTIONIST - FRONT DESK & MAINTENANCE REPORTING */
+    /* =====================================================
+       RECEPTIONIST - FRONT DESK OPERATIONS
+    ===================================================== */
+
     'receptionist' => [
+
         'ai_assist',
 
         'dashboard',
@@ -110,24 +136,39 @@ $hotelLuxPermissions = [
         'calendar',
         'customers',
 
-        // Can report maintenance issues only
+        // Maintenance reporting
         'maintenance',
-        'maintenance_create'
+        'maintenance_create',
+
+        // Guest arrival and departure
+        'checkin_manage',
+        'checkout_manage'
     ],
 
-    /* HOUSEKEEPING - ROOM & MAINTENANCE OPERATIONS */
+    /* =====================================================
+       HOUSEKEEPING - ROOM OPERATIONS
+    ===================================================== */
+
     'housekeeping' => [
+
         'ai_assist',
 
         'dashboard',
         'availability',
 
         'maintenance',
-        'maintenance_update'
+        'maintenance_update',
+
+        // Room inspection and clearance
+        'checkout_clearance'
     ],
 
-    /* ACCOUNTANT - FINANCIAL MANAGEMENT */
+    /* =====================================================
+       ACCOUNTANT - FINANCIAL OPERATIONS
+    ===================================================== */
+
     'accountant' => [
+
         'ai_assist',
 
         'dashboard',
@@ -135,7 +176,10 @@ $hotelLuxPermissions = [
         'expenses',
         'expenses_manage',
 
-        'revenue'
+        'revenue',
+
+        // Payment verification before checkout
+        'checkout_payment_verify'
     ]
 
 ];

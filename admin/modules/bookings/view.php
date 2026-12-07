@@ -1,4 +1,3 @@
-
 <?php
 require_once __DIR__ . '/../../includes/auth_check.php';
 require_once __DIR__ . '/../../includes/db.php';
@@ -124,6 +123,113 @@ if (!$booking) {
 }
 
 /* =========================================
+   FETCH STAY WORKFLOW
+========================================= */
+
+$workflow = null;
+$stayLogs = [];
+
+$workflowStmt = $conn->prepare("
+    SELECT *
+    FROM booking_stay_workflows
+    WHERE order_id = ?
+    LIMIT 1
+");
+
+if ($workflowStmt) {
+    $workflowStmt->bind_param("i", $bookingId);
+    $workflowStmt->execute();
+
+    $workflowResult = $workflowStmt->get_result();
+    $workflow = $workflowResult->fetch_assoc();
+
+    $workflowStmt->close();
+}
+
+/* =========================================
+   FETCH STAY ACTIVITY LOGS
+========================================= */
+
+$logStmt = $conn->prepare("
+    SELECT
+        id,
+        actor_type,
+        actor_user_id,
+        actor_staff_id,
+        actor_role,
+        action,
+        old_status,
+        new_status,
+        description,
+        created_at
+    FROM booking_stay_logs
+    WHERE order_id = ?
+    ORDER BY created_at DESC, id DESC
+    LIMIT 30
+");
+
+if ($logStmt) {
+    $logStmt->bind_param("i", $bookingId);
+    $logStmt->execute();
+
+    $logResult = $logStmt->get_result();
+
+    while ($log = $logResult->fetch_assoc()) {
+        $stayLogs[] = $log;
+    }
+
+    $logStmt->close();
+}
+
+/* =========================================
+   WORKFLOW DEFAULTS AND PERMISSIONS
+========================================= */
+
+$checkinStatus = $workflow['checkin_status'] ?? 'not_requested';
+$checkoutStatus = $workflow['checkout_status'] ?? 'not_requested';
+
+$paymentVerified = (int)($workflow['payment_verified'] ?? 0);
+$roomCleared = (int)($workflow['room_cleared'] ?? 0);
+$checkoutOverride = (int)($workflow['checkout_override'] ?? 0);
+
+$actualCheckinAt = $workflow['actual_checkin_at'] ?? null;
+$actualCheckoutAt = $workflow['actual_checkout_at'] ?? null;
+
+$canManageCheckin = hotelLuxCanAccess('checkin_manage');
+$canManageCheckout = hotelLuxCanAccess('checkout_manage');
+$canVerifyPayment = hotelLuxCanAccess('checkout_payment_verify');
+$canClearRoom = hotelLuxCanAccess('checkout_clearance');
+$canOverrideCheckout = hotelLuxCanAccess('checkout_override');
+
+/* =========================================
+   CSRF TOKEN
+========================================= */
+
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+/* =========================================
+   WORKFLOW FLASH MESSAGES
+========================================= */
+
+$staySuccess = trim((string)($_GET['stay_success'] ?? ''));
+$stayError = trim((string)($_GET['stay_error'] ?? ''));
+
+$successMessages = [
+    'approve_checkin' => 'Guest check-in approved successfully.',
+    'reject_checkin' => 'Check-in request rejected.',
+    'verify_payment' => 'Payment verification recorded.',
+    'clear_room' => 'Room clearance successfully recorded.',
+    'reject_checkout' => 'Checkout request rejected.',
+    'complete_checkout' => 'Guest checkout completed successfully.',
+    'override_checkout' => 'Authorized checkout override completed.'
+];
+
+$staySuccessMessage = $successMessages[$staySuccess] ?? '';
+$stayErrorMessage = $stayError;
+
+/* =========================================
    FETCH PAYMENT HISTORY
 ========================================= */
 
@@ -206,17 +312,11 @@ $roomLocation = $booking['room_location'] ?: 'Location not available';
 
 /*
  * Load the admin layout only after all redirects and data processing.
- * This prevents header output from interfering with PHP redirects.
  */
 require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <style>
-/* =========================================
-   HOTEL LUX - RESERVATION DETAILS
-   Scoped styles to protect admin layout
-========================================= */
-
 .reservation-view-page {
     --rv-navy: #172235;
     --rv-purple: #6556b8;
@@ -250,8 +350,6 @@ require_once __DIR__ . '/../../includes/header.php';
 .reservation-view-page a {
     font-family: inherit;
 }
-
-/* PAGE HEADER */
 
 .reservation-view-page .page-header {
     display: flex;
@@ -350,8 +448,6 @@ require_once __DIR__ . '/../../includes/header.php';
     background: #5546a5;
 }
 
-/* MAIN LAYOUT */
-
 .reservation-view-page .layout {
     display: grid;
     grid-template-columns: minmax(0, 1.7fr) minmax(290px, .85fr);
@@ -366,8 +462,6 @@ require_once __DIR__ . '/../../includes/header.php';
     gap: 19px;
     min-width: 0;
 }
-
-/* CARDS */
 
 .reservation-view-page .card {
     min-width: 0;
@@ -414,8 +508,6 @@ require_once __DIR__ . '/../../includes/header.php';
     font-size: 10px;
 }
 
-/* GUEST INFORMATION */
-
 .reservation-view-page .info-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -442,8 +534,6 @@ require_once __DIR__ . '/../../includes/header.php';
     line-height: 1.6;
     overflow-wrap: anywhere;
 }
-
-/* ROOM INFORMATION */
 
 .reservation-view-page .room-box {
     display: flex;
@@ -485,8 +575,6 @@ require_once __DIR__ . '/../../includes/header.php';
     font-size: 10px;
     line-height: 1.5;
 }
-
-/* STAY DETAILS */
 
 .reservation-view-page .stay-heading {
     margin: 21px 0 12px;
@@ -542,8 +630,6 @@ require_once __DIR__ . '/../../includes/header.php';
     padding-top: 19px;
     border-top: 1px solid #edf0f4;
 }
-
-/* STATUS */
 
 .reservation-view-page .status-card-content {
     display: flex;
@@ -643,8 +729,6 @@ require_once __DIR__ . '/../../includes/header.php';
     margin-top: 21px;
 }
 
-/* FINANCIAL SUMMARY */
-
 .reservation-view-page .amount-card {
     padding: 19px;
     color: #fff;
@@ -718,8 +802,6 @@ require_once __DIR__ . '/../../includes/header.php';
 .reservation-view-page .amount-row-value.refund {
     color: var(--rv-red);
 }
-
-/* PAYMENT HISTORY */
 
 .reservation-view-page .payment-count {
     padding: 6px 9px;
@@ -825,8 +907,6 @@ require_once __DIR__ . '/../../includes/header.php';
     background: #eef0f4;
 }
 
-/* EMPTY STATE */
-
 .reservation-view-page .empty-state {
     display: flex;
     flex-direction: column;
@@ -863,8 +943,6 @@ require_once __DIR__ . '/../../includes/header.php';
     line-height: 1.6;
 }
 
-/* CANCELLATION */
-
 .reservation-view-page .cancel-box {
     padding: 16px;
     background: #fff6f6;
@@ -889,8 +967,6 @@ require_once __DIR__ . '/../../includes/header.php';
     line-height: 1.7;
 }
 
-/* FOOTER */
-
 .reservation-view-page .page-footer {
     display: flex;
     justify-content: space-between;
@@ -903,7 +979,256 @@ require_once __DIR__ . '/../../includes/header.php';
     font-size: 9px;
 }
 
-/* RESPONSIVE */
+/* =========================================
+   STAY MANAGEMENT WORKFLOW
+========================================= */
+
+.reservation-view-page .workflow-card {
+    border-top: 3px solid var(--rv-purple);
+}
+
+.reservation-view-page .workflow-section {
+    padding: 16px 0;
+    border-bottom: 1px solid #edf0f4;
+}
+
+.reservation-view-page .workflow-section:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.reservation-view-page .workflow-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.reservation-view-page .workflow-heading strong {
+    color: var(--rv-navy);
+    font-size: 12px;
+}
+
+.reservation-view-page .workflow-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 9px;
+    border-radius: 5px;
+    font-size: 9px;
+    font-weight: 750;
+    text-transform: capitalize;
+}
+
+.reservation-view-page .workflow-status.requested {
+    color: #a9761e;
+    background: #fff5e2;
+}
+
+.reservation-view-page .workflow-status.checked_in,
+.reservation-view-page .workflow-status.completed,
+.reservation-view-page .workflow-status.verified,
+.reservation-view-page .workflow-status.cleared {
+    color: #21815a;
+    background: #eaf7ef;
+}
+
+.reservation-view-page .workflow-status.rejected {
+    color: #bf4b4b;
+    background: #fff0f0;
+}
+
+.reservation-view-page .workflow-status.not_requested {
+    color: #697587;
+    background: #eef0f4;
+}
+
+.reservation-view-page .workflow-meta {
+    color: #8993a3;
+    font-size: 10px;
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+}
+
+.reservation-view-page .workflow-meta strong {
+    color: #354258;
+}
+
+.reservation-view-page .workflow-form {
+    margin-top: 13px;
+    padding: 14px;
+    background: #fafbfc;
+    border: 1px solid #edf0f4;
+    border-radius: 8px;
+}
+
+.reservation-view-page .workflow-form label {
+    display: block;
+    margin-bottom: 6px;
+    color: #536176;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.reservation-view-page .workflow-form input,
+.reservation-view-page .workflow-form textarea,
+.reservation-view-page .workflow-form select {
+    display: block;
+    width: 100%;
+    min-height: 38px;
+    margin-bottom: 12px;
+    padding: 9px 11px;
+    color: #29364b;
+    background: #fff;
+    border: 1px solid #e2e7ee;
+    border-radius: 6px;
+    outline: none;
+    font-family: inherit;
+    font-size: 11px;
+}
+
+.reservation-view-page .workflow-form textarea {
+    min-height: 75px;
+    resize: vertical;
+}
+
+.reservation-view-page .workflow-form input:focus,
+.reservation-view-page .workflow-form textarea:focus,
+.reservation-view-page .workflow-form select:focus {
+    border-color: var(--rv-purple);
+    box-shadow: 0 0 0 3px rgba(101,86,184,.09);
+}
+
+.reservation-view-page .workflow-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.reservation-view-page .workflow-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 35px;
+    padding: 0 12px;
+    color: #fff;
+    background: var(--rv-purple);
+    border: 1px solid var(--rv-purple);
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.reservation-view-page .workflow-btn:hover {
+    background: #5546a5;
+}
+
+.reservation-view-page .workflow-btn.danger {
+    color: #bf4b4b;
+    background: #fff;
+    border-color: #f0d5d5;
+}
+
+.reservation-view-page .workflow-btn.danger:hover {
+    background: #fff0f0;
+}
+
+.reservation-view-page .workflow-btn.success {
+    background: #21815a;
+    border-color: #21815a;
+}
+
+.reservation-view-page .workflow-btn.success:hover {
+    background: #176d49;
+}
+
+.reservation-view-page .workflow-btn:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.reservation-view-page .workflow-notice {
+    padding: 11px 13px;
+    color: #697587;
+    background: #f7f8fb;
+    border: 1px solid #e9edf2;
+    border-radius: 7px;
+    font-size: 10px;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+}
+
+.reservation-view-page .workflow-alert {
+    margin-bottom: 18px;
+    padding: 13px 15px;
+    border-radius: 7px;
+    font-size: 11px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.reservation-view-page .workflow-alert.success {
+    color: #176d49;
+    background: #eaf7ef;
+    border: 1px solid #ccebd9;
+}
+
+.reservation-view-page .workflow-alert.error {
+    color: #a53636;
+    background: #fff0f0;
+    border: 1px solid #f3d3d3;
+}
+
+.reservation-view-page .workflow-log {
+    padding: 13px 0;
+    border-bottom: 1px solid #edf0f4;
+}
+
+.reservation-view-page .workflow-log:last-child {
+    border-bottom: none;
+}
+
+.reservation-view-page .workflow-log-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    color: #354258;
+    font-size: 11px;
+    font-weight: 750;
+}
+
+.reservation-view-page .workflow-log-description {
+    margin-top: 5px;
+    color: #7f8999;
+    font-size: 10px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.reservation-view-page .workflow-log-time {
+    margin-top: 6px;
+    color: #a0a8b4;
+    font-size: 9px;
+}
+
+.reservation-view-page .workflow-warning {
+    margin-top: 10px;
+    padding: 10px;
+    color: #94661c;
+    background: #fff8e9;
+    border: 1px solid #f2e5c7;
+    border-radius: 6px;
+    font-size: 10px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
 
 @media (max-width: 1100px) {
     .reservation-view-page {
@@ -997,8 +1322,6 @@ require_once __DIR__ . '/../../includes/header.php';
     }
 }
 
-/* PRINT */
-
 @media print {
     @page {
         size: A4;
@@ -1050,12 +1373,32 @@ require_once __DIR__ . '/../../includes/header.php';
     .reservation-view-page .page-footer {
         margin-top: 12px;
     }
+
+    .reservation-view-page .workflow-form,
+    .reservation-view-page .workflow-actions,
+    .reservation-view-page .workflow-btn {
+        display: none !important;
+    }
 }
 </style>
 
 <div class="reservation-view-page">
 
-    <!-- PAGE HEADER: BREADCRUMB REMOVED -->
+    <?php if ($staySuccessMessage !== ''): ?>
+        <div class="workflow-alert success">
+            <i class="fa-solid fa-circle-check"></i>
+            <?php echo e($staySuccessMessage); ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if ($stayErrorMessage !== ''): ?>
+        <div class="workflow-alert error">
+            <i class="fa-solid fa-circle-exclamation"></i>
+            <?php echo e($stayErrorMessage); ?>
+        </div>
+    <?php endif; ?>
+
+    <!-- PAGE HEADER -->
 
     <header class="page-header">
 
@@ -1115,7 +1458,6 @@ require_once __DIR__ . '/../../includes/header.php';
             <section class="card">
 
                 <div class="card-header">
-
                     <h2 class="card-title">
                         <span class="card-title-icon">
                             <i class="fa-solid fa-user"></i>
@@ -1124,7 +1466,6 @@ require_once __DIR__ . '/../../includes/header.php';
                     </h2>
 
                     <span class="card-subtitle">Customer profile</span>
-
                 </div>
 
                 <div class="info-grid">
@@ -1166,7 +1507,6 @@ require_once __DIR__ . '/../../includes/header.php';
             <section class="card">
 
                 <div class="card-header">
-
                     <h2 class="card-title">
                         <span class="card-title-icon">
                             <i class="fa-solid fa-bed"></i>
@@ -1175,7 +1515,6 @@ require_once __DIR__ . '/../../includes/header.php';
                     </h2>
 
                     <span class="card-subtitle">Accommodation information</span>
-
                 </div>
 
                 <div class="room-box">
@@ -1255,6 +1594,508 @@ require_once __DIR__ . '/../../includes/header.php';
                     </div>
 
                 </div>
+
+            </section>
+
+            <!-- STAY MANAGEMENT WORKFLOW -->
+
+            <section class="card workflow-card">
+
+                <div class="card-header">
+
+                    <h2 class="card-title">
+                        <span class="card-title-icon">
+                            <i class="fa-solid fa-concierge-bell"></i>
+                        </span>
+                        Stay Management
+                    </h2>
+
+                    <span class="card-subtitle">Staff operations</span>
+
+                </div>
+
+                <?php if ($status !== 'confirmed'): ?>
+
+                    <div class="workflow-notice">
+                        Stay management is unavailable because this reservation is not confirmed.
+                    </div>
+
+                <?php else: ?>
+
+                    <!-- CHECK-IN -->
+
+                    <div class="workflow-section">
+
+                        <div class="workflow-heading">
+
+                            <strong>
+                                <i class="fa-solid fa-door-open"></i>
+                                &nbsp; Guest Check-in
+                            </strong>
+
+                            <span class="workflow-status <?php echo e($checkinStatus); ?>">
+                                <?php echo e(str_replace('_', ' ', $checkinStatus)); ?>
+                            </span>
+
+                        </div>
+
+                        <?php if (!empty($workflow['checkin_requested_at'])): ?>
+                            <div class="workflow-meta">
+                                Requested:
+                                <strong>
+                                    <?php echo e(formatDate($workflow['checkin_requested_at'], 'd M Y, h:i A')); ?>
+                                </strong>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php if (!empty($workflow['expected_arrival_time'])): ?>
+                            <div class="workflow-meta">
+                                Expected arrival:
+                                <strong>
+                                    <?php echo e(date('h:i A', strtotime($workflow['expected_arrival_time']))); ?>
+                                </strong>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php if (!empty($workflow['guest_count'])): ?>
+                            <div class="workflow-meta">
+                                Guest count:
+                                <strong><?php echo (int)$workflow['guest_count']; ?></strong>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php if ($checkinStatus === 'requested' && $canManageCheckin): ?>
+
+                            <form method="POST" action="stay_action.php" class="workflow-form">
+
+                                <input type="hidden" name="order_id" value="<?php echo (int)$bookingId; ?>">
+                                <input type="hidden" name="csrf_token" value="<?php echo e($_SESSION['csrf_token']); ?>">
+
+                                <label>Staff notes</label>
+                                <textarea name="staff_notes" maxlength="2000" placeholder="Add check-in verification notes"></textarea>
+
+                                <div class="workflow-actions">
+
+                                    <button
+                                        type="submit"
+                                        name="action"
+                                        value="approve_checkin"
+                                        class="workflow-btn success"
+                                    >
+                                        <i class="fa-solid fa-check"></i>
+                                        Approve Check-in
+                                    </button>
+
+                                    <button
+                                        type="submit"
+                                        name="action"
+                                        value="reject_checkin"
+                                        class="workflow-btn danger"
+                                        onclick="return confirm('Reject this check-in request? A reason is required.');"
+                                    >
+                                        <i class="fa-solid fa-xmark"></i>
+                                        Reject Request
+                                    </button>
+
+                                </div>
+
+                                <p class="workflow-meta">
+                                    A reason in staff notes is required before rejecting.
+                                </p>
+
+                            </form>
+
+                        <?php elseif ($checkinStatus === 'checked_in'): ?>
+
+                            <div class="workflow-notice">
+                                <i class="fa-solid fa-circle-check"></i>
+                                Guest check-in has been completed.
+                                <br>
+                                Actual check-in:
+                                <strong>
+                                    <?php echo e(formatDate($actualCheckinAt, 'd M Y, h:i A')); ?>
+                                </strong>
+                            </div>
+
+                        <?php elseif ($checkinStatus === 'requested'): ?>
+
+                            <div class="workflow-notice">
+                                Check-in request is awaiting staff approval.
+                                Your role does not have check-in management permission.
+                            </div>
+
+                        <?php elseif ($checkinStatus === 'rejected'): ?>
+
+                            <div class="workflow-notice">
+                                The check-in request was rejected.
+                                The customer may submit another request.
+                            </div>
+
+                        <?php else: ?>
+
+                            <div class="workflow-notice">
+                                No check-in request has been submitted by the customer yet.
+                            </div>
+
+                        <?php endif; ?>
+
+                    </div>
+
+                    <!-- PAYMENT VERIFICATION -->
+
+                    <div class="workflow-section">
+
+                        <div class="workflow-heading">
+
+                            <strong>
+                                <i class="fa-solid fa-money-check-dollar"></i>
+                                &nbsp; Payment Verification
+                            </strong>
+
+                            <span class="workflow-status <?php echo $paymentVerified ? 'verified' : 'not_requested'; ?>">
+                                <?php echo $paymentVerified ? 'Verified' : 'Not Verified'; ?>
+                            </span>
+
+                        </div>
+
+                        <div class="workflow-meta">
+                            Successfully paid:
+                            <strong><?php echo e(money($paymentTotal)); ?></strong>
+                        </div>
+
+                        <div class="workflow-meta">
+                            Booking amount:
+                            <strong><?php echo e(money($bookingAmount)); ?></strong>
+                        </div>
+
+                        <?php if (!empty($workflow['payment_verified_at'])): ?>
+                            <div class="workflow-meta">
+                                Verified on:
+                                <strong>
+                                    <?php echo e(formatDate($workflow['payment_verified_at'], 'd M Y, h:i A')); ?>
+                                </strong>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php if ($paymentVerified): ?>
+
+                            <div class="workflow-notice" style="margin-top:10px;">
+                                <i class="fa-solid fa-circle-check"></i>
+                                Payment verification has been recorded.
+                            </div>
+
+                        <?php elseif ($checkinStatus === 'checked_in' && $canVerifyPayment): ?>
+
+                            <form method="POST" action="stay_action.php" class="workflow-form">
+
+                                <input type="hidden" name="order_id" value="<?php echo (int)$bookingId; ?>">
+                                <input type="hidden" name="csrf_token" value="<?php echo e($_SESSION['csrf_token']); ?>">
+                                <input type="hidden" name="action" value="verify_payment">
+
+                                <label>Verification notes (optional)</label>
+                                <textarea name="staff_notes" maxlength="2000" placeholder="Reference number or verification notes"></textarea>
+
+                                <button type="submit" class="workflow-btn success">
+                                    <i class="fa-solid fa-shield-check"></i>
+                                    Confirm Payment Verification
+                                </button>
+
+                            </form>
+
+                            <div class="workflow-warning">
+                                Only verify after independently confirming the payment through your payment records or Razorpay dashboard.
+                            </div>
+
+                        <?php else: ?>
+
+                            <div class="workflow-notice">
+                                Payment verification is available after check-in and requires the appropriate staff permission.
+                            </div>
+
+                        <?php endif; ?>
+
+                    </div>
+
+                    <!-- HOUSEKEEPING CLEARANCE -->
+
+                    <div class="workflow-section">
+
+                        <div class="workflow-heading">
+
+                            <strong>
+                                <i class="fa-solid fa-broom"></i>
+                                &nbsp; Housekeeping Clearance
+                            </strong>
+
+                            <span class="workflow-status <?php echo $roomCleared ? 'cleared' : 'not_requested'; ?>">
+                                <?php echo $roomCleared ? 'Cleared' : 'Not Cleared'; ?>
+                            </span>
+
+                        </div>
+
+                        <?php if (!empty($workflow['room_cleared_at'])): ?>
+                            <div class="workflow-meta">
+                                Clearance recorded:
+                                <strong>
+                                    <?php echo e(formatDate($workflow['room_cleared_at'], 'd M Y, h:i A')); ?>
+                                </strong>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php if (!empty($workflow['room_clearance_notes'])): ?>
+                            <div class="workflow-meta">
+                                Notes:
+                                <strong><?php echo e($workflow['room_clearance_notes']); ?></strong>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php if ($roomCleared): ?>
+
+                            <div class="workflow-notice" style="margin-top:10px;">
+                                <i class="fa-solid fa-circle-check"></i>
+                                Housekeeping has confirmed room clearance.
+                            </div>
+
+                        <?php elseif ($checkinStatus === 'checked_in' && !$actualCheckoutAt && $canClearRoom): ?>
+
+                            <form method="POST" action="stay_action.php" class="workflow-form">
+
+                                <input type="hidden" name="order_id" value="<?php echo (int)$bookingId; ?>">
+                                <input type="hidden" name="csrf_token" value="<?php echo e($_SESSION['csrf_token']); ?>">
+                                <input type="hidden" name="action" value="clear_room">
+
+                                <label>Housekeeping notes (optional)</label>
+                                <textarea name="staff_notes" maxlength="2000" placeholder="Room inspection and clearance notes"></textarea>
+
+                                <button type="submit" class="workflow-btn success">
+                                    <i class="fa-solid fa-check"></i>
+                                    Confirm Room Clearance
+                                </button>
+
+                            </form>
+
+                        <?php else: ?>
+
+                            <div class="workflow-notice">
+                                Room clearance is awaiting housekeeping confirmation or is not currently available.
+                            </div>
+
+                        <?php endif; ?>
+
+                    </div>
+
+                    <!-- CHECKOUT -->
+
+                    <div class="workflow-section">
+
+                        <div class="workflow-heading">
+
+                            <strong>
+                                <i class="fa-solid fa-right-from-bracket"></i>
+                                &nbsp; Guest Checkout
+                            </strong>
+
+                            <span class="workflow-status <?php echo e($checkoutStatus); ?>">
+                                <?php echo e(str_replace('_', ' ', $checkoutStatus)); ?>
+                            </span>
+
+                        </div>
+
+                        <?php if (!empty($workflow['checkout_requested_at'])): ?>
+                            <div class="workflow-meta">
+                                Checkout requested:
+                                <strong>
+                                    <?php echo e(formatDate($workflow['checkout_requested_at'], 'd M Y, h:i A')); ?>
+                                </strong>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php if (!empty($workflow['checkout_request_notes'])): ?>
+                            <div class="workflow-meta">
+                                Customer notes:
+                                <strong><?php echo e($workflow['checkout_request_notes']); ?></strong>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php if (!empty($actualCheckoutAt)): ?>
+
+                            <div class="workflow-notice">
+                                <i class="fa-solid fa-circle-check"></i>
+                                Checkout completed.
+                                <br>
+                                Actual checkout:
+                                <strong>
+                                    <?php echo e(formatDate($actualCheckoutAt, 'd M Y, h:i A')); ?>
+                                </strong>
+                            </div>
+
+                        <?php elseif ($checkinStatus !== 'checked_in'): ?>
+
+                            <div class="workflow-notice">
+                                Guest check-in must be completed before checkout.
+                            </div>
+
+                        <?php elseif ($checkoutStatus === 'requested' && $canManageCheckout): ?>
+
+                            <form method="POST" action="stay_action.php" class="workflow-form">
+
+                                <input type="hidden" name="order_id" value="<?php echo (int)$bookingId; ?>">
+                                <input type="hidden" name="csrf_token" value="<?php echo e($_SESSION['csrf_token']); ?>">
+
+                                <label>Checkout staff notes (optional)</label>
+                                <textarea name="staff_notes" maxlength="2000" placeholder="Checkout inspection notes"></textarea>
+
+                                <div class="workflow-actions">
+
+                                    <button
+                                        type="submit"
+                                        name="action"
+                                        value="complete_checkout"
+                                        class="workflow-btn success"
+                                        <?php echo (!$paymentVerified || !$roomCleared) ? 'disabled title="Payment verification and room clearance are required"' : ''; ?>
+                                    >
+                                        <i class="fa-solid fa-check-double"></i>
+                                        Complete Checkout
+                                    </button>
+
+                                    <button
+                                        type="submit"
+                                        name="action"
+                                        value="reject_checkout"
+                                        class="workflow-btn danger"
+                                        onclick="return confirm('Reject this checkout request? A reason is required.');"
+                                    >
+                                        <i class="fa-solid fa-xmark"></i>
+                                        Reject Checkout
+                                    </button>
+
+                                </div>
+
+                                <?php if (!$paymentVerified || !$roomCleared): ?>
+
+                                    <div class="workflow-warning">
+                                        Checkout completion requires both payment verification and housekeeping clearance.
+
+                                        <?php if (!$paymentVerified): ?>
+                                            <br>• Payment is not verified.
+                                        <?php endif; ?>
+
+                                        <?php if (!$roomCleared): ?>
+                                            <br>• Room clearance is not confirmed.
+                                        <?php endif; ?>
+                                    </div>
+
+                                <?php endif; ?>
+
+                                <p class="workflow-meta">
+                                    A reason in staff notes is required before rejecting.
+                                </p>
+
+                            </form>
+
+                        <?php elseif ($checkoutStatus === 'requested'): ?>
+
+                            <div class="workflow-notice">
+                                Checkout request is awaiting an authorized staff member.
+                            </div>
+
+                        <?php elseif ($checkoutStatus === 'rejected'): ?>
+
+                            <div class="workflow-notice">
+                                Checkout request has been rejected.
+                                The customer may submit another request.
+                            </div>
+
+                        <?php else: ?>
+
+                            <div class="workflow-notice">
+                                No checkout request has been submitted yet.
+                            </div>
+
+                        <?php endif; ?>
+
+                    </div>
+
+                    <!-- AUTHORIZED OVERRIDE -->
+
+                    <?php if (
+                        $canOverrideCheckout &&
+                        $checkinStatus === 'checked_in' &&
+                        !$actualCheckoutAt &&
+                        in_array($checkoutStatus, ['requested', 'rejected'], true)
+                    ): ?>
+
+                        <div class="workflow-section">
+
+                            <div class="workflow-heading">
+
+                                <strong>
+                                    <i class="fa-solid fa-shield-halved"></i>
+                                    &nbsp; Management Override
+                                </strong>
+
+                                <span class="workflow-status rejected">Restricted</span>
+
+                            </div>
+
+                            <div class="workflow-warning">
+                                This action completes checkout without requiring normal payment verification or room clearance. Use it only with proper authorization and a documented reason.
+                            </div>
+
+                            <form method="POST" action="stay_action.php" class="workflow-form">
+
+                                <input type="hidden" name="order_id" value="<?php echo (int)$bookingId; ?>">
+                                <input type="hidden" name="csrf_token" value="<?php echo e($_SESSION['csrf_token']); ?>">
+                                <input type="hidden" name="action" value="override_checkout">
+
+                                <label>Mandatory override reason</label>
+                                <textarea
+                                    name="override_reason"
+                                    required
+                                    maxlength="2000"
+                                    placeholder="Explain why normal checkout requirements are being overridden"
+                                ></textarea>
+
+                                <label>Additional management notes</label>
+                                <textarea
+                                    name="staff_notes"
+                                    maxlength="2000"
+                                    placeholder="Additional notes (optional)"
+                                ></textarea>
+
+                                <button
+                                    type="submit"
+                                    class="workflow-btn danger"
+                                    onclick="return confirm('This will complete checkout using a management override. Continue only if authorized.');"
+                                >
+                                    <i class="fa-solid fa-shield-halved"></i>
+                                    Authorize Checkout Override
+                                </button>
+
+                            </form>
+
+                        </div>
+
+                    <?php endif; ?>
+
+                    <?php if ($checkoutOverride): ?>
+
+                        <div class="workflow-warning">
+                            <strong>Management override recorded.</strong>
+                            <br>
+                            Reason:
+                            <?php echo e($workflow['checkout_override_reason'] ?? 'Not available'); ?>
+
+                            <?php if (!empty($workflow['checkout_override_at'])): ?>
+                                <br>
+                                Date:
+                                <?php echo e(formatDate($workflow['checkout_override_at'], 'd M Y, h:i A')); ?>
+                            <?php endif; ?>
+                        </div>
+
+                    <?php endif; ?>
+
+                <?php endif; ?>
 
             </section>
 
@@ -1360,6 +2201,107 @@ require_once __DIR__ . '/../../includes/header.php';
 
                         <p>
                             No payment transactions are available for this reservation.
+                        </p>
+
+                    </div>
+
+                <?php endif; ?>
+
+            </section>
+
+            <!-- STAY ACTIVITY HISTORY -->
+
+            <section class="card">
+
+                <div class="card-header">
+
+                    <h2 class="card-title">
+                        <span class="card-title-icon">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                        </span>
+                        Stay Activity History
+                    </h2>
+
+                    <span class="card-subtitle">
+                        Latest 30 activities
+                    </span>
+
+                </div>
+
+                <?php if (!empty($stayLogs)): ?>
+
+                    <?php foreach ($stayLogs as $log): ?>
+
+                        <?php
+                        $actionLabel = ucwords(
+                            str_replace('_', ' ', $log['action'])
+                        );
+
+                        $logStatusClass = in_array(
+                            $log['new_status'],
+                            ['completed', 'checked_in', 'verified', 'cleared'],
+                            true
+                        )
+                            ? 'completed'
+                            : (
+                                $log['new_status'] === 'rejected'
+                                    ? 'rejected'
+                                    : 'requested'
+                            );
+                        ?>
+
+                        <div class="workflow-log">
+
+                            <div class="workflow-log-title">
+
+                                <?php echo e($actionLabel); ?>
+
+                                <span class="workflow-status <?php echo e($logStatusClass); ?>">
+                                    <?php echo e($log['actor_role'] ?: $log['actor_type']); ?>
+                                </span>
+
+                            </div>
+
+                            <?php if (!empty($log['description'])): ?>
+
+                                <div class="workflow-log-description">
+                                    <?php echo nl2br(e($log['description'])); ?>
+                                </div>
+
+                            <?php endif; ?>
+
+                            <div class="workflow-log-time">
+
+                                <?php echo e(formatDate($log['created_at'], 'd M Y, h:i A')); ?>
+
+                                <?php if (!empty($log['old_status']) || !empty($log['new_status'])): ?>
+
+                                    &nbsp;·&nbsp;
+
+                                    <?php echo e($log['old_status'] ?: '—'); ?>
+                                    →
+                                    <?php echo e($log['new_status'] ?: '—'); ?>
+
+                                <?php endif; ?>
+
+                            </div>
+
+                        </div>
+
+                    <?php endforeach; ?>
+
+                <?php else: ?>
+
+                    <div class="empty-state">
+
+                        <div class="empty-icon">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                        </div>
+
+                        <h3>No Stay Activity Yet</h3>
+
+                        <p>
+                            Customer and staff workflow activities will appear here.
                         </p>
 
                     </div>
