@@ -1,10 +1,11 @@
-
 <?php
 /* =========================================================
    HOTEL LUX - REVENUE & FINANCIAL REPORT
    File: admin/modules/reports/revenue.php
-   Version: Premium Financial Dashboard
+   Version: Premium Financial Dashboard - Responsive
 ========================================================= */
+
+declare(strict_types=1);
 
 date_default_timezone_set('Asia/Kolkata');
 
@@ -440,6 +441,13 @@ $pageTitle = 'Revenue & Financial Reports';
 require_once __DIR__ . '/../../includes/header.php';
 ?>
 
+<!-- FLATPICKR CSS -->
+
+<link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css"
+>
+
 <style>
 /* =========================================================
    HOTEL LUX - PREMIUM FINANCIAL DASHBOARD
@@ -453,22 +461,28 @@ require_once __DIR__ . '/../../includes/header.php';
     --rp-muted: #8490a3;
     --rp-border: #e9edf4;
     --rp-surface: #ffffff;
-    --rp-background: #f7f8fc;
     --rp-green: #159957;
     --rp-red: #dc4b4b;
     --rp-orange: #d98a25;
 
+    width: 100%;
     max-width: 1700px;
+    min-width: 0;
     margin: 0 auto;
     padding: 27px;
     color: var(--rp-text);
     font-family: inherit;
+    overflow-x: clip;
 }
 
 .report-page *,
 .report-page *::before,
 .report-page *::after {
     box-sizing: border-box;
+}
+
+.report-page > * {
+    min-width: 0;
 }
 
 /* Header */
@@ -611,6 +625,7 @@ require_once __DIR__ . '/../../includes/header.php';
     display: flex;
     flex-direction: column;
     gap: 7px;
+    min-width: 0;
 }
 
 .filter-field label {
@@ -623,6 +638,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 .filter-field input {
     width: 205px;
+    max-width: 100%;
     min-height: 41px;
     padding: 9px 12px;
     color: #344054;
@@ -784,6 +800,7 @@ require_once __DIR__ . '/../../includes/header.php';
     width: 100%;
     height: 310px;
     margin-top: 15px;
+    min-width: 0;
 }
 
 /* Payment methods */
@@ -853,6 +870,7 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .financial-item {
+    min-width: 0;
     padding: 17px;
     background: #f8f9fc;
     border: 1px solid #edf0f5;
@@ -906,6 +924,7 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .room-summary-item {
+    min-width: 0;
     padding: 16px;
     background: #f8f9fc;
     border: 1px solid #edf0f5;
@@ -934,13 +953,6 @@ require_once __DIR__ . '/../../includes/header.php';
     font-weight: 800;
 }
 
-.room-price {
-    display: block;
-    margin-top: 4px;
-    color: #98a2b3;
-    font-size: 10px;
-}
-
 .room-status {
     display: inline-flex;
     align-items: center;
@@ -963,9 +975,12 @@ require_once __DIR__ . '/../../includes/header.php';
 
 .table-wrap {
     width: 100%;
+    max-width: 100%;
     overflow-x: auto;
+    overflow-y: hidden;
     border: 1px solid #edf0f5;
     border-radius: 10px;
+    -webkit-overflow-scrolling: touch;
 }
 
 .report-table {
@@ -994,10 +1009,6 @@ require_once __DIR__ . '/../../includes/header.php';
     border-bottom: 1px solid #f0f2f6;
     font-size: 11px;
     vertical-align: middle;
-}
-
-.report-table tbody tr {
-    transition: background .15s ease;
 }
 
 .report-table tbody tr:hover {
@@ -1072,7 +1083,9 @@ require_once __DIR__ . '/../../includes/header.php';
     font-weight: 800;
 }
 
-/* Responsive */
+/* =========================================================
+   RESPONSIVE LAYOUT
+========================================================= */
 
 @media (max-width: 1250px) {
     .stats-grid {
@@ -1090,81 +1103,265 @@ require_once __DIR__ . '/../../includes/header.php';
     }
 
     .content-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 
 @media (max-width: 600px) {
     .report-page {
-        padding: 13px;
+        width: 100%;
+        padding: 12px !important;
+        margin: 0;
     }
 
     .report-heading {
-        align-items: flex-start;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 13px;
+        margin-bottom: 17px;
     }
 
     .report-heading h1 {
-        font-size: 22px;
+        font-size: 20px;
+        line-height: 1.35;
+    }
+
+    .report-heading p {
+        font-size: 12px;
+        line-height: 1.5;
     }
 
     .heading-period {
         width: 100%;
+        padding: 10px 12px;
     }
 
-    .stats-grid {
-        grid-template-columns: 1fr;
-        gap: 11px;
-    }
-
-    .stat-card {
-        padding: 18px;
-    }
-
-    .stat-value {
-        font-size: 21px;
+    .filter-card {
+        padding: 15px !important;
     }
 
     .filter-form {
+        flex-direction: column;
         align-items: stretch;
-    }
-
-    .filter-field,
-    .filter-field input {
+        gap: 12px;
         width: 100%;
     }
 
+    .filter-field {
+        width: 100%;
+        gap: 6px;
+    }
+
+    .filter-field input {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-height: 44px;
+        font-size: 14px;
+    }
+
     .filter-form .btn-report {
-        flex: 1;
+        width: 100%;
+        min-height: 44px;
+    }
+
+    .stats-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+        margin-bottom: 13px;
+    }
+
+    .stat-card {
+        width: 100%;
+        padding: 17px;
+    }
+
+    .stat-value {
+        font-size: 20px;
+    }
+
+    .report-card {
+        width: 100%;
+        padding: 15px !important;
+        border-radius: 12px;
+    }
+
+    .content-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 13px;
     }
 
     .financial-overview {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 9px;
+    }
+
+    .financial-item {
+        padding: 12px;
+    }
+
+    .financial-item strong {
+        font-size: 15px;
     }
 
     .room-summary-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .report-card {
-        padding: 16px;
-    }
-
-    .chart-wrap {
-        height: 260px;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 9px;
     }
 
     .section-title {
         align-items: flex-start;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .section-title h3 {
+        font-size: 14px;
+    }
+
+    .chart-wrap {
+        height: 240px;
+    }
+
+    .report-table {
+        min-width: 760px;
+    }
+
+    .breakdown-row {
+        gap: 8px;
+    }
+
+    .breakdown-amount {
+        font-size: 11px;
     }
 }
 
 @media (max-width: 380px) {
-    .financial-overview {
-        grid-template-columns: 1fr;
+    .report-page {
+        padding: 9px !important;
     }
 
-    .heading-period {
-        align-items: flex-start;
+    .financial-overview {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .report-heading h1 {
+        font-size: 19px;
+    }
+}
+
+/* =========================================================
+   FLATPICKR CALENDAR - MOBILE CENTERED MODAL
+========================================================= */
+
+/* Overlay */
+
+.calendar-mobile-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 99998;
+    background: rgba(15, 23, 42, .52);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    display: none;
+}
+
+.calendar-mobile-overlay.active {
+    display: block;
+}
+
+/* Calendar general */
+
+.flatpickr-calendar {
+    z-index: 99999 !important;
+    font-family: inherit !important;
+    border-radius: 13px !important;
+    box-shadow: 0 15px 45px rgba(0, 0, 0, .18) !important;
+    overflow: hidden !important;
+}
+
+.flatpickr-calendar.arrowTop::before,
+.flatpickr-calendar.arrowTop::after,
+.flatpickr-calendar.arrowBottom::before,
+.flatpickr-calendar.arrowBottom::after {
+    display: none !important;
+}
+
+/* Mobile calendar */
+
+@media (max-width: 600px) {
+
+    .flatpickr-calendar.mobile-centered-calendar,
+    .flatpickr-calendar.mobile-centered-calendar.open {
+        position: fixed !important;
+
+        top: 50% !important;
+        left: 50% !important;
+        right: auto !important;
+        bottom: auto !important;
+
+        transform: translate(-50%, -50%) !important;
+
+        width: min(330px, calc(100vw - 24px)) !important;
+        min-width: 0 !important;
+        max-width: calc(100vw - 24px) !important;
+
+        margin: 0 !important;
+        padding: 0 !important;
+
+        z-index: 99999 !important;
+        border-radius: 14px !important;
+        overflow: hidden !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-innerContainer,
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-rContainer,
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-days,
+    .flatpickr-calendar.mobile-centered-calendar .dayContainer {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-day {
+        flex-basis: 14.2857% !important;
+        max-width: 14.2857% !important;
+        height: 38px !important;
+        line-height: 38px !important;
+        margin: 0 !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-months {
+        width: 100% !important;
+        padding-top: 5px;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-month {
+        width: 100% !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-current-month {
+        width: 75%;
+        font-size: 14px;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-weekdays {
+        width: 100% !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-weekday {
+        font-size: 10px;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-time {
+        width: 100%;
+    }
+}
+
+@media (max-width: 380px) {
+    .flatpickr-calendar.mobile-centered-calendar {
+        width: calc(100vw - 18px) !important;
+        max-width: calc(100vw - 18px) !important;
     }
 }
 </style>
@@ -1207,11 +1404,14 @@ require_once __DIR__ . '/../../includes/header.php';
             <div class="filter-field">
                 <label for="start_date">Start Date</label>
                 <input
-                    type="date"
+                    type="text"
                     id="start_date"
                     name="start_date"
+                    class="flatpickr-date"
                     value="<?= revenueEscape($startDate) ?>"
-                    max="<?= revenueEscape($today) ?>"
+                    placeholder="Select start date"
+                    autocomplete="off"
+                    readonly
                     required
                 >
             </div>
@@ -1219,11 +1419,14 @@ require_once __DIR__ . '/../../includes/header.php';
             <div class="filter-field">
                 <label for="end_date">End Date</label>
                 <input
-                    type="date"
+                    type="text"
                     id="end_date"
                     name="end_date"
+                    class="flatpickr-date"
                     value="<?= revenueEscape($endDate) ?>"
-                    max="<?= revenueEscape($today) ?>"
+                    placeholder="Select end date"
+                    autocomplete="off"
+                    readonly
                     required
                 >
             </div>
@@ -1604,6 +1807,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                 <?= $payment['order_id'] !== null
                                     ? '#' . (int)$payment['order_id']
                                     : '—' ?>
+
                                 <?php if (!empty($payment['booking_status'])): ?>
                                     <span class="table-muted">
                                         <?= revenueEscape($payment['booking_status']) ?>
@@ -1782,12 +1986,251 @@ require_once __DIR__ . '/../../includes/header.php';
 
 </div>
 
+<!-- CALENDAR OVERLAY -->
+
+<div
+    id="calendarMobileOverlay"
+    class="calendar-mobile-overlay"
+    aria-hidden="true"
+></div>
+
+<!-- FLATPICKR JAVASCRIPT -->
+
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
 <!-- CHART.JS -->
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+
+    /* =====================================================
+       MOBILE RESPONSIVE FLATPICKR CALENDAR
+    ===================================================== */
+
+    const startInput = document.getElementById('start_date');
+    const endInput = document.getElementById('end_date');
+    const overlay = document.getElementById('calendarMobileOverlay');
+
+    if (typeof flatpickr !== 'undefined' && startInput && endInput) {
+
+        const isMobile = window.matchMedia('(max-width: 600px)');
+
+        let activeCalendar = null;
+
+        function showCalendarOverlay() {
+            if (!isMobile.matches || !overlay) {
+                return;
+            }
+
+            overlay.classList.add('active');
+            overlay.setAttribute('aria-hidden', 'false');
+
+            document.body.classList.add('calendar-open');
+        }
+
+        function hideCalendarOverlay() {
+            if (!overlay) {
+                return;
+            }
+
+            overlay.classList.remove('active');
+            overlay.setAttribute('aria-hidden', 'true');
+
+            document.body.classList.remove('calendar-open');
+        }
+
+        function positionCalendar(calendar) {
+
+            if (!calendar || !isMobile.matches) {
+                return;
+            }
+
+            calendar.classList.add('mobile-centered-calendar');
+
+            calendar.style.position = 'fixed';
+            calendar.style.top = '50%';
+            calendar.style.left = '50%';
+            calendar.style.right = 'auto';
+            calendar.style.bottom = 'auto';
+            calendar.style.transform = 'translate(-50%, -50%)';
+            calendar.style.margin = '0';
+            calendar.style.zIndex = '99999';
+
+            calendar.style.width = 'min(330px, calc(100vw - 24px))';
+            calendar.style.maxWidth = 'calc(100vw - 24px)';
+        }
+
+        function createDatePicker(element, options = {}) {
+
+            return flatpickr(element, {
+
+                dateFormat: 'Y-m-d',
+                altInput: true,
+                altFormat: 'd M Y',
+
+                allowInput: false,
+                clickOpens: true,
+
+                disableMobile: true,
+
+                appendTo: document.body,
+
+                position: 'auto',
+
+                maxDate: '<?= revenueEscape($today) ?>',
+
+                monthSelectorType: 'static',
+
+                animate: true,
+
+                locale: {
+                    firstDayOfWeek: 1
+                },
+
+                ...options,
+
+                onReady: function (selectedDates, dateString, instance) {
+
+                    instance.calendarContainer.classList.add('hotel-calendar');
+
+                    if (isMobile.matches) {
+                        positionCalendar(instance.calendarContainer);
+                    }
+
+                    if (typeof options.onReady === 'function') {
+                        options.onReady(selectedDates, dateString, instance);
+                    }
+                },
+
+                onOpen: function (selectedDates, dateString, instance) {
+
+                    activeCalendar = instance;
+
+                    if (isMobile.matches) {
+                        showCalendarOverlay();
+                        positionCalendar(instance.calendarContainer);
+                    }
+
+                    if (typeof options.onOpen === 'function') {
+                        options.onOpen(selectedDates, dateString, instance);
+                    }
+                },
+
+                onClose: function (selectedDates, dateString, instance) {
+
+                    if (activeCalendar === instance) {
+                        activeCalendar = null;
+                    }
+
+                    hideCalendarOverlay();
+
+                    if (typeof options.onClose === 'function') {
+                        options.onClose(selectedDates, dateString, instance);
+                    }
+                }
+
+            });
+        }
+
+        /* Start date picker */
+
+        const startPicker = createDatePicker(startInput, {
+
+            defaultDate: '<?= revenueEscape($startDate) ?>',
+
+            onChange: function (selectedDates, dateString) {
+
+                if (!dateString) {
+                    endPicker.set('minDate', null);
+                    return;
+                }
+
+                endPicker.set('minDate', dateString);
+
+                if (endPicker.selectedDates.length > 0) {
+
+                    const selectedStart = new Date(dateString + 'T00:00:00');
+                    const selectedEnd = endPicker.selectedDates[0];
+
+                    if (selectedEnd < selectedStart) {
+                        endPicker.setDate(dateString, true);
+                    }
+                }
+            }
+        });
+
+        /* End date picker */
+
+        const endPicker = createDatePicker(endInput, {
+
+            defaultDate: '<?= revenueEscape($endDate) ?>',
+
+            minDate: '<?= revenueEscape($startDate) ?>',
+
+            onChange: function (selectedDates, dateString) {
+
+                if (dateString) {
+                    startPicker.set('maxDate', '<?= revenueEscape($today) ?>');
+                }
+            }
+        });
+
+        /* Keep both calendars within viewport after orientation change */
+
+        window.addEventListener('resize', function () {
+
+            if (activeCalendar && activeCalendar.isOpen) {
+
+                if (isMobile.matches) {
+                    showCalendarOverlay();
+                    positionCalendar(activeCalendar.calendarContainer);
+                } else {
+                    hideCalendarOverlay();
+
+                    activeCalendar.calendarContainer.classList.remove(
+                        'mobile-centered-calendar'
+                    );
+
+                    activeCalendar.calendarContainer.style.position = '';
+                    activeCalendar.calendarContainer.style.top = '';
+                    activeCalendar.calendarContainer.style.left = '';
+                    activeCalendar.calendarContainer.style.transform = '';
+                    activeCalendar.calendarContainer.style.width = '';
+                    activeCalendar.calendarContainer.style.maxWidth = '';
+                }
+            }
+        });
+
+        /* Close calendar when user taps outside the calendar */
+
+        if (overlay) {
+
+            overlay.addEventListener('click', function () {
+
+                if (activeCalendar && activeCalendar.isOpen) {
+                    activeCalendar.close();
+                }
+
+                hideCalendarOverlay();
+            });
+        }
+
+        /* Close on Escape */
+
+        document.addEventListener('keydown', function (event) {
+
+            if (event.key === 'Escape' && activeCalendar) {
+                activeCalendar.close();
+                hideCalendarOverlay();
+            }
+        });
+    }
+
+    /* =====================================================
+       REVENUE CHART
+    ===================================================== */
 
     const chartCanvas = document.getElementById('revenueChart');
 
@@ -1806,8 +2249,10 @@ document.addEventListener('DOMContentLoaded', function () {
     ) ?>;
 
     if (typeof Chart === 'undefined') {
+
         chartCanvas.parentElement.innerHTML =
             '<div class="empty-state">Chart library could not be loaded. Please check your internet connection.</div>';
+
         return;
     }
 
@@ -1890,6 +2335,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         },
 
                         color: '#94a3b8',
+
                         font: {
                             size: 10
                         }
@@ -1906,6 +2352,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                     ticks: {
                         color: '#94a3b8',
+
                         font: {
                             size: 10
                         }

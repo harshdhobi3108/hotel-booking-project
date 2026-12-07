@@ -1,4 +1,3 @@
-
 <?php
 date_default_timezone_set('Asia/Kolkata');
 
@@ -61,6 +60,7 @@ if (!in_array($statusFilter, ['paid', 'pending'], true)) {
 }
 
 $baseUrl = '/hotel-booking/admin/modules/expenses/';
+
 $exportUrl = $baseUrl . 'export.php?' . http_build_query([
     'start_date' => $startDate,
     'end_date' => $endDate,
@@ -149,6 +149,11 @@ $monthlySql = "
 ";
 
 $monthlyStmt = $conn->prepare($monthlySql);
+
+if (!$monthlyStmt) {
+    die('Unable to prepare monthly expense report.');
+}
+
 expenseReportsBindFilters($monthlyStmt, $startDate, $endDate, $categoryFilter, $statusFilter);
 $monthlyStmt->execute();
 
@@ -177,6 +182,11 @@ $categorySql = "
 ";
 
 $categoryStmt = $conn->prepare($categorySql);
+
+if (!$categoryStmt) {
+    die('Unable to prepare category expense report.');
+}
+
 expenseReportsBindFilters($categoryStmt, $startDate, $endDate, $categoryFilter, $statusFilter);
 $categoryStmt->execute();
 
@@ -206,6 +216,11 @@ $statusSql = "
 ";
 
 $statusStmt = $conn->prepare($statusSql);
+
+if (!$statusStmt) {
+    die('Unable to prepare payment status report.');
+}
+
 expenseReportsBindFilters($statusStmt, $startDate, $endDate, $categoryFilter, $statusFilter);
 $statusStmt->execute();
 
@@ -237,6 +252,11 @@ $topSql = "
 ";
 
 $topStmt = $conn->prepare($topSql);
+
+if (!$topStmt) {
+    die('Unable to prepare top expense report.');
+}
+
 expenseReportsBindFilters($topStmt, $startDate, $endDate, $categoryFilter, $statusFilter);
 $topStmt->execute();
 
@@ -446,6 +466,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 .exp-report-field {
     min-width: 0;
+    position: relative;
 }
 
 .exp-report-field label {
@@ -459,15 +480,16 @@ require_once __DIR__ . '/../../includes/header.php';
 .exp-report-field input,
 .exp-report-field select {
     width: 100%;
-    height: 40px;
+    min-width: 0;
+    height: 42px;
     border: 1px solid #e3e6ee;
-    border-radius: 7px;
-    padding: 0 11px;
+    border-radius: 8px;
+    padding: 0 12px;
     background: #fff;
     color: #354052;
     outline: none;
     font-family: inherit;
-    font-size: 11.5px;
+    font-size: 12px;
     transition: border .2s ease, box-shadow .2s ease;
 }
 
@@ -484,13 +506,13 @@ require_once __DIR__ . '/../../includes/header.php';
 
 .exp-report-filter-buttons button,
 .exp-report-filter-buttons a {
-    height: 40px;
+    height: 42px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 7px;
     border: 0;
-    border-radius: 7px;
+    border-radius: 8px;
     padding: 0 14px;
     background: var(--erp-primary);
     color: #fff;
@@ -507,7 +529,7 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .exp-report-filter-buttons a {
-    width: 40px;
+    width: 42px;
     padding: 0;
     background: #f1f2f7;
     color: #687287;
@@ -516,6 +538,131 @@ require_once __DIR__ . '/../../includes/header.php';
 .exp-report-filter-buttons a:hover {
     background: #ebe7ff;
     color: var(--erp-primary);
+}
+
+/* CUSTOM DROPDOWN */
+
+.exp-report-field select.erp-native-select-hidden {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    min-height: 1px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+}
+
+.erp-select-wrapper {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+.erp-select-trigger {
+    width: 100%;
+    min-height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 12px;
+    border: 1px solid #e3e6ee;
+    border-radius: 8px;
+    background: #fff;
+    color: #354052;
+    font-family: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    transition: border .2s ease, box-shadow .2s ease, background .2s ease;
+}
+
+.erp-select-trigger:hover,
+.erp-select-trigger[aria-expanded="true"] {
+    border-color: #8b7bd7;
+    box-shadow: 0 0 0 3px rgba(105,87,200,.09);
+}
+
+.erp-select-trigger:focus-visible {
+    outline: 2px solid #8878dc;
+    outline-offset: 2px;
+}
+
+.erp-select-trigger .erp-select-value {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.erp-select-trigger .erp-select-arrow {
+    flex-shrink: 0;
+    color: #8b82b9;
+    font-size: 11px;
+    transition: transform .2s ease;
+}
+
+.erp-select-trigger[aria-expanded="true"] .erp-select-arrow {
+    transform: rotate(180deg);
+}
+
+.erp-select-menu {
+    position: fixed;
+    z-index: 999999;
+    display: none;
+    padding: 6px;
+    border: 1px solid #e7e3f6;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 12px 35px rgba(30,25,65,.16);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+.erp-select-menu.erp-open {
+    display: block;
+}
+
+.erp-select-option {
+    width: 100%;
+    min-height: 39px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 11px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #485268;
+    font-family: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.erp-select-option:hover,
+.erp-select-option.erp-highlighted {
+    background: #f4f1ff;
+    color: #6250bd;
+}
+
+.erp-select-option.erp-selected {
+    background: #eeeaff;
+    color: #5d4bb9;
+    font-weight: 750;
+}
+
+.erp-select-option i {
+    flex-shrink: 0;
+    font-size: 11px;
+    color: #6957c8;
 }
 
 .exp-report-stats {
@@ -762,6 +909,7 @@ require_once __DIR__ . '/../../includes/header.php';
 .exp-report-table-wrap {
     width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
 .exp-report-table {
@@ -890,6 +1038,62 @@ require_once __DIR__ . '/../../includes/header.php';
     margin-top: 4px;
 }
 
+/* FLATPICKR CALENDAR */
+
+.flatpickr-calendar {
+    z-index: 999990 !important;
+    font-family: inherit !important;
+    border: 1px solid #e7e3f6 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 12px 35px rgba(30,25,65,.16) !important;
+    overflow: hidden;
+    max-width: calc(100vw - 20px) !important;
+}
+
+.flatpickr-calendar.open {
+    display: inline-block;
+}
+
+.flatpickr-calendar.arrowTop::before,
+.flatpickr-calendar.arrowTop::after,
+.flatpickr-calendar.arrowBottom::before,
+.flatpickr-calendar.arrowBottom::after {
+    display: none !important;
+}
+
+.flatpickr-months {
+    padding-top: 5px;
+}
+
+.flatpickr-current-month {
+    font-size: 14px !important;
+    font-weight: 700 !important;
+}
+
+.flatpickr-day {
+    border-radius: 7px !important;
+    max-width: 38px !important;
+    height: 38px !important;
+    line-height: 38px !important;
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange {
+    background: #6957c8 !important;
+    border-color: #6957c8 !important;
+}
+
+.flatpickr-day.today {
+    border-color: #6957c8 !important;
+}
+
+.flatpickr-day:hover {
+    background: #f0edff !important;
+    border-color: #f0edff !important;
+    color: #5543b1 !important;
+}
+
 @media (max-width: 1150px) {
     .exp-report-filters {
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -982,6 +1186,37 @@ require_once __DIR__ . '/../../includes/header.php';
         padding-left: 15px;
         padding-right: 15px;
     }
+
+    .erp-select-menu {
+        border-radius: 10px;
+        padding: 5px;
+    }
+
+    .erp-select-option {
+        min-height: 44px;
+        font-size: 13px;
+        padding: 10px 12px;
+    }
+
+    .flatpickr-calendar {
+        width: min(307px, calc(100vw - 20px)) !important;
+        left: 10px !important;
+        right: auto !important;
+        margin: 0 auto !important;
+        font-size: 12px !important;
+    }
+
+    .flatpickr-innerContainer,
+    .flatpickr-rContainer,
+    .flatpickr-days {
+        width: 100% !important;
+    }
+
+    .flatpickr-day {
+        max-width: calc(100% / 7) !important;
+        height: 36px !important;
+        line-height: 36px !important;
+    }
 }
 
 @media (max-width: 370px) {
@@ -996,6 +1231,21 @@ require_once __DIR__ . '/../../includes/header.php';
 
     .exp-report-stat-value {
         font-size: 22px;
+    }
+
+    .exp-report-period {
+        font-size: 10px;
+    }
+}
+
+/* Reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+    .exp-report-page *,
+    .exp-report-page *::before,
+    .exp-report-page *::after {
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
     }
 }
 </style>
@@ -1047,21 +1297,37 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
 
         <div class="exp-report-field">
-            <label>From Date</label>
-            <input type="date" name="start_date" value="<?= expenseReportsEscape($startDate); ?>">
+            <label for="erp-start-date">From Date</label>
+            <input
+                type="date"
+                id="erp-start-date"
+                name="start_date"
+                value="<?= expenseReportsEscape($startDate); ?>"
+                autocomplete="off"
+            >
         </div>
 
         <div class="exp-report-field">
-            <label>To Date</label>
-            <input type="date" name="end_date" value="<?= expenseReportsEscape($endDate); ?>">
+            <label for="erp-end-date">To Date</label>
+            <input
+                type="date"
+                id="erp-end-date"
+                name="end_date"
+                value="<?= expenseReportsEscape($endDate); ?>"
+                autocomplete="off"
+            >
         </div>
 
         <div class="exp-report-field">
-            <label>Expense Category</label>
-            <select name="category">
+            <label for="erp-category">Expense Category</label>
+            <select name="category" id="erp-category">
                 <option value="">All Categories</option>
+
                 <?php foreach ($categories as $category): ?>
-                    <option value="<?= expenseReportsEscape($category); ?>" <?= $categoryFilter === $category ? 'selected' : ''; ?>>
+                    <option
+                        value="<?= expenseReportsEscape($category); ?>"
+                        <?= $categoryFilter === $category ? 'selected' : ''; ?>
+                    >
                         <?= expenseReportsEscape($category); ?>
                     </option>
                 <?php endforeach; ?>
@@ -1069,8 +1335,8 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
 
         <div class="exp-report-field">
-            <label>Payment Status</label>
-            <select name="status">
+            <label for="erp-status">Payment Status</label>
+            <select name="status" id="erp-status">
                 <option value="">All Statuses</option>
                 <option value="paid" <?= $statusFilter === 'paid' ? 'selected' : ''; ?>>Paid</option>
                 <option value="pending" <?= $statusFilter === 'pending' ? 'selected' : ''; ?>>Pending</option>
@@ -1328,10 +1594,510 @@ require_once __DIR__ . '/../../includes/header.php';
 
 </div>
 
+<!-- Chart.js -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<!-- Flatpickr calendar -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+
+    /* =====================================================
+       RESPONSIVE CUSTOM DROPDOWNS
+       Native select remains the actual form control.
+    ===================================================== */
+
+    (function initResponsiveDropdowns() {
+
+        const selects = document.querySelectorAll(
+            '.exp-report-filters select'
+        );
+
+        let activeDropdown = null;
+
+        function closeDropdown(restoreFocus = false) {
+            if (!activeDropdown) return;
+
+            const current = activeDropdown;
+
+            current.menu.classList.remove('erp-open');
+            current.trigger.setAttribute('aria-expanded', 'false');
+
+            if (current.trigger.parentNode) {
+                current.trigger.parentNode.classList.remove('erp-select-active');
+            }
+
+            if (restoreFocus) {
+                current.trigger.focus();
+            }
+
+            activeDropdown = null;
+        }
+
+        function updateDropdownPosition(dropdown) {
+
+            if (!dropdown || !dropdown.menu.classList.contains('erp-open')) {
+                return;
+            }
+
+            const triggerRect = dropdown.trigger.getBoundingClientRect();
+            const viewportWidth = window.innerWidth;
+            const viewportHeight = window.innerHeight;
+
+            const margin = 10;
+            const gap = 6;
+
+            const menuWidth = Math.min(
+                Math.max(triggerRect.width, 190),
+                viewportWidth - (margin * 2)
+            );
+
+            let left = triggerRect.left;
+
+            if (left + menuWidth > viewportWidth - margin) {
+                left = viewportWidth - menuWidth - margin;
+            }
+
+            left = Math.max(margin, left);
+
+            const spaceBelow = viewportHeight - triggerRect.bottom - margin - gap;
+            const spaceAbove = triggerRect.top - margin - gap;
+
+            const openAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
+
+            const availableHeight = Math.max(
+                100,
+                openAbove ? spaceAbove : spaceBelow
+            );
+
+            dropdown.menu.style.width = menuWidth + 'px';
+            dropdown.menu.style.left = left + 'px';
+            dropdown.menu.style.maxHeight = Math.min(280, availableHeight) + 'px';
+
+            if (openAbove) {
+                dropdown.menu.style.top = 'auto';
+                dropdown.menu.style.bottom =
+                    (viewportHeight - triggerRect.top + gap) + 'px';
+            } else {
+                dropdown.menu.style.bottom = 'auto';
+                dropdown.menu.style.top =
+                    (triggerRect.bottom + gap) + 'px';
+            }
+        }
+
+        function highlightOption(dropdown, index) {
+
+            const options = dropdown.optionButtons;
+
+            if (!options.length) return;
+
+            index = Math.max(0, Math.min(index, options.length - 1));
+
+            dropdown.highlightedIndex = index;
+
+            options.forEach(function(option, optionIndex) {
+                const isHighlighted = optionIndex === index;
+
+                option.classList.toggle('erp-highlighted', isHighlighted);
+                option.setAttribute(
+                    'aria-selected',
+                    isHighlighted ? 'true' : 'false'
+                );
+            });
+
+            options[index].scrollIntoView({
+                block: 'nearest'
+            });
+        }
+
+        function selectOption(dropdown, optionIndex) {
+
+            const option = dropdown.select.options[optionIndex];
+
+            if (!option || option.disabled) return;
+
+            dropdown.select.selectedIndex = optionIndex;
+
+            dropdown.select.dispatchEvent(
+                new Event('change', { bubbles: true })
+            );
+
+            updateTriggerLabel(dropdown);
+            closeDropdown(true);
+        }
+
+        function updateTriggerLabel(dropdown) {
+
+            const selectedOption = dropdown.select.options[
+                dropdown.select.selectedIndex
+            ];
+
+            const label = selectedOption
+                ? selectedOption.textContent.trim()
+                : 'Select an option';
+
+            dropdown.valueLabel.textContent = label;
+
+            dropdown.optionButtons.forEach(function(button, index) {
+
+                const selected = index === dropdown.select.selectedIndex;
+
+                button.classList.toggle('erp-selected', selected);
+
+                button.innerHTML = '';
+
+                const text = document.createElement('span');
+                text.textContent = dropdown.select.options[index].textContent.trim();
+
+                button.appendChild(text);
+
+                if (selected) {
+                    const icon = document.createElement('i');
+                    icon.className = 'fa-solid fa-check';
+                    button.appendChild(icon);
+                }
+            });
+        }
+
+        function openDropdown(dropdown) {
+
+            if (activeDropdown && activeDropdown !== dropdown) {
+                closeDropdown(false);
+            }
+
+            activeDropdown = dropdown;
+
+            dropdown.menu.classList.add('erp-open');
+            dropdown.trigger.setAttribute('aria-expanded', 'true');
+
+            updateDropdownPosition(dropdown);
+
+            let selectedIndex = dropdown.select.selectedIndex;
+
+            if (selectedIndex < 0) {
+                selectedIndex = 0;
+            }
+
+            highlightOption(dropdown, selectedIndex);
+
+            if (dropdown.optionButtons[selectedIndex]) {
+                dropdown.optionButtons[selectedIndex].focus({
+                    preventScroll: true
+                });
+            }
+        }
+
+        selects.forEach(function(select, selectIndex) {
+
+            if (select.dataset.erpCustomReady === '1') {
+                return;
+            }
+
+            select.dataset.erpCustomReady = '1';
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'erp-select-wrapper';
+
+            select.parentNode.insertBefore(wrapper, select);
+            wrapper.appendChild(select);
+
+            select.classList.add('erp-native-select-hidden');
+            select.setAttribute('tabindex', '-1');
+            select.setAttribute('aria-hidden', 'true');
+
+            const trigger = document.createElement('button');
+
+            trigger.type = 'button';
+            trigger.className = 'erp-select-trigger';
+            trigger.setAttribute('aria-haspopup', 'listbox');
+            trigger.setAttribute('aria-expanded', 'false');
+
+            const valueLabel = document.createElement('span');
+            valueLabel.className = 'erp-select-value';
+
+            const arrow = document.createElement('i');
+            arrow.className = 'fa-solid fa-chevron-down erp-select-arrow';
+
+            trigger.appendChild(valueLabel);
+            trigger.appendChild(arrow);
+
+            wrapper.appendChild(trigger);
+
+            const menu = document.createElement('div');
+            menu.className = 'erp-select-menu';
+            menu.setAttribute('role', 'listbox');
+
+            menu.id = 'erp-select-menu-' + selectIndex;
+
+            trigger.setAttribute('aria-controls', menu.id);
+
+            const optionButtons = [];
+
+            Array.from(select.options).forEach(function(option, index) {
+
+                const button = document.createElement('button');
+
+                button.type = 'button';
+                button.className = 'erp-select-option';
+                button.setAttribute('role', 'option');
+                button.dataset.index = String(index);
+                button.textContent = option.textContent.trim();
+
+                if (option.disabled) {
+                    button.disabled = true;
+                }
+
+                button.addEventListener('click', function() {
+                    selectOption(dropdown, index);
+                });
+
+                button.addEventListener('keydown', function(event) {
+
+                    if (event.key === 'ArrowDown') {
+                        event.preventDefault();
+                        highlightOption(
+                            dropdown,
+                            Math.min(dropdown.highlightedIndex + 1, optionButtons.length - 1)
+                        );
+                        optionButtons[dropdown.highlightedIndex].focus();
+                    }
+
+                    if (event.key === 'ArrowUp') {
+                        event.preventDefault();
+                        highlightOption(
+                            dropdown,
+                            Math.max(dropdown.highlightedIndex - 1, 0)
+                        );
+                        optionButtons[dropdown.highlightedIndex].focus();
+                    }
+
+                    if (event.key === 'Home') {
+                        event.preventDefault();
+                        highlightOption(dropdown, 0);
+                        optionButtons[0].focus();
+                    }
+
+                    if (event.key === 'End') {
+                        event.preventDefault();
+                        highlightOption(dropdown, optionButtons.length - 1);
+                        optionButtons[dropdown.highlightedIndex].focus();
+                    }
+
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        selectOption(dropdown, index);
+                    }
+
+                    if (event.key === 'Escape') {
+                        event.preventDefault();
+                        closeDropdown(true);
+                    }
+
+                    if (event.key === 'Tab') {
+                        closeDropdown(false);
+                    }
+                });
+
+                menu.appendChild(button);
+                optionButtons.push(button);
+            });
+
+            document.body.appendChild(menu);
+
+            const dropdown = {
+                select: select,
+                wrapper: wrapper,
+                trigger: trigger,
+                menu: menu,
+                valueLabel: valueLabel,
+                optionButtons: optionButtons,
+                highlightedIndex: 0
+            };
+
+            trigger.addEventListener('click', function() {
+
+                if (activeDropdown === dropdown) {
+                    closeDropdown(false);
+                } else {
+                    openDropdown(dropdown);
+                }
+            });
+
+            trigger.addEventListener('keydown', function(event) {
+
+                if (
+                    event.key === 'ArrowDown' ||
+                    event.key === 'Enter' ||
+                    event.key === ' '
+                ) {
+                    event.preventDefault();
+                    openDropdown(dropdown);
+                }
+            });
+
+            select.addEventListener('change', function() {
+                updateTriggerLabel(dropdown);
+            });
+
+            updateTriggerLabel(dropdown);
+        });
+
+        document.addEventListener('click', function(event) {
+
+            if (!activeDropdown) return;
+
+            const clickedTrigger = activeDropdown.trigger.contains(event.target);
+            const clickedMenu = activeDropdown.menu.contains(event.target);
+
+            if (!clickedTrigger && !clickedMenu) {
+                closeDropdown(false);
+            }
+        });
+
+        document.addEventListener('keydown', function(event) {
+
+            if (event.key === 'Escape' && activeDropdown) {
+                closeDropdown(true);
+            }
+        });
+
+        window.addEventListener('resize', function() {
+
+            if (activeDropdown) {
+                updateDropdownPosition(activeDropdown);
+            }
+        });
+
+        window.addEventListener('scroll', function() {
+
+            if (activeDropdown) {
+                updateDropdownPosition(activeDropdown);
+            }
+        }, true);
+
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', function() {
+                if (activeDropdown) {
+                    updateDropdownPosition(activeDropdown);
+                }
+            });
+
+            window.visualViewport.addEventListener('scroll', function() {
+                if (activeDropdown) {
+                    updateDropdownPosition(activeDropdown);
+                }
+            });
+        }
+
+    })();
+
+
+    /* =====================================================
+       RESPONSIVE DATE PICKERS
+       Original submitted format remains Y-m-d.
+    ===================================================== */
+
+    (function initExpenseCalendars() {
+
+        const dateInputs = document.querySelectorAll(
+            '.exp-report-filters input[type="date"]'
+        );
+
+        if (typeof flatpickr === 'undefined') {
+            console.warn('Flatpickr unavailable. Native date inputs will be used.');
+            return;
+        }
+
+        dateInputs.forEach(function(input) {
+
+            const instance = flatpickr(input, {
+                dateFormat: 'Y-m-d',
+                altInput: true,
+                altFormat: 'd M Y',
+                allowInput: true,
+                disableMobile: true,
+                clickOpens: true,
+                monthSelectorType: 'static',
+                animate: true,
+                position: 'auto',
+                appendTo: document.body,
+
+                onReady: function(selectedDates, dateStr, instance) {
+                    instance.altInput.classList.add('erp-calendar-input');
+                    instance.altInput.setAttribute(
+                        'placeholder',
+                        'Select date'
+                    );
+                    instance.altInput.setAttribute(
+                        'autocomplete',
+                        'off'
+                    );
+                },
+
+                onOpen: function(selectedDates, dateStr, instance) {
+                    instance.calendarContainer.style.zIndex = '999990';
+
+                    requestAnimationFrame(function() {
+
+                        const calendar = instance.calendarContainer;
+                        const rect = calendar.getBoundingClientRect();
+
+                        const margin = 10;
+
+                        if (window.innerWidth <= 600) {
+
+                            calendar.style.position = 'fixed';
+                            calendar.style.left = '10px';
+                            calendar.style.right = '10px';
+                            calendar.style.width = 'auto';
+                            calendar.style.maxWidth = 'calc(100vw - 20px)';
+
+                            const calendarHeight = rect.height;
+                            const availableBelow =
+                                window.innerHeight -
+                                instance.altInput.getBoundingClientRect().bottom;
+
+                            if (availableBelow < calendarHeight + 10) {
+                                const top = Math.max(
+                                    margin,
+                                    instance.altInput.getBoundingClientRect().top -
+                                    calendarHeight - 8
+                                );
+
+                                calendar.style.top = top + 'px';
+                            } else {
+                                const top = Math.min(
+                                    window.innerHeight - calendarHeight - margin,
+                                    instance.altInput.getBoundingClientRect().bottom + 6
+                                );
+
+                                calendar.style.top = Math.max(margin, top) + 'px';
+                            }
+                        }
+                    });
+                },
+
+                onClose: function(selectedDates, dateStr, instance) {
+                    instance.calendarContainer.style.left = '';
+                    instance.calendarContainer.style.right = '';
+                    instance.calendarContainer.style.top = '';
+                    instance.calendarContainer.style.width = '';
+                    instance.calendarContainer.style.position = '';
+                    instance.calendarContainer.style.maxWidth = '';
+                }
+            });
+
+        });
+
+    })();
+
+
+    /* =====================================================
+       CHART.JS ANALYTICS
+    ===================================================== */
+
     const monthlyLabels = <?= $chartMonthlyLabels ?: '[]'; ?>;
     const monthlyValues = <?= $chartMonthlyValues ?: '[]'; ?>;
     const categoryLabels = <?= $chartCategoryLabels ?: '[]'; ?>;
@@ -1356,10 +2122,13 @@ document.addEventListener('DOMContentLoaded', function () {
     const monthlyCanvas = document.getElementById('monthlyExpenseChart');
 
     if (monthlyCanvas && monthlyValues.length) {
+
         new Chart(monthlyCanvas, {
             type: 'line',
+
             data: {
                 labels: monthlyLabels,
+
                 datasets: [{
                     label: 'Expenses',
                     data: monthlyValues,
@@ -1375,15 +2144,21 @@ document.addEventListener('DOMContentLoaded', function () {
                     pointBorderWidth: 2
                 }]
             },
+
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+
                 interaction: {
                     intersect: false,
                     mode: 'index'
                 },
+
                 plugins: {
-                    legend: { display: false },
+                    legend: {
+                        display: false
+                    },
+
                     tooltip: {
                         backgroundColor: '#25213d',
                         titleColor: '#ffffff',
@@ -1391,9 +2166,10 @@ document.addEventListener('DOMContentLoaded', function () {
                         padding: 11,
                         cornerRadius: 8,
                         displayColors: false,
+
                         callbacks: {
                             label: function(context) {
-                                return ' ' + '₹' + Number(context.raw).toLocaleString('en-IN', {
+                                return ' ₹' + Number(context.raw).toLocaleString('en-IN', {
                                     minimumFractionDigits: 2,
                                     maximumFractionDigits: 2
                                 });
@@ -1401,19 +2177,34 @@ document.addEventListener('DOMContentLoaded', function () {
                         }
                     }
                 },
+
                 scales: {
                     x: {
-                        grid: { display: false },
-                        border: { display: false },
+                        grid: {
+                            display: false
+                        },
+
+                        border: {
+                            display: false
+                        },
+
                         ticks: {
                             maxRotation: 0,
                             autoSkip: true
                         }
                     },
+
                     y: {
                         beginAtZero: true,
-                        grid: { color: '#f0f1f5' },
-                        border: { display: false },
+
+                        grid: {
+                            color: '#f0f1f5'
+                        },
+
+                        border: {
+                            display: false
+                        },
+
                         ticks: {
                             callback: function(value) {
                                 return currency(value);
@@ -1428,12 +2219,16 @@ document.addEventListener('DOMContentLoaded', function () {
     const categoryCanvas = document.getElementById('categoryExpenseChart');
 
     if (categoryCanvas && categoryValues.length) {
+
         new Chart(categoryCanvas, {
             type: 'doughnut',
+
             data: {
                 labels: categoryLabels,
+
                 datasets: [{
                     data: categoryValues,
+
                     backgroundColor: [
                         '#7664cf',
                         '#3c9cba',
@@ -1446,32 +2241,40 @@ document.addEventListener('DOMContentLoaded', function () {
                         '#d28c5a',
                         '#5caaa3'
                     ],
+
                     borderWidth: 3,
                     borderColor: '#ffffff',
                     hoverOffset: 7
                 }]
             },
+
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
                 cutout: '66%',
+
                 plugins: {
                     legend: {
                         position: 'bottom',
+
                         labels: {
                             usePointStyle: true,
                             pointStyle: 'circle',
                             padding: 15,
                             boxWidth: 7,
-                            font: { size: 10 }
+                            font: {
+                                size: 10
+                            }
                         }
                     },
+
                     tooltip: {
                         backgroundColor: '#25213d',
                         titleColor: '#ffffff',
                         bodyColor: '#f0edff',
                         padding: 11,
                         cornerRadius: 8,
+
                         callbacks: {
                             label: function(context) {
                                 return ' ' + context.label + ': ₹' +
@@ -1486,6 +2289,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     }
+
 });
 </script>
 

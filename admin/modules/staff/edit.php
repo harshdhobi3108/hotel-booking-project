@@ -937,6 +937,12 @@ require_once __DIR__ . "/../../includes/header.php";
 
 ?>
 
+<!-- FLATPICKR CALENDAR LIBRARY -->
+<link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css"
+>
+
 <style>
 /* =========================================================
    HOTELUX — PREMIUM STAFF EDIT EXPERIENCE
@@ -966,7 +972,7 @@ require_once __DIR__ . "/../../includes/header.php";
 }
 
 /* =========================================================
-   PAGE HEADER — MATCHING PROFESSIONAL STAFF PAGE STYLE
+   PAGE HEADER
 ========================================================= */
 
 .se-page-header {
@@ -1053,7 +1059,9 @@ require_once __DIR__ . "/../../includes/header.php";
     transform: translateY(-2px);
 }
 
-/* PROFILE HERO */
+/* =========================================================
+   PROFILE HERO
+========================================================= */
 
 .se-profile-banner {
     position: relative;
@@ -1191,7 +1199,9 @@ require_once __DIR__ . "/../../includes/header.php";
     background: rgba(230,100,90,.13);
 }
 
-/* ALERTS */
+/* =========================================================
+   ALERTS
+========================================================= */
 
 .se-alert {
     padding: 16px 18px;
@@ -1218,7 +1228,9 @@ require_once __DIR__ . "/../../includes/header.php";
     padding-left: 20px;
 }
 
-/* MAIN LAYOUT */
+/* =========================================================
+   MAIN LAYOUT
+========================================================= */
 
 .se-form-layout {
     display: grid;
@@ -1235,13 +1247,15 @@ require_once __DIR__ . "/../../includes/header.php";
     min-width: 0;
 }
 
-/* FORM CARDS */
+/* =========================================================
+   FORM CARDS
+========================================================= */
 
 .se-card {
     position: relative;
     min-width: 0;
     padding: 25px;
-    overflow: hidden;
+    overflow: visible;
     background: #fff;
     border: 1px solid #e9eaf2;
     border-radius: 16px;
@@ -1292,7 +1306,9 @@ require_once __DIR__ . "/../../includes/header.php";
     line-height: 1.6;
 }
 
-/* FORM GRID */
+/* =========================================================
+   FORM GRID
+========================================================= */
 
 .se-grid {
     display: grid;
@@ -1324,6 +1340,7 @@ require_once __DIR__ . "/../../includes/header.php";
     display: block;
     width: 100%;
     min-width: 0;
+    max-width: 100%;
     min-height: 45px;
     padding: 11px 13px;
     border: 1px solid #e2e4ed;
@@ -1364,6 +1381,73 @@ textarea.se-control {
     resize: vertical;
 }
 
+/* =========================================================
+   RESPONSIVE SELECT DROPDOWNS
+========================================================= */
+
+select.se-control {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 46px;
+
+    padding: 11px 38px 11px 13px;
+
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+
+    color: #30364c;
+    background-color: #fafbfe;
+
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237865ed' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+    background-repeat: no-repeat;
+    background-position: right 13px center;
+    background-size: 15px;
+
+    cursor: pointer;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+select.se-control:hover {
+    border-color: #c9c3ed;
+    background-color: #fff;
+}
+
+select.se-control:focus {
+    border-color: #7865ed;
+    background-color: #fff;
+    box-shadow: 0 0 0 4px rgba(120,101,237,.10);
+}
+
+select.se-control option {
+    color: #30364c;
+    background: #fff;
+    font-size: 14px;
+}
+
+select.se-control:disabled {
+    opacity: .75;
+    cursor: not-allowed;
+}
+
+/* Keep grid items and dropdowns from forcing horizontal overflow */
+
+.se-grid > .se-field,
+.se-form-main,
+.se-card,
+.se-field {
+    min-width: 0;
+}
+
+.se-field select {
+    box-sizing: border-box;
+}
+
 .se-help {
     display: block;
     margin-top: 7px;
@@ -1372,7 +1456,32 @@ textarea.se-control {
     line-height: 1.6;
 }
 
-/* STAFF ID */
+/* =========================================================
+   DATE INPUTS
+========================================================= */
+
+.se-date-input,
+.se-date-input.flatpickr-input {
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    padding-right: 42px;
+    cursor: pointer;
+    background-color: #fafbfe;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='17' height='17' viewBox='0 0 24 24' fill='none' stroke='%237865ed' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M16 3v4M8 3v4M3 11h18'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 13px center;
+    background-size: 17px;
+}
+
+.se-date-input:hover {
+    border-color: #c9c3ed;
+    background-color: #fff;
+}
+
+/* =========================================================
+   STAFF ID
+========================================================= */
 
 .se-id-panel {
     display: flex;
@@ -1436,7 +1545,9 @@ textarea.se-control {
     color: var(--se-primary);
 }
 
-/* OWN ACCOUNT NOTICE */
+/* =========================================================
+   OWN ACCOUNT NOTICE
+========================================================= */
 
 .se-self-notice {
     padding: 14px 16px;
@@ -1449,7 +1560,9 @@ textarea.se-control {
     line-height: 1.8;
 }
 
-/* PHOTO UPLOAD */
+/* =========================================================
+   PHOTO UPLOAD
+========================================================= */
 
 .se-photo-area {
     display: flex;
@@ -1492,7 +1605,9 @@ textarea.se-control {
     font-size: 12px;
 }
 
-/* PASSWORD */
+/* =========================================================
+   PASSWORD
+========================================================= */
 
 .se-password-wrap {
     position: relative;
@@ -1518,7 +1633,9 @@ textarea.se-control {
     color: var(--se-primary);
 }
 
-/* SIDEBAR */
+/* =========================================================
+   SIDEBAR
+========================================================= */
 
 .se-side-panel {
     position: relative;
@@ -1630,7 +1747,9 @@ textarea.se-control {
     overflow-wrap: anywhere;
 }
 
-/* ACTION BAR */
+/* =========================================================
+   ACTION BAR
+========================================================= */
 
 .se-form-actions {
     position: sticky;
@@ -1701,7 +1820,69 @@ textarea.se-control {
     outline-offset: 3px;
 }
 
-/* RESPONSIVE */
+/* =========================================================
+   FLATPICKR DESKTOP
+========================================================= */
+
+.flatpickr-calendar {
+    font-family: inherit !important;
+    border: 1px solid #e9eaf2 !important;
+    border-radius: 13px !important;
+    box-shadow: 0 15px 45px rgba(25,28,65,.17) !important;
+    overflow: hidden;
+    z-index: 100001 !important;
+}
+
+.flatpickr-calendar.open {
+    z-index: 100001 !important;
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange,
+.flatpickr-day.selected:hover {
+    background: #7865ed !important;
+    border-color: #7865ed !important;
+}
+
+.flatpickr-day.today {
+    border-color: #7865ed !important;
+}
+
+.flatpickr-months .flatpickr-month {
+    height: 42px !important;
+}
+
+.flatpickr-current-month {
+    font-size: 14px !important;
+}
+
+.flatpickr-weekday {
+    color: #777f98 !important;
+    font-weight: 700 !important;
+}
+
+/* =========================================================
+   MOBILE CALENDAR OVERLAY
+========================================================= */
+
+.se-calendar-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    display: none;
+    background: rgba(15,18,39,.48);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+}
+
+.se-calendar-overlay.is-visible {
+    display: block;
+}
+
+/* =========================================================
+   RESPONSIVE
+========================================================= */
 
 @media(max-width:1100px) {
     .se-form-layout {
@@ -1730,7 +1911,10 @@ textarea.se-control {
     }
 }
 
+/* TABLET AND MOBILE */
+
 @media(max-width:650px) {
+
     .staff-edit-page {
         padding: 18px 13px 35px;
     }
@@ -1800,9 +1984,141 @@ textarea.se-control {
     .se-action-button {
         width: 100%;
     }
+
+    .se-grid {
+        grid-template-columns: repeat(2,minmax(0,1fr));
+        gap: 17px 13px;
+    }
+
+    .se-field {
+        min-width: 0;
+    }
+
+    .se-control {
+        min-height: 46px;
+        font-size: 13px;
+    }
+
+    /* MOBILE DROPDOWN IMPROVEMENTS */
+
+    select.se-control {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        min-height: 48px;
+
+        padding: 12px 36px 12px 12px;
+
+        font-size: 16px;
+        line-height: 1.4;
+
+        border-radius: 10px;
+
+        background-position: right 10px center;
+        background-size: 14px;
+
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+    }
+
+    select.se-control option {
+        font-size: 16px;
+        padding: 12px;
+    }
+
+    select.se-control:focus {
+        outline: none;
+        border-color: #7865ed;
+        box-shadow: 0 0 0 3px rgba(120,101,237,.12);
+    }
+
+    /* Center Flatpickr calendar on mobile */
+
+    .flatpickr-calendar.mobile-centered-calendar {
+        position: fixed !important;
+        top: 50% !important;
+        left: 50% !important;
+        right: auto !important;
+        bottom: auto !important;
+        transform: translate(-50%,-50%) !important;
+
+        width: min(330px, calc(100vw - 24px)) !important;
+        min-width: 0 !important;
+        max-width: calc(100vw - 24px) !important;
+
+        margin: 0 !important;
+        padding: 0 !important;
+
+        z-index: 100001 !important;
+        overflow: hidden !important;
+        border-radius: 15px !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar::before,
+    .flatpickr-calendar.mobile-centered-calendar::after {
+        display: none !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-innerContainer,
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-rContainer,
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-days,
+    .flatpickr-calendar.mobile-centered-calendar .dayContainer {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-days {
+        overflow: hidden !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .dayContainer {
+        justify-content: space-around !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-day {
+        flex-basis: 14.2857% !important;
+        max-width: 14.2857% !important;
+        height: 38px !important;
+        line-height: 38px !important;
+        margin: 0 !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-months {
+        padding-top: 5px;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-current-month {
+        font-size: 14px !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-weekdays {
+        width: 100% !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-weekday {
+        flex-basis: 14.2857% !important;
+        max-width: 14.2857% !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-time {
+        max-width: 100% !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-months .flatpickr-month {
+        height: 42px !important;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-prev-month,
+    .flatpickr-calendar.mobile-centered-calendar .flatpickr-next-month {
+        padding: 10px !important;
+    }
 }
 
+/* SMALL MOBILE */
+
 @media(max-width:420px) {
+
     .staff-edit-page {
         padding-left: 10px;
         padding-right: 10px;
@@ -1836,6 +2152,69 @@ textarea.se-control {
 
     .se-header-actions .se-button {
         width: 100%;
+    }
+
+    .se-account-status {
+        margin-left: 0;
+    }
+
+    select.se-control {
+        min-height: 49px;
+        font-size: 16px;
+        padding-left: 12px;
+        padding-right: 35px;
+    }
+
+    .flatpickr-calendar.mobile-centered-calendar {
+        width: calc(100vw - 20px) !important;
+        max-width: calc(100vw - 20px) !important;
+    }
+}
+
+/* VERY SMALL SCREEN */
+
+@media(max-width:340px) {
+
+    .se-card {
+        padding: 13px;
+    }
+
+    .se-card-header {
+        gap: 10px;
+    }
+
+    .se-card-icon {
+        width: 38px;
+        height: 38px;
+        flex-basis: 38px;
+    }
+
+    .se-id-panel {
+        align-items: flex-start;
+        padding: 12px;
+    }
+
+    .se-avatar {
+        width: 65px;
+        height: 65px;
+        flex-basis: 65px;
+    }
+
+    select.se-control {
+        padding-left: 10px;
+        padding-right: 31px;
+        background-position: right 8px center;
+    }
+}
+
+/* REDUCE MOTION */
+
+@media(prefers-reduced-motion:reduce) {
+    .staff-edit-page *,
+    .staff-edit-page *::before,
+    .staff-edit-page *::after {
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
     }
 }
 </style>
@@ -1877,7 +2256,6 @@ textarea.se-control {
 
     </div>
 
-
     <!-- ALERTS -->
 
     <?php if (!empty($errors)): ?>
@@ -1899,7 +2277,6 @@ textarea.se-control {
 
     <?php endif; ?>
 
-
     <?php if ($successMessage !== ''): ?>
 
         <div class="se-alert se-alert-success">
@@ -1908,7 +2285,6 @@ textarea.se-control {
         </div>
 
     <?php endif; ?>
-
 
     <!-- PROFILE SUMMARY -->
 
@@ -1961,7 +2337,6 @@ textarea.se-control {
 
     </section>
 
-
     <!-- FORM AND SIDEBAR -->
 
     <form
@@ -1980,7 +2355,6 @@ textarea.se-control {
         <div class="se-form-layout">
 
             <div class="se-form-main">
-
 
                 <!-- STAFF IDENTIFICATION -->
 
@@ -2029,7 +2403,6 @@ textarea.se-control {
                     </div>
 
                 </section>
-
 
                 <!-- PERSONAL INFORMATION -->
 
@@ -2102,12 +2475,14 @@ textarea.se-control {
                             <label for="editDOB">Date of Birth</label>
 
                             <input
-                                type="date"
+                                type="text"
                                 id="editDOB"
                                 name="date_of_birth"
-                                class="se-control"
-                                max="<?= date('Y-m-d') ?>"
+                                class="se-control se-date-input js-staff-date"
                                 value="<?= $escape($fields['date_of_birth']) ?>"
+                                placeholder="Select date of birth"
+                                inputmode="none"
+                                autocomplete="off"
                             >
                         </div>
 
@@ -2151,7 +2526,6 @@ textarea.se-control {
                     </div>
 
                 </section>
-
 
                 <!-- EMERGENCY CONTACT -->
 
@@ -2203,7 +2577,6 @@ textarea.se-control {
                     </div>
 
                 </section>
-
 
                 <!-- EMPLOYMENT INFORMATION -->
 
@@ -2324,12 +2697,14 @@ textarea.se-control {
                             <label for="editJoiningDate">Joining Date</label>
 
                             <input
-                                type="date"
+                                type="text"
                                 id="editJoiningDate"
                                 name="joining_date"
-                                class="se-control"
-                                max="<?= date('Y-m-d') ?>"
+                                class="se-control se-date-input js-staff-date"
                                 value="<?= $escape($fields['joining_date']) ?>"
+                                placeholder="Select joining date"
+                                inputmode="none"
+                                autocomplete="off"
                             >
                         </div>
 
@@ -2391,7 +2766,6 @@ textarea.se-control {
                     <?php endif; ?>
 
                 </section>
-
 
                 <!-- PROFESSIONAL INFORMATION -->
 
@@ -2490,7 +2864,6 @@ textarea.se-control {
                     </div>
 
                 </section>
-
 
                 <!-- PROFILE PHOTO AND NOTES -->
 
@@ -2595,7 +2968,6 @@ textarea.se-control {
 
                 </section>
 
-
                 <!-- PASSWORD -->
 
                 <section class="se-card">
@@ -2691,7 +3063,6 @@ textarea.se-control {
 
                 </section>
 
-
                 <!-- FORM ACTIONS -->
 
                 <div class="se-form-actions">
@@ -2707,9 +3078,7 @@ textarea.se-control {
 
                 </div>
 
-
             </div>
-
 
             <!-- SIDEBAR -->
 
@@ -2729,7 +3098,6 @@ textarea.se-control {
                     </p>
 
                 </div>
-
 
                 <section class="se-side-card">
 
@@ -2790,7 +3158,6 @@ textarea.se-control {
 
                 </section>
 
-
                 <section class="se-side-card">
 
                     <h3 class="se-side-card-title">
@@ -2820,7 +3187,6 @@ textarea.se-control {
 
                 </section>
 
-
                 <div class="se-notice">
                     <i class="fas fa-lock"></i>
                     <span>
@@ -2837,145 +3203,355 @@ textarea.se-control {
 
 </div>
 
+<!-- MOBILE CALENDAR OVERLAY -->
+<div class="se-calendar-overlay" id="seCalendarOverlay" aria-hidden="true"></div>
+
+<!-- FLATPICKR SCRIPT -->
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 
 <script>
-/* =========================================================
-   PASSWORD VISIBILITY
-========================================================= */
+document.addEventListener('DOMContentLoaded', function() {
 
-document.querySelectorAll('.se-password-toggle').forEach(function(button) {
+    /* =====================================================
+       PASSWORD VISIBILITY
+    ===================================================== */
 
-    button.addEventListener('click', function() {
+    document.querySelectorAll('.se-password-toggle').forEach(function(button) {
 
-        const input = document.getElementById(this.dataset.target);
-        const icon = this.querySelector('i');
+        button.addEventListener('click', function() {
 
-        if (!input || !icon) {
-            return;
-        }
+            const input = document.getElementById(this.dataset.target);
+            const icon = this.querySelector('i');
 
-        const showPassword = input.type === 'password';
-
-        input.type = showPassword ? 'text' : 'password';
-
-        icon.classList.toggle('fa-eye', !showPassword);
-        icon.classList.toggle('fa-eye-slash', showPassword);
-
-        this.setAttribute(
-            'aria-label',
-            showPassword ? 'Hide password' : 'Show password'
-        );
-
-    });
-
-});
-
-
-/* =========================================================
-   PROFILE PHOTO LIVE PREVIEW
-========================================================= */
-
-const photoInput = document.getElementById('editPhoto');
-
-if (photoInput) {
-
-    photoInput.addEventListener('change', function() {
-
-        const file = this.files && this.files[0];
-
-        if (!file) {
-            return;
-        }
-
-        const allowedTypes = [
-            'image/jpeg',
-            'image/png',
-            'image/webp'
-        ];
-
-        if (!allowedTypes.includes(file.type)) {
-
-            alert('Only JPG, PNG and WEBP photos are allowed.');
-
-            this.value = '';
-
-            return;
-        }
-
-        if (file.size > 2 * 1024 * 1024) {
-
-            alert('Profile photo must be smaller than 2 MB.');
-
-            this.value = '';
-
-            return;
-        }
-
-        const previewContainer = document.getElementById('sePhotoPreview');
-
-        if (!previewContainer) {
-            return;
-        }
-
-        let preview = document.getElementById('editPhotoPreview');
-
-        if (!preview) {
-
-            previewContainer.innerHTML = '';
-
-            preview = document.createElement('img');
-
-            preview.id = 'editPhotoPreview';
-            preview.alt = 'New staff photo preview';
-
-            previewContainer.appendChild(preview);
-        }
-
-        const reader = new FileReader();
-
-        reader.onload = function(event) {
-
-            if (event.target && event.target.result) {
-                preview.src = event.target.result;
+            if (!input || !icon) {
+                return;
             }
 
-        };
+            const showPassword = input.type === 'password';
 
-        reader.onerror = function() {
-            alert('Unable to preview this image. Please choose another file.');
-        };
+            input.type = showPassword ? 'text' : 'password';
 
-        reader.readAsDataURL(file);
+            icon.classList.toggle('fa-eye', !showPassword);
+            icon.classList.toggle('fa-eye-slash', showPassword);
+
+            this.setAttribute(
+                'aria-label',
+                showPassword ? 'Hide password' : 'Show password'
+            );
+
+        });
 
     });
 
-}
+
+    /* =====================================================
+       PROFILE PHOTO LIVE PREVIEW
+    ===================================================== */
+
+    const photoInput = document.getElementById('editPhoto');
+
+    if (photoInput) {
+
+        photoInput.addEventListener('change', function() {
+
+            const file = this.files && this.files[0];
+
+            if (!file) {
+                return;
+            }
+
+            const allowedTypes = [
+                'image/jpeg',
+                'image/png',
+                'image/webp'
+            ];
+
+            if (!allowedTypes.includes(file.type)) {
+
+                alert('Only JPG, PNG and WEBP photos are allowed.');
+
+                this.value = '';
+
+                return;
+            }
+
+            if (file.size > 2 * 1024 * 1024) {
+
+                alert('Profile photo must be smaller than 2 MB.');
+
+                this.value = '';
+
+                return;
+            }
+
+            const previewContainer = document.getElementById('sePhotoPreview');
+
+            if (!previewContainer) {
+                return;
+            }
+
+            let preview = document.getElementById('editPhotoPreview');
+
+            if (!preview) {
+
+                previewContainer.innerHTML = '';
+
+                preview = document.createElement('img');
+
+                preview.id = 'editPhotoPreview';
+                preview.alt = 'New staff photo preview';
+
+                previewContainer.appendChild(preview);
+            }
+
+            const reader = new FileReader();
+
+            reader.onload = function(event) {
+
+                if (event.target && event.target.result) {
+                    preview.src = event.target.result;
+                }
+
+            };
+
+            reader.onerror = function() {
+                alert('Unable to preview this image. Please choose another file.');
+            };
+
+            reader.readAsDataURL(file);
+
+        });
+
+    }
 
 
-/* =========================================================
-   PREVENT ACCIDENTAL DOUBLE SUBMISSION
-========================================================= */
+    /* =====================================================
+       RESPONSIVE FLATPICKR CALENDAR
+    ===================================================== */
 
-const staffEditForm = document.querySelector('.staff-edit-form');
+    const dateInputs = document.querySelectorAll('.js-staff-date');
+    const calendarOverlay = document.getElementById('seCalendarOverlay');
 
-if (staffEditForm) {
+    let activeCalendar = null;
 
-    staffEditForm.addEventListener('submit', function() {
+    function isMobileCalendar() {
+        return window.matchMedia('(max-width: 650px)').matches;
+    }
 
-        const submitButton = this.querySelector('.se-save-button');
+    function closeCalendar() {
 
-        if (submitButton) {
+        if (activeCalendar && activeCalendar.isOpen) {
+            activeCalendar.close();
+        }
 
-            submitButton.disabled = true;
+    }
 
-            submitButton.innerHTML =
-                '<i class="fas fa-spinner fa-spin"></i> Saving Changes...';
+    function showCalendarOverlay(calendarInstance) {
+
+        if (!calendarOverlay || !isMobileCalendar()) {
+            return;
+        }
+
+        activeCalendar = calendarInstance;
+
+        calendarOverlay.classList.add('is-visible');
+        calendarOverlay.setAttribute('aria-hidden', 'false');
+
+        document.body.style.overflow = 'hidden';
+
+        if (calendarInstance.calendarContainer) {
+            calendarInstance.calendarContainer.classList.add(
+                'mobile-centered-calendar'
+            );
+        }
+
+    }
+
+    function hideCalendarOverlay(calendarInstance) {
+
+        if (!calendarOverlay) {
+            return;
+        }
+
+        if (
+            activeCalendar &&
+            calendarInstance &&
+            activeCalendar !== calendarInstance
+        ) {
+            return;
+        }
+
+        calendarOverlay.classList.remove('is-visible');
+        calendarOverlay.setAttribute('aria-hidden', 'true');
+
+        document.body.style.overflow = '';
+
+        activeCalendar = null;
+
+    }
+
+    if (typeof flatpickr !== 'undefined') {
+
+        dateInputs.forEach(function(input) {
+
+            const isDOB = input.id === 'editDOB';
+
+            const picker = flatpickr(input, {
+
+                dateFormat: 'Y-m-d',
+
+                altInput: true,
+                altFormat: 'd M Y',
+
+                allowInput: false,
+                disableMobile: true,
+
+                maxDate: 'today',
+
+                defaultDate: input.value || null,
+
+                appendTo: document.body,
+
+                position: 'auto',
+                positionElement: input,
+
+                monthSelectorType: 'static',
+
+                onReady: function(selectedDates, dateStr, instance) {
+
+                    if (instance.altInput) {
+
+                        instance.altInput.classList.add(
+                            'se-control',
+                            'se-date-input'
+                        );
+
+                        instance.altInput.setAttribute(
+                            'placeholder',
+                            isDOB ? 'Select date of birth' : 'Select joining date'
+                        );
+
+                        instance.altInput.setAttribute('readonly', 'readonly');
+                        instance.altInput.setAttribute('inputmode', 'none');
+                    }
+
+                },
+
+                onOpen: function(selectedDates, dateStr, instance) {
+
+                    if (isMobileCalendar()) {
+                        showCalendarOverlay(instance);
+                    }
+
+                },
+
+                onClose: function(selectedDates, dateStr, instance) {
+
+                    hideCalendarOverlay(instance);
+
+                }
+
+            });
+
+            input._staffDatePicker = picker;
+
+        });
+
+    } else {
+
+        console.warn('Flatpickr library could not be loaded.');
+
+    }
+
+
+    /* =====================================================
+       MOBILE CALENDAR OVERLAY EVENTS
+    ===================================================== */
+
+    if (calendarOverlay) {
+
+        calendarOverlay.addEventListener('click', function() {
+            closeCalendar();
+        });
+
+    }
+
+    document.addEventListener('keydown', function(event) {
+
+        if (event.key === 'Escape') {
+            closeCalendar();
+        }
+
+    });
+
+
+    /* =====================================================
+       RESPONSIVE CALENDAR ON RESIZE
+    ===================================================== */
+
+    window.addEventListener('resize', function() {
+
+        if (!isMobileCalendar()) {
+
+            if (calendarOverlay) {
+                calendarOverlay.classList.remove('is-visible');
+                calendarOverlay.setAttribute('aria-hidden', 'true');
+            }
+
+            document.body.style.overflow = '';
+
+            if (
+                activeCalendar &&
+                activeCalendar.calendarContainer
+            ) {
+                activeCalendar.calendarContainer.classList.remove(
+                    'mobile-centered-calendar'
+                );
+            }
+
+            activeCalendar = null;
+
+        } else if (
+            activeCalendar &&
+            activeCalendar.isOpen &&
+            activeCalendar.calendarContainer
+        ) {
+
+            activeCalendar.calendarContainer.classList.add(
+                'mobile-centered-calendar'
+            );
 
         }
 
     });
 
-}
+
+    /* =====================================================
+       PREVENT ACCIDENTAL DOUBLE SUBMISSION
+    ===================================================== */
+
+    const staffEditForm = document.querySelector('.staff-edit-form');
+
+    if (staffEditForm) {
+
+        staffEditForm.addEventListener('submit', function() {
+
+            const submitButton = this.querySelector('.se-save-button');
+
+            if (submitButton) {
+
+                submitButton.disabled = true;
+
+                submitButton.innerHTML =
+                    '<i class="fas fa-spinner fa-spin"></i> Saving Changes...';
+
+            }
+
+        });
+
+    }
+
+});
 </script>
 
 <?php

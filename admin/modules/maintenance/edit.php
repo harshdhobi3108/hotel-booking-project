@@ -1,4 +1,3 @@
-
 <?php
 date_default_timezone_set('Asia/Kolkata');
 
@@ -41,7 +40,7 @@ function maintenanceEditParseDate($value, $fieldName): ?string
         return null;
     }
 
-    $date = DateTime::createFromFormat('Y-m-d\TH:i', $value);
+    $date = DateTime::createFromFormat('!Y-m-d\TH:i', $value);
 
     if (!$date || $date->format('Y-m-d\TH:i') !== $value) {
         throw new Exception('Please enter a valid ' . $fieldName . '.');
@@ -77,9 +76,6 @@ function maintenanceEditHistoryDate($value): string
     }
 }
 
-/**
- * Normalize category values to database keys.
- */
 function maintenanceEditNormalizeCategory($value): string
 {
     $value = strtolower(trim((string)$value));
@@ -88,9 +84,6 @@ function maintenanceEditNormalizeCategory($value): string
     return $value;
 }
 
-/**
- * Get a staff member's display name and role.
- */
 function maintenanceEditGetStaffLabel(mysqli $conn, ?int $staffId): string
 {
     if (!$staffId || $staffId <= 0) {
@@ -131,9 +124,6 @@ function maintenanceEditGetStaffLabel(mysqli $conn, ?int $staffId): string
         : $name;
 }
 
-/**
- * Get a room's display name.
- */
 function maintenanceEditGetRoomLabel(mysqli $conn, ?int $roomId): string
 {
     if (!$roomId || $roomId <= 0) {
@@ -167,9 +157,6 @@ function maintenanceEditGetRoomLabel(mysqli $conn, ?int $roomId): string
         : 'Room unavailable';
 }
 
-/**
- * Add a field change to the structured history.
- */
 function maintenanceEditAddHistoryChange(
     array &$changes,
     string $label,
@@ -305,8 +292,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     try {
 
-        /* CSRF VALIDATION */
-
         $submittedToken = $_POST['csrf_token'] ?? '';
 
         if (
@@ -322,8 +307,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception('Invalid staff session. Please log in again.');
         }
 
-        /* ENSURE ASSIGNMENT FIELD WAS SUBMITTED */
-
         if (
             !array_key_exists('assigned_to', $_POST) ||
             is_array($_POST['assigned_to'])
@@ -332,8 +315,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'Staff assignment field was not submitted. Please refresh the page and try again.'
             );
         }
-
-        /* BASIC VALIDATION */
 
         $title = trim($form['title']);
         $description = trim($form['description']);
@@ -353,12 +334,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (mb_strlen($description) > 10000) {
             throw new Exception('Description cannot exceed 10,000 characters.');
         }
-
-        /*
-         * Only allow configured categories.
-         * An existing legacy category may remain unchanged,
-         * but arbitrary new categories are not accepted.
-         */
 
         $isAllowedCategory = in_array(
             $category,
@@ -531,9 +506,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
         }
 
-        /* =====================================
-           START TRANSACTION
-        ===================================== */
+        /* START TRANSACTION */
 
         if (!$conn->begin_transaction()) {
             throw new Exception(
@@ -717,9 +690,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        /* =====================================
-           BOOKING CONFLICT CHECK
-        ===================================== */
+        /* BOOKING CONFLICT CHECK */
 
         $maintenanceBlocksBookings = (
             !in_array($newStatus, ['completed', 'cancelled'], true) &&
@@ -821,9 +792,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        /* =====================================
-           PREPARE FIELD-BY-FIELD HISTORY
-        ===================================== */
+        /* PREPARE FIELD-BY-FIELD HISTORY */
 
         $changes = [];
 
@@ -1002,9 +971,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
         }
 
-        /* =====================================
-           UPDATE MAINTENANCE REQUEST
-        ===================================== */
+        /* UPDATE MAINTENANCE REQUEST */
 
         $updateStmt = $conn->prepare("
             UPDATE maintenance_requests
@@ -1061,9 +1028,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $updateStmt->close();
 
-        /* =====================================
-           VERIFY SAVED VALUES
-        ===================================== */
+        /* VERIFY SAVED VALUES */
 
         $verifyStmt = $conn->prepare("
             SELECT
@@ -1133,9 +1098,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
         }
 
-        /* =====================================
-           PREPARE STRUCTURED ACTIVITY HISTORY
-        ===================================== */
+        /* STRUCTURED ACTIVITY HISTORY */
 
         $historyMessage = 'Maintenance request details updated.';
 
@@ -1178,9 +1141,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $historyOldStatus = $statusChanged ? $oldStatus : null;
         $historyNewStatus = $statusChanged ? $newStatus : null;
 
-        /* =====================================
-           INSERT ACTIVITY HISTORY
-        ===================================== */
+        /* INSERT ACTIVITY HISTORY */
 
         $historyStmt = $conn->prepare("
             INSERT INTO maintenance_history (
@@ -1233,9 +1194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $historyStmt->close();
 
-        /* =====================================
-           COMMIT BOTH OPERATIONS
-        ===================================== */
+        /* COMMIT */
 
         if (!$conn->commit()) {
             throw new Exception(
@@ -1316,12 +1275,18 @@ if ($staffResult) {
 require_once __DIR__ . '/../../includes/header.php';
 ?>
 
+<!-- FLATPICKR CSS -->
+<link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css"
+>
+
 <style>
 .maintenance-edit {
-    max-width: 1250px;
-    margin: 0 auto;
-    padding: 24px;
-    color: #272940;
+    max-width:1250px;
+    margin:0 auto;
+    padding:24px;
+    color:#272940;
 }
 
 .me-header {
@@ -1383,6 +1348,12 @@ require_once __DIR__ . '/../../includes/header.php';
 .me-btn-save:hover {
     background:#4939c6;
     color:#fff;
+}
+
+.me-btn-save:disabled {
+    opacity:.7;
+    cursor:not-allowed;
+    transform:none;
 }
 
 .me-request-banner {
@@ -1547,8 +1518,273 @@ require_once __DIR__ . '/../../includes/header.php';
     line-height:1.5;
 }
 
-.me-field input[type="datetime-local"] {
-    min-height:41px;
+/* =========================================
+   CUSTOM DROPDOWN STYLING
+========================================= */
+
+.me-field select.me-native-select {
+    position:absolute !important;
+    width:1px !important;
+    height:1px !important;
+    min-height:1px !important;
+    padding:0 !important;
+    margin:0 !important;
+    opacity:0 !important;
+    pointer-events:none !important;
+    overflow:hidden !important;
+    clip:rect(0,0,0,0) !important;
+    white-space:nowrap !important;
+    border:0 !important;
+}
+
+.me-custom-select {
+    position:relative;
+    width:100%;
+}
+
+.me-select-trigger {
+    width:100%;
+    min-height:44px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    padding:11px 13px;
+    border:1px solid #e3e4ed;
+    border-radius:9px;
+    background:#fff;
+    color:#303349;
+    font-family:inherit;
+    font-size:13px;
+    font-weight:500;
+    text-align:left;
+    cursor:pointer;
+    transition:border .2s,box-shadow .2s,background .2s;
+}
+
+.me-select-trigger:hover {
+    border-color:#aaa2e8;
+    background:#fdfcff;
+}
+
+.me-select-trigger:focus-visible,
+.me-select-trigger[aria-expanded="true"] {
+    outline:none;
+    border-color:#7769df;
+    box-shadow:0 0 0 3px rgba(103,87,216,.11);
+}
+
+.me-select-trigger-text {
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+    min-width:0;
+}
+
+.me-select-arrow {
+    width:18px;
+    height:18px;
+    flex:0 0 18px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color:#77718f;
+    transition:transform .2s ease;
+}
+
+.me-select-trigger[aria-expanded="true"] .me-select-arrow {
+    transform:rotate(180deg);
+}
+
+.me-select-menu {
+    position:fixed;
+    z-index:99999;
+    display:none;
+    padding:6px;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    background:#fff;
+    border:1px solid #e7e5f1;
+    border-radius:11px;
+    box-shadow:0 14px 38px rgba(29,25,65,.17);
+    scrollbar-width:thin;
+    scrollbar-color:#c9c4e8 transparent;
+}
+
+.me-select-menu.is-open {
+    display:block;
+    animation:meDropdownOpen .14s ease-out;
+}
+
+@keyframes meDropdownOpen {
+    from {
+        opacity:0;
+        transform:translateY(-4px);
+    }
+    to {
+        opacity:1;
+        transform:translateY(0);
+    }
+}
+
+.me-select-option {
+    width:100%;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    min-height:42px;
+    padding:10px 12px;
+    border:0;
+    border-radius:7px;
+    background:transparent;
+    color:#42445a;
+    text-align:left;
+    font-family:inherit;
+    font-size:13px;
+    cursor:pointer;
+    transition:background .15s,color .15s;
+}
+
+.me-select-option:hover,
+.me-select-option:focus-visible {
+    outline:none;
+    background:#f3f1ff;
+    color:#5545c9;
+}
+
+.me-select-option.is-selected {
+    background:#eeebff;
+    color:#5545c9;
+    font-weight:750;
+}
+
+.me-select-option-check {
+    flex:0 0 auto;
+    font-size:13px;
+    color:#6554d8;
+}
+
+.me-select-error {
+    display:none;
+    margin-top:6px;
+    color:#c34444;
+    font-size:11px;
+    line-height:1.4;
+}
+
+.me-select-error.is-visible {
+    display:block;
+}
+
+.me-custom-select.has-error .me-select-trigger {
+    border-color:#dc6868;
+    box-shadow:0 0 0 3px rgba(220,104,104,.09);
+}
+
+/* =========================================
+   DATE TIME PICKER - FLATPICKR
+========================================= */
+
+.maintenance-edit .me-datetime-picker,
+.maintenance-edit .me-datetime-visible {
+    display:block;
+    width:100%;
+    min-width:0;
+    min-height:50px;
+    box-sizing:border-box;
+    padding:12px 14px;
+    border:1px solid #e3e4ed;
+    border-radius:9px;
+    background:#fff;
+    color:#34364b;
+    font-size:14px;
+    font-family:inherit;
+    font-weight:500;
+    outline:none;
+    cursor:pointer;
+    transition:border .2s,box-shadow .2s;
+}
+
+.maintenance-edit .me-datetime-picker:focus,
+.maintenance-edit .me-datetime-visible:focus {
+    border-color:#7563d9;
+    box-shadow:0 0 0 3px rgba(117,99,217,.12);
+}
+
+/* Flatpickr calendar */
+
+.flatpickr-calendar {
+    z-index:1000000 !important;
+    box-sizing:border-box;
+    border-radius:12px !important;
+    box-shadow:0 12px 35px rgba(20,20,40,.18) !important;
+    font-family:inherit !important;
+}
+
+.flatpickr-calendar.open {
+    width:307px;
+    max-width:calc(100vw - 20px);
+}
+
+.flatpickr-day {
+    border-radius:7px !important;
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange,
+.flatpickr-day.selected:hover {
+    background:#7563d9 !important;
+    border-color:#7563d9 !important;
+}
+
+.flatpickr-day.today {
+    border-color:#7563d9 !important;
+}
+
+.flatpickr-months .flatpickr-month {
+    height:42px;
+}
+
+.flatpickr-current-month {
+    font-size:15px !important;
+}
+
+.flatpickr-time {
+    height:45px !important;
+    max-height:45px !important;
+}
+
+.flatpickr-time input {
+    font-size:16px !important;
+    font-weight:500;
+}
+
+.flatpickr-time .flatpickr-am-pm {
+    font-size:13px !important;
+}
+
+.me-date-hint {
+    display:flex;
+    align-items:center;
+    gap:6px;
+    margin-top:7px;
+    color:#9295a6;
+    font-size:10px;
+    line-height:1.5;
+}
+
+.me-date-error {
+    display:none;
+    margin-top:7px;
+    color:#c34444;
+    font-size:11px;
+    line-height:1.5;
+}
+
+.me-date-error.is-visible {
+    display:block;
 }
 
 .me-side .me-card {
@@ -1605,6 +1841,7 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 @media(max-width:600px) {
+
     .maintenance-edit {
         padding:14px;
     }
@@ -1640,6 +1877,67 @@ require_once __DIR__ . '/../../includes/header.php';
     .me-form-footer .me-btn {
         width:100%;
         box-sizing:border-box;
+    }
+
+    .me-select-trigger {
+        min-height:47px;
+        font-size:14px;
+    }
+
+    .me-select-option {
+        min-height:46px;
+        font-size:14px;
+    }
+
+    .maintenance-edit .me-datetime-picker,
+    .maintenance-edit .me-datetime-visible {
+        min-height:50px;
+        font-size:16px;
+    }
+
+    /* Center calendar on mobile screens */
+
+    .flatpickr-calendar.open {
+        position:fixed !important;
+        left:50% !important;
+        right:auto !important;
+        top:50% !important;
+        bottom:auto !important;
+        transform:translate(-50%,-50%) !important;
+        width:min(340px,calc(100vw - 20px)) !important;
+        max-width:calc(100vw - 20px) !important;
+        z-index:1000000 !important;
+    }
+
+    .flatpickr-calendar .flatpickr-innerContainer,
+    .flatpickr-calendar .flatpickr-rContainer,
+    .flatpickr-calendar .flatpickr-days {
+        width:100%;
+        box-sizing:border-box;
+    }
+
+    .flatpickr-calendar .dayContainer {
+        min-width:100%;
+        max-width:100%;
+        width:100%;
+        box-sizing:border-box;
+    }
+
+    .flatpickr-calendar .flatpickr-day {
+        max-width:calc(100% / 7);
+    }
+}
+
+@media(prefers-reduced-motion:reduce) {
+
+    .me-select-menu.is-open {
+        animation:none;
+    }
+
+    .me-select-trigger,
+    .me-select-arrow,
+    .me-select-option {
+        transition:none;
     }
 }
 </style>
@@ -1765,10 +2063,6 @@ require_once __DIR__ . '/../../includes/header.php';
                                     </option>
                                 <?php endif; ?>
                             </select>
-
-                            <small>
-                                Select the maintenance department that best matches this issue.
-                            </small>
                         </div>
 
                         <div class="me-field">
@@ -1886,37 +2180,63 @@ require_once __DIR__ . '/../../includes/header.php';
                             <label for="scheduled_start">Scheduled Start</label>
 
                             <input
-                                type="datetime-local"
+                                type="text"
                                 id="scheduled_start"
                                 name="scheduled_start"
+                                class="me-datetime-picker"
                                 value="<?= maintenanceEditEscape($form['scheduled_start']) ?>"
+                                placeholder="Select start date and time"
+                                autocomplete="off"
+                                inputmode="none"
                             >
+
+                            <div class="me-date-hint">
+                                Select the planned maintenance start date and time.
+                            </div>
+
+                            <div class="me-date-error" id="scheduled_start_error"></div>
                         </div>
 
                         <div class="me-field">
                             <label for="scheduled_end">Scheduled End</label>
 
                             <input
-                                type="datetime-local"
+                                type="text"
                                 id="scheduled_end"
                                 name="scheduled_end"
+                                class="me-datetime-picker"
                                 value="<?= maintenanceEditEscape($form['scheduled_end']) ?>"
+                                placeholder="Select end date and time"
+                                autocomplete="off"
+                                inputmode="none"
                             >
+
+                            <div class="me-date-hint">
+                                Select when the maintenance work is expected to finish.
+                            </div>
+
+                            <div class="me-date-error" id="scheduled_end_error"></div>
                         </div>
 
                         <div class="me-field full">
                             <label for="due_at">Due Date & Time</label>
 
                             <input
-                                type="datetime-local"
+                                type="text"
                                 id="due_at"
                                 name="due_at"
+                                class="me-datetime-picker"
                                 value="<?= maintenanceEditEscape($form['due_at']) ?>"
+                                placeholder="Select due date and time"
+                                autocomplete="off"
+                                inputmode="none"
                             >
 
                             <small>
                                 Requests past this deadline will be marked overdue until completed or cancelled.
                             </small>
+
+                            <div class="me-date-error" id="due_at_error"></div>
                         </div>
 
                     </div>
@@ -2101,5 +2421,784 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
     </form>
 </div>
+
+<!-- FLATPICKR JAVASCRIPT -->
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    'use strict';
+
+    /* =========================================
+       CUSTOM DROPDOWN INITIALIZATION
+    ========================================= */
+
+    const dropdowns = Array.from(
+        document.querySelectorAll('.maintenance-edit select')
+    );
+
+    let activeDropdown = null;
+
+    function closeDropdown(dropdown) {
+
+        if (!dropdown) {
+            return;
+        }
+
+        const menu = dropdown.menu;
+        const trigger = dropdown.trigger;
+
+        if (menu) {
+            menu.classList.remove('is-open');
+            menu.style.display = 'none';
+        }
+
+        if (trigger) {
+            trigger.setAttribute('aria-expanded', 'false');
+        }
+
+        if (activeDropdown === dropdown) {
+            activeDropdown = null;
+        }
+    }
+
+    function closeAllDropdowns() {
+        dropdowns.forEach(function (select) {
+            if (select._meDropdown) {
+                closeDropdown(select._meDropdown);
+            }
+        });
+    }
+
+    function updateDropdownLabel(dropdown) {
+
+        const selectedOption = dropdown.select.options[
+            dropdown.select.selectedIndex
+        ];
+
+        dropdown.label.textContent = selectedOption
+            ? selectedOption.textContent.trim()
+            : 'Select an option';
+
+        dropdown.options.forEach(function (item) {
+
+            const isSelected = (
+                item.option.value === dropdown.select.value
+            );
+
+            item.button.classList.toggle('is-selected', isSelected);
+
+            item.button.setAttribute(
+                'aria-selected',
+                isSelected ? 'true' : 'false'
+            );
+
+            item.check.textContent = isSelected ? '✓' : '';
+        });
+    }
+
+    function positionDropdown(dropdown) {
+
+        if (!dropdown || !dropdown.menu.classList.contains('is-open')) {
+            return;
+        }
+
+        const triggerRect = dropdown.trigger.getBoundingClientRect();
+
+        const viewportHeight = window.innerHeight;
+        const viewportWidth = window.innerWidth;
+
+        const gap = 6;
+        const edge = 8;
+
+        const availableBelow = viewportHeight - triggerRect.bottom - gap - edge;
+        const availableAbove = triggerRect.top - gap - edge;
+
+        const openAbove = (
+            availableBelow < 190 &&
+            availableAbove > availableBelow
+        );
+
+        const availableHeight = Math.max(
+            110,
+            openAbove ? availableAbove : availableBelow
+        );
+
+        const menuHeight = Math.min(
+            dropdown.menu.scrollHeight,
+            availableHeight,
+            300
+        );
+
+        const width = Math.min(
+            triggerRect.width,
+            viewportWidth - (edge * 2)
+        );
+
+        let left = triggerRect.left;
+
+        if (left + width > viewportWidth - edge) {
+            left = viewportWidth - width - edge;
+        }
+
+        left = Math.max(edge, left);
+
+        let top;
+
+        if (openAbove) {
+            top = triggerRect.top - menuHeight - gap;
+        } else {
+            top = triggerRect.bottom + gap;
+        }
+
+        top = Math.max(
+            edge,
+            Math.min(top, viewportHeight - menuHeight - edge)
+        );
+
+        dropdown.menu.style.width = width + 'px';
+        dropdown.menu.style.left = left + 'px';
+        dropdown.menu.style.top = top + 'px';
+        dropdown.menu.style.maxHeight = availableHeight + 'px';
+    }
+
+    function openDropdown(dropdown) {
+
+        closeAllDropdowns();
+
+        activeDropdown = dropdown;
+
+        dropdown.menu.style.display = 'block';
+        dropdown.menu.classList.add('is-open');
+
+        dropdown.trigger.setAttribute('aria-expanded', 'true');
+
+        positionDropdown(dropdown);
+    }
+
+    function selectDropdownOption(dropdown, option) {
+
+        dropdown.select.value = option.value;
+
+        dropdown.select.dispatchEvent(
+            new Event('change', { bubbles: true })
+        );
+
+        updateDropdownLabel(dropdown);
+
+        dropdown.wrapper.classList.remove('has-error');
+        dropdown.error.classList.remove('is-visible');
+
+        closeDropdown(dropdown);
+
+        dropdown.trigger.focus();
+    }
+
+    function initializeDropdown(select) {
+
+        if (select.dataset.customized === 'true') {
+            return;
+        }
+
+        select.dataset.customized = 'true';
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'me-custom-select';
+
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'me-select-trigger';
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+
+        const label = document.createElement('span');
+        label.className = 'me-select-trigger-text';
+
+        const arrow = document.createElement('span');
+        arrow.className = 'me-select-arrow';
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.innerHTML = '&#9662;';
+
+        trigger.appendChild(label);
+        trigger.appendChild(arrow);
+
+        const menu = document.createElement('div');
+        menu.className = 'me-select-menu';
+        menu.setAttribute('role', 'listbox');
+
+        const error = document.createElement('div');
+        error.className = 'me-select-error';
+        error.textContent = 'Please select an option.';
+
+        const dropdown = {
+            select: select,
+            wrapper: wrapper,
+            trigger: trigger,
+            label: label,
+            menu: menu,
+            error: error,
+            options: []
+        };
+
+        dropdown.options = Array.from(select.options).map(function (option) {
+
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'me-select-option';
+            button.setAttribute('role', 'option');
+            button.setAttribute('aria-selected', 'false');
+
+            const optionText = document.createElement('span');
+            optionText.textContent = option.textContent.trim();
+
+            const check = document.createElement('span');
+            check.className = 'me-select-option-check';
+            check.setAttribute('aria-hidden', 'true');
+
+            button.appendChild(optionText);
+            button.appendChild(check);
+
+            button.addEventListener('click', function () {
+                selectDropdownOption(dropdown, option);
+            });
+
+            menu.appendChild(button);
+
+            return {
+                option: option,
+                button: button,
+                check: check
+            };
+        });
+
+        select.parentNode.insertBefore(wrapper, select);
+
+        wrapper.appendChild(trigger);
+        wrapper.appendChild(select);
+        wrapper.appendChild(error);
+
+        document.body.appendChild(menu);
+
+        select.classList.add('me-native-select');
+
+        dropdown.menu = menu;
+
+        select._meDropdown = dropdown;
+
+        trigger.addEventListener('click', function () {
+
+            if (menu.classList.contains('is-open')) {
+                closeDropdown(dropdown);
+            } else {
+                openDropdown(dropdown);
+            }
+        });
+
+        trigger.addEventListener('keydown', function (event) {
+
+            if (
+                event.key === 'ArrowDown' ||
+                event.key === 'ArrowUp'
+            ) {
+                event.preventDefault();
+
+                openDropdown(dropdown);
+
+                const selectedIndex = dropdown.options.findIndex(
+                    function (item) {
+                        return item.option.value === select.value;
+                    }
+                );
+
+                const nextIndex = selectedIndex >= 0
+                    ? selectedIndex
+                    : 0;
+
+                if (dropdown.options[nextIndex]) {
+                    dropdown.options[nextIndex].button.focus();
+                }
+            }
+        });
+
+        menu.addEventListener('keydown', function (event) {
+
+            const buttons = dropdown.options.map(function (item) {
+                return item.button;
+            });
+
+            const currentIndex = buttons.indexOf(document.activeElement);
+
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeDropdown(dropdown);
+                trigger.focus();
+                return;
+            }
+
+            if (event.key === 'ArrowDown') {
+                event.preventDefault();
+
+                const next = Math.min(
+                    currentIndex + 1,
+                    buttons.length - 1
+                );
+
+                if (buttons[next]) {
+                    buttons[next].focus();
+                }
+            }
+
+            if (event.key === 'ArrowUp') {
+                event.preventDefault();
+
+                const previous = Math.max(currentIndex - 1, 0);
+
+                if (buttons[previous]) {
+                    buttons[previous].focus();
+                }
+            }
+
+            if (event.key === 'Home') {
+                event.preventDefault();
+
+                if (buttons[0]) {
+                    buttons[0].focus();
+                }
+            }
+
+            if (event.key === 'End') {
+                event.preventDefault();
+
+                if (buttons.length) {
+                    buttons[buttons.length - 1].focus();
+                }
+            }
+        });
+
+        select.addEventListener('change', function () {
+            updateDropdownLabel(dropdown);
+        });
+
+        updateDropdownLabel(dropdown);
+    }
+
+    dropdowns.forEach(initializeDropdown);
+
+    /* =========================================
+       OUTSIDE CLICK AND MENU POSITION
+    ========================================= */
+
+    document.addEventListener('pointerdown', function (event) {
+
+        if (!activeDropdown) {
+            return;
+        }
+
+        const clickedTrigger = activeDropdown.wrapper.contains(event.target);
+        const clickedMenu = activeDropdown.menu.contains(event.target);
+
+        if (!clickedTrigger && !clickedMenu) {
+            closeAllDropdowns();
+        }
+    });
+
+    document.addEventListener('keydown', function (event) {
+
+        if (event.key === 'Escape') {
+            closeAllDropdowns();
+        }
+    });
+
+    window.addEventListener('resize', function () {
+
+        if (activeDropdown) {
+            positionDropdown(activeDropdown);
+        }
+    });
+
+    window.addEventListener('scroll', function () {
+
+        if (activeDropdown) {
+            positionDropdown(activeDropdown);
+        }
+    }, true);
+
+    /* =========================================
+       CALENDAR DATE VALIDATION
+    ========================================= */
+
+    const startInput = document.getElementById('scheduled_start');
+    const endInput = document.getElementById('scheduled_end');
+    const dueInput = document.getElementById('due_at');
+
+    const startError = document.getElementById('scheduled_start_error');
+    const endError = document.getElementById('scheduled_end_error');
+    const dueError = document.getElementById('due_at_error');
+
+    /* =========================================
+       FLATPICKR INITIALIZATION
+    ========================================= */
+
+    const datePickerInputs = [
+        startInput,
+        endInput,
+        dueInput
+    ].filter(Boolean);
+
+    if (typeof flatpickr === 'function') {
+
+        datePickerInputs.forEach(function (input) {
+
+            flatpickr(input, {
+                enableTime: true,
+                time_24hr: false,
+
+                // Keep the exact format required by PHP
+                dateFormat: "Y-m-d\\TH:i",
+
+                // User-friendly visible date
+                altInput: true,
+                altFormat: "d M Y, h:i K",
+                altInputClass: "me-datetime-visible",
+
+                // Force custom calendar on mobile devices
+                disableMobile: true,
+
+                allowInput: true,
+                minuteIncrement: 5,
+
+                // Attach calendar outside page containers
+                appendTo: document.body,
+
+                onChange: function () {
+
+                    // Notify existing validation listeners
+                    input.dispatchEvent(
+                        new Event('input', { bubbles: true })
+                    );
+
+                    input.dispatchEvent(
+                        new Event('change', { bubbles: true })
+                    );
+                }
+            });
+
+        });
+
+    } else {
+
+        console.error(
+            'Flatpickr could not be loaded. Check your internet connection or CDN access.'
+        );
+    }
+
+    function showDateError(input, errorElement, message) {
+
+        if (!input || !errorElement) {
+            return;
+        }
+
+        input.setCustomValidity(message);
+
+        errorElement.textContent = message;
+        errorElement.classList.toggle('is-visible', message !== '');
+    }
+
+    function clearDateError(input, errorElement) {
+
+        if (input) {
+            input.setCustomValidity('');
+        }
+
+        if (errorElement) {
+            errorElement.textContent = '';
+            errorElement.classList.remove('is-visible');
+        }
+    }
+
+    /* =========================================
+       DATE MINIMUM LIMITS
+    ========================================= */
+
+    function updateDateLimits() {
+
+        const startValue = startInput ? startInput.value : '';
+
+        if (endInput) {
+
+            endInput.min = startValue || '';
+
+            if (endInput._flatpickr) {
+                endInput._flatpickr.set(
+                    'minDate',
+                    startValue || null
+                );
+            }
+        }
+
+        if (dueInput) {
+
+            dueInput.min = startValue || '';
+
+            if (dueInput._flatpickr) {
+                dueInput._flatpickr.set(
+                    'minDate',
+                    startValue || null
+                );
+            }
+        }
+    }
+
+    /* =========================================
+       START DATE VALIDATION
+    ========================================= */
+
+    function validateStartDate() {
+
+        clearDateError(startInput, startError);
+
+        if (!startInput || !startInput.value) {
+            return true;
+        }
+
+        if (
+            endInput &&
+            endInput.value &&
+            endInput.value <= startInput.value
+        ) {
+            showDateError(
+                endInput,
+                endError,
+                'Scheduled end must be later than scheduled start.'
+            );
+
+            return false;
+        }
+
+        if (
+            dueInput &&
+            dueInput.value &&
+            dueInput.value < startInput.value
+        ) {
+            showDateError(
+                dueInput,
+                dueError,
+                'Due date cannot be earlier than scheduled start.'
+            );
+
+            return false;
+        }
+
+        clearDateError(endInput, endError);
+        clearDateError(dueInput, dueError);
+
+        return true;
+    }
+
+    /* =========================================
+       END DATE VALIDATION
+    ========================================= */
+
+    function validateEndDate() {
+
+        clearDateError(endInput, endError);
+
+        if (
+            !startInput ||
+            !startInput.value ||
+            !endInput ||
+            !endInput.value
+        ) {
+            return true;
+        }
+
+        if (endInput.value <= startInput.value) {
+            showDateError(
+                endInput,
+                endError,
+                'Scheduled end must be later than scheduled start.'
+            );
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /* =========================================
+       DUE DATE VALIDATION
+    ========================================= */
+
+    function validateDueDate() {
+
+        clearDateError(dueInput, dueError);
+
+        if (
+            !startInput ||
+            !startInput.value ||
+            !dueInput ||
+            !dueInput.value
+        ) {
+            return true;
+        }
+
+        if (dueInput.value < startInput.value) {
+            showDateError(
+                dueInput,
+                dueError,
+                'Due date cannot be earlier than scheduled start.'
+            );
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /* =========================================
+       VALIDATE ALL DATES
+    ========================================= */
+
+    function validateAllDates() {
+
+        updateDateLimits();
+
+        const startValid = validateStartDate();
+        const endValid = validateEndDate();
+        const dueValid = validateDueDate();
+
+        return startValid && endValid && dueValid;
+    }
+
+    /* =========================================
+       DATE INPUT EVENTS
+    ========================================= */
+
+    if (startInput) {
+
+        startInput.addEventListener('input', function () {
+            clearDateError(startInput, startError);
+            updateDateLimits();
+            validateAllDates();
+        });
+
+        startInput.addEventListener('change', function () {
+            clearDateError(startInput, startError);
+            updateDateLimits();
+            validateAllDates();
+        });
+    }
+
+    if (endInput) {
+
+        endInput.addEventListener('input', function () {
+            validateEndDate();
+        });
+
+        endInput.addEventListener('change', function () {
+            validateEndDate();
+        });
+    }
+
+    if (dueInput) {
+
+        dueInput.addEventListener('input', function () {
+            validateDueDate();
+        });
+
+        dueInput.addEventListener('change', function () {
+            validateDueDate();
+        });
+    }
+
+    /* =========================================
+       INITIAL DATE LIMITS
+    ========================================= */
+
+    updateDateLimits();
+    validateAllDates();
+
+    /* =========================================
+       FORM SUBMISSION VALIDATION
+    ========================================= */
+
+    const form = document.querySelector('.maintenance-edit form');
+
+    if (form) {
+
+        form.addEventListener('submit', function (event) {
+
+            closeAllDropdowns();
+
+            /* REQUIRED DROPDOWN VALIDATION */
+
+            const requiredDropdowns = [
+                document.getElementById('category'),
+                document.getElementById('priority')
+            ];
+
+            for (const select of requiredDropdowns) {
+
+                if (!select || select.value !== '') {
+                    continue;
+                }
+
+                event.preventDefault();
+
+                const dropdown = select._meDropdown;
+
+                if (dropdown) {
+                    dropdown.wrapper.classList.add('has-error');
+                    dropdown.error.classList.add('is-visible');
+                    dropdown.trigger.focus();
+                }
+
+                return;
+            }
+
+            /* DATE VALIDATION */
+
+            if (!validateAllDates()) {
+
+                event.preventDefault();
+
+                const firstInvalidDate = [
+                    startInput,
+                    endInput,
+                    dueInput
+                ].find(function (input) {
+                    return input && !input.checkValidity();
+                });
+
+                if (firstInvalidDate) {
+
+                    if (firstInvalidDate._flatpickr) {
+                        firstInvalidDate._flatpickr.open();
+                    }
+
+                    firstInvalidDate.focus();
+                }
+
+                return;
+            }
+
+            /* PREVENT DOUBLE SUBMISSION */
+
+            const submitButton = form.querySelector(
+                'button[type="submit"]'
+            );
+
+            if (submitButton) {
+                submitButton.disabled = true;
+                submitButton.style.opacity = '.7';
+                submitButton.style.cursor = 'not-allowed';
+                submitButton.textContent = 'Saving Changes...';
+            }
+        });
+    }
+
+});
+</script>
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

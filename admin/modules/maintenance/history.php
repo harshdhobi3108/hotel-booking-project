@@ -90,11 +90,11 @@ function maintenanceHistoryActionLabel($action): string
     }
 
     $labels = [
-        'Created' => 'Request Created',
-        'Updated' => 'Request Updated',
+        'Created'        => 'Request Created',
+        'Updated'        => 'Request Updated',
         'Status Updated' => 'Status Updated',
-        'Assigned' => 'Staff Assigned',
-        'Deleted' => 'Request Deleted'
+        'Assigned'       => 'Staff Assigned',
+        'Deleted'        => 'Request Deleted'
     ];
 
     return $labels[$action] ?? (string)$action;
@@ -151,8 +151,8 @@ function maintenanceHistoryFormatNotes($notes): array
 
             $changes[] = [
                 'label' => $label,
-                'old' => maintenanceHistoryFormatValue($change['old'] ?? null),
-                'new' => maintenanceHistoryFormatValue($change['new'] ?? null)
+                'old'   => maintenanceHistoryFormatValue($change['old'] ?? null),
+                'new'   => maintenanceHistoryFormatValue($change['new'] ?? null)
             ];
         }
     }
@@ -168,6 +168,7 @@ function maintenanceHistoryFormatNotes($notes): array
 ========================================= */
 
 $search = trim((string)($_GET['search'] ?? ''));
+
 $search = function_exists('mb_substr')
     ? mb_substr($search, 0, 150)
     : substr($search, 0, 150);
@@ -490,10 +491,6 @@ require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <style>
-/* =========================================
-   HOTEL LUX - PREMIUM MAINTENANCE HISTORY
-========================================= */
-
 .maintenance-history {
     --mh-primary: #5b4bdb;
     --mh-primary-dark: #4535b7;
@@ -501,7 +498,6 @@ require_once __DIR__ . '/../../includes/header.php';
     --mh-muted: #85849a;
     --mh-border: #ecebf2;
     --mh-surface: #ffffff;
-    --mh-background: #f8f8fc;
 
     max-width: 1580px;
     margin: 0 auto;
@@ -509,8 +505,6 @@ require_once __DIR__ . '/../../includes/header.php';
     color: var(--mh-ink);
     font-family: inherit;
 }
-
-/* HEADER */
 
 .mh-header {
     display: flex;
@@ -605,8 +599,6 @@ require_once __DIR__ . '/../../includes/header.php';
     border-color: var(--mh-primary-dark);
 }
 
-/* SUMMARY */
-
 .mh-stats {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -683,8 +675,6 @@ require_once __DIR__ . '/../../includes/header.php';
     color: #28865a;
 }
 
-/* PANELS */
-
 .mh-panel {
     background: var(--mh-surface);
     border: 1px solid var(--mh-border);
@@ -731,7 +721,7 @@ require_once __DIR__ . '/../../includes/header.php';
     letter-spacing: .7px;
 }
 
-/* FILTERS */
+/* FILTER GRID */
 
 .mh-filters {
     display: grid;
@@ -741,6 +731,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 .mh-field {
     min-width: 0;
+    position: relative;
 }
 
 .mh-field label {
@@ -776,6 +767,298 @@ require_once __DIR__ . '/../../includes/header.php';
     border-color: #9388e8;
     box-shadow: 0 0 0 3px rgba(91,75,219,.07);
 }
+
+/* =========================================
+   CUSTOM DROPDOWN
+========================================= */
+
+.mh-custom-select {
+    position: relative;
+    width: 100%;
+}
+
+.mh-native-select {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+.mh-select-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid #e8e7ef;
+    border-radius: 7px;
+    background: #fff;
+    color: #38374c;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: .2s ease;
+}
+
+.mh-select-trigger:hover {
+    border-color: #bcb4ef;
+}
+
+.mh-custom-select.open .mh-select-trigger,
+.mh-select-trigger:focus-visible {
+    border-color: #9388e8;
+    box-shadow: 0 0 0 3px rgba(91,75,219,.08);
+    outline: none;
+}
+
+.mh-select-trigger-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mh-select-arrow {
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    border-right: 1.8px solid #5b4bdb;
+    border-bottom: 1.8px solid #5b4bdb;
+    transform: rotate(45deg);
+    margin-top: -4px;
+    transition: transform .2s ease;
+}
+
+.mh-custom-select.open .mh-select-arrow {
+    transform: rotate(225deg);
+    margin-top: 4px;
+}
+
+.mh-select-menu {
+    display: none;
+    position: absolute;
+    z-index: 10000;
+    top: calc(100% + 7px);
+    left: 0;
+    width: 100%;
+    max-height: 260px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 5px;
+    border: 1px solid #e8e5f5;
+    border-radius: 9px;
+    background: #fff;
+    box-shadow: 0 12px 30px rgba(32,25,75,.14);
+}
+
+.mh-custom-select.open .mh-select-menu {
+    display: block;
+}
+
+.mh-select-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-height: 37px;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #55546a;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease;
+}
+
+.mh-select-option:hover,
+.mh-select-option:focus-visible {
+    background: #f4f2ff;
+    color: #5b4bdb;
+    outline: none;
+}
+
+.mh-select-option.selected {
+    background: #f0edff;
+    color: #5544cb;
+    font-weight: 800;
+}
+
+.mh-select-option.selected::after {
+    content: "✓";
+    color: #5b4bdb;
+    font-weight: 900;
+}
+
+.mh-select-option:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+/* =========================================
+   CUSTOM CALENDAR
+========================================= */
+
+.mh-calendar-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+.mh-calendar-input {
+    position: relative;
+    width: 100%;
+}
+
+.mh-calendar-input input {
+    padding-right: 40px;
+    cursor: pointer;
+    background: #fff;
+}
+
+.mh-calendar-icon {
+    position: absolute;
+    top: 50%;
+    right: 13px;
+    transform: translateY(-50%);
+    color: #5b4bdb;
+    pointer-events: none;
+    font-size: 15px;
+}
+
+.mh-calendar-popup {
+    display: none;
+    position: absolute;
+    z-index: 9999;
+    top: calc(100% + 8px);
+    left: 0;
+    width: 280px;
+    max-width: calc(100vw - 40px);
+    padding: 15px;
+    border: 1px solid #e8e5f5;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 12px 35px rgba(32,25,75,.15);
+}
+
+.mh-calendar-popup.active {
+    display: block;
+}
+
+.mh-calendar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.mh-calendar-month {
+    color: #29283d;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.mh-calendar-nav {
+    width: 29px;
+    height: 29px;
+    border: 1px solid #e9e6f4;
+    border-radius: 7px;
+    background: #fff;
+    color: #5b4bdb;
+    cursor: pointer;
+    font-size: 17px;
+}
+
+.mh-calendar-nav:hover {
+    background: #f3f0ff;
+}
+
+.mh-calendar-weekdays,
+.mh-calendar-days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+    text-align: center;
+}
+
+.mh-calendar-weekdays {
+    margin-bottom: 7px;
+}
+
+.mh-calendar-weekdays span {
+    color: #9997a9;
+    font-size: 9px;
+    font-weight: 800;
+    padding: 5px 0;
+}
+
+.mh-calendar-day {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: #45445a;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.mh-calendar-day:hover {
+    background: #f0edff;
+    color: #5b4bdb;
+}
+
+.mh-calendar-day.selected {
+    background: #5b4bdb;
+    color: #fff;
+    font-weight: 800;
+}
+
+.mh-calendar-day.today {
+    border: 1px solid #5b4bdb;
+}
+
+.mh-calendar-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 12px;
+    padding-top: 11px;
+    border-top: 1px solid #efedf4;
+}
+
+.mh-calendar-footer button {
+    border: none;
+    background: transparent;
+    color: #5b4bdb;
+    font-size: 10px;
+    font-weight: 750;
+    cursor: pointer;
+    padding: 5px;
+}
+
+.mh-calendar-footer button:hover {
+    color: #4535b7;
+}
+
+/* FILTER ACTIONS */
 
 .mh-filter-actions {
     display: flex;
@@ -834,8 +1117,6 @@ require_once __DIR__ . '/../../includes/header.php';
     border-bottom: none;
 }
 
-/* REQUEST */
-
 .mh-request-code {
     margin-bottom: 5px;
     color: var(--mh-primary);
@@ -859,8 +1140,6 @@ require_once __DIR__ . '/../../includes/header.php';
     font-size: 10px;
 }
 
-/* STAFF */
-
 .mh-actor {
     color: #39384e;
     font-size: 11px;
@@ -874,8 +1153,6 @@ require_once __DIR__ . '/../../includes/header.php';
     font-weight: 650;
 }
 
-/* ACTION */
-
 .mh-action-label {
     display: inline-flex;
     align-items: center;
@@ -888,8 +1165,6 @@ require_once __DIR__ . '/../../includes/header.php';
     font-weight: 800;
     white-space: nowrap;
 }
-
-/* STATUS */
 
 .mh-status {
     display: inline-flex;
@@ -961,8 +1236,6 @@ require_once __DIR__ . '/../../includes/header.php';
     white-space: nowrap;
 }
 
-/* ACTIVITY DETAILS */
-
 .mh-notes {
     max-width: 280px;
     color: #777589;
@@ -1029,8 +1302,6 @@ require_once __DIR__ . '/../../includes/header.php';
     white-space: nowrap;
 }
 
-/* VIEW BUTTON */
-
 .mh-view {
     display: inline-flex;
     align-items: center;
@@ -1052,8 +1323,6 @@ require_once __DIR__ . '/../../includes/header.php';
     border-color: #d5cff6;
     color: #4939c6;
 }
-
-/* EMPTY STATE */
 
 .mh-empty {
     padding: 65px 20px;
@@ -1088,8 +1357,6 @@ require_once __DIR__ . '/../../includes/header.php';
     font-size: 11px;
     line-height: 1.7;
 }
-
-/* PAGINATION */
 
 .mh-pagination {
     display: flex;
@@ -1197,10 +1464,7 @@ require_once __DIR__ . '/../../includes/header.php';
         font-size: 24px;
     }
 
-    .mh-stat-label {
-        font-size: 9px;
-    }
-
+    .mh-stat-label,
     .mh-stat-note {
         font-size: 9px;
     }
@@ -1208,6 +1472,16 @@ require_once __DIR__ . '/../../includes/header.php';
     .mh-pagination {
         align-items: flex-start;
         flex-direction: column;
+    }
+
+    .mh-calendar-popup {
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    .mh-select-menu {
+        max-height: 220px;
     }
 }
 </style>
@@ -1252,91 +1526,55 @@ require_once __DIR__ . '/../../includes/header.php';
     <div class="mh-stats">
 
         <div class="mh-stat">
-
             <div class="mh-stat-top">
-
-                <div class="mh-stat-label">
-                    Total Activities
-                </div>
-
+                <div class="mh-stat-label">Total Activities</div>
                 <div class="mh-stat-icon">≡</div>
-
             </div>
 
             <div class="mh-stat-value">
                 <?= number_format((int)($summary['total_activities'] ?? 0)) ?>
             </div>
 
-            <div class="mh-stat-note">
-                Recorded audit events
-            </div>
-
+            <div class="mh-stat-note">Recorded audit events</div>
         </div>
 
         <div class="mh-stat">
-
             <div class="mh-stat-top">
-
-                <div class="mh-stat-label">
-                    Affected Requests
-                </div>
-
+                <div class="mh-stat-label">Affected Requests</div>
                 <div class="mh-stat-icon">▤</div>
-
             </div>
 
             <div class="mh-stat-value">
                 <?= number_format((int)($summary['affected_requests'] ?? 0)) ?>
             </div>
 
-            <div class="mh-stat-note">
-                Unique maintenance requests
-            </div>
-
+            <div class="mh-stat-note">Unique maintenance requests</div>
         </div>
 
         <div class="mh-stat">
-
             <div class="mh-stat-top">
-
-                <div class="mh-stat-label">
-                    Staff Involved
-                </div>
-
+                <div class="mh-stat-label">Staff Involved</div>
                 <div class="mh-stat-icon">♙</div>
-
             </div>
 
             <div class="mh-stat-value">
                 <?= number_format((int)($summary['active_staff'] ?? 0)) ?>
             </div>
 
-            <div class="mh-stat-note">
-                Staff with recorded activities
-            </div>
-
+            <div class="mh-stat-note">Staff with recorded activities</div>
         </div>
 
         <div class="mh-stat completed">
-
             <div class="mh-stat-top">
-
-                <div class="mh-stat-label">
-                    Completion Activities
-                </div>
-
+                <div class="mh-stat-label">Completion Activities</div>
                 <div class="mh-stat-icon">✓</div>
-
             </div>
 
             <div class="mh-stat-value">
                 <?= number_format((int)($summary['completion_activities'] ?? 0)) ?>
             </div>
 
-            <div class="mh-stat-note">
-                Activities marking requests completed
-            </div>
-
+            <div class="mh-stat-note">Activities marking requests completed</div>
         </div>
 
     </div>
@@ -1345,14 +1583,10 @@ require_once __DIR__ . '/../../includes/header.php';
     <section class="mh-panel">
 
         <div class="mh-panel-heading">
-
             <div>
                 <h3>Activity Filters</h3>
-                <p>
-                    Refine the activity records using the available search criteria.
-                </p>
+                <p>Refine the activity records using the available search criteria.</p>
             </div>
-
         </div>
 
         <form method="GET" action="history.php">
@@ -1360,10 +1594,7 @@ require_once __DIR__ . '/../../includes/header.php';
             <div class="mh-filters">
 
                 <div class="mh-field">
-
-                    <label for="mh-search">
-                        Search Activity
-                    </label>
+                    <label for="mh-search">Search Activity</label>
 
                     <input
                         type="text"
@@ -1373,123 +1604,214 @@ require_once __DIR__ . '/../../includes/header.php';
                         placeholder="Request, staff or notes..."
                         maxlength="150"
                     >
+                </div>
+
+                <!-- ACTIVITY TYPE CUSTOM DROPDOWN -->
+                <div class="mh-field">
+
+                    <label for="mh-action">Activity Type</label>
+
+                    <div class="mh-custom-select" data-custom-select>
+
+                        <select
+                            name="action"
+                            id="mh-action"
+                            class="mh-native-select"
+                            tabindex="-1"
+                            aria-hidden="true"
+                        >
+                            <option value="">All Actions</option>
+
+                            <?php foreach ($actionOptions as $option): ?>
+                                <option
+                                    value="<?= maintenanceHistoryEscape($option) ?>"
+                                    <?= $actionFilter === $option ? 'selected' : '' ?>
+                                >
+                                    <?= maintenanceHistoryEscape(
+                                        maintenanceHistoryActionLabel($option)
+                                    ) ?>
+                                </option>
+                            <?php endforeach; ?>
+
+                        </select>
+
+                        <button
+                            type="button"
+                            class="mh-select-trigger"
+                            aria-haspopup="listbox"
+                            aria-expanded="false"
+                        >
+                            <span class="mh-select-trigger-text"></span>
+                            <span class="mh-select-arrow"></span>
+                        </button>
+
+                        <div class="mh-select-menu" role="listbox"></div>
+
+                    </div>
 
                 </div>
 
+                <!-- PREVIOUS STATUS CUSTOM DROPDOWN -->
                 <div class="mh-field">
 
-                    <label for="mh-action">
-                        Activity Type
-                    </label>
+                    <label for="mh-old-status">Previous Status</label>
 
-                    <select name="action" id="mh-action">
+                    <div class="mh-custom-select" data-custom-select>
 
-                        <option value="">
-                            All Actions
-                        </option>
+                        <select
+                            name="old_status"
+                            id="mh-old-status"
+                            class="mh-native-select"
+                            tabindex="-1"
+                            aria-hidden="true"
+                        >
+                            <option value="">All Previous Statuses</option>
 
-                        <?php foreach ($actionOptions as $option): ?>
+                            <?php foreach ($validStatuses as $value): ?>
+                                <option
+                                    value="<?= maintenanceHistoryEscape($value) ?>"
+                                    <?= $oldStatusFilter === $value ? 'selected' : '' ?>
+                                >
+                                    <?= maintenanceHistoryEscape(
+                                        maintenanceHistoryStatusLabel($value)
+                                    ) ?>
+                                </option>
+                            <?php endforeach; ?>
 
-                            <option
-                                value="<?= maintenanceHistoryEscape($option) ?>"
-                                <?= $actionFilter === $option ? 'selected' : '' ?>
+                        </select>
+
+                        <button
+                            type="button"
+                            class="mh-select-trigger"
+                            aria-haspopup="listbox"
+                            aria-expanded="false"
+                        >
+                            <span class="mh-select-trigger-text"></span>
+                            <span class="mh-select-arrow"></span>
+                        </button>
+
+                        <div class="mh-select-menu" role="listbox"></div>
+
+                    </div>
+
+                </div>
+
+                <!-- NEW STATUS CUSTOM DROPDOWN -->
+                <div class="mh-field">
+
+                    <label for="mh-new-status">New Status</label>
+
+                    <div class="mh-custom-select" data-custom-select>
+
+                        <select
+                            name="new_status"
+                            id="mh-new-status"
+                            class="mh-native-select"
+                            tabindex="-1"
+                            aria-hidden="true"
+                        >
+                            <option value="">All New Statuses</option>
+
+                            <?php foreach ($validStatuses as $value): ?>
+                                <option
+                                    value="<?= maintenanceHistoryEscape($value) ?>"
+                                    <?= $newStatusFilter === $value ? 'selected' : '' ?>
+                                >
+                                    <?= maintenanceHistoryEscape(
+                                        maintenanceHistoryStatusLabel($value)
+                                    ) ?>
+                                </option>
+                            <?php endforeach; ?>
+
+                        </select>
+
+                        <button
+                            type="button"
+                            class="mh-select-trigger"
+                            aria-haspopup="listbox"
+                            aria-expanded="false"
+                        >
+                            <span class="mh-select-trigger-text"></span>
+                            <span class="mh-select-arrow"></span>
+                        </button>
+
+                        <div class="mh-select-menu" role="listbox"></div>
+
+                    </div>
+
+                </div>
+
+                <!-- FROM DATE -->
+                <div class="mh-field">
+
+                    <label for="mh-date-from-display">From Date</label>
+
+                    <div class="mh-calendar-wrapper">
+
+                        <div class="mh-calendar-input">
+
+                            <input
+                                type="text"
+                                id="mh-date-from-display"
+                                class="mh-date-display"
+                                value="<?= $dateFrom !== '' ? maintenanceHistoryEscape(date('d M Y', strtotime($dateFrom))) : '' ?>"
+                                placeholder="Select start date"
+                                readonly
+                                autocomplete="off"
+                                aria-label="Select start date"
                             >
-                                <?= maintenanceHistoryEscape(
-                                    maintenanceHistoryActionLabel($option)
-                                ) ?>
-                            </option>
 
-                        <?php endforeach; ?>
-
-                    </select>
-
-                </div>
-
-                <div class="mh-field">
-
-                    <label for="mh-old-status">
-                        Previous Status
-                    </label>
-
-                    <select name="old_status" id="mh-old-status">
-
-                        <option value="">
-                            All Previous Statuses
-                        </option>
-
-                        <?php foreach ($validStatuses as $value): ?>
-
-                            <option
-                                value="<?= maintenanceHistoryEscape($value) ?>"
-                                <?= $oldStatusFilter === $value ? 'selected' : '' ?>
+                            <input
+                                type="hidden"
+                                id="mh-date-from"
+                                name="date_from"
+                                value="<?= maintenanceHistoryEscape($dateFrom) ?>"
                             >
-                                <?= maintenanceHistoryEscape(
-                                    maintenanceHistoryStatusLabel($value)
-                                ) ?>
-                            </option>
 
-                        <?php endforeach; ?>
+                            <span class="mh-calendar-icon">▦</span>
 
-                    </select>
+                        </div>
+
+                        <div class="mh-calendar-popup" id="mh-calendar-from"></div>
+
+                    </div>
 
                 </div>
 
+                <!-- TO DATE -->
                 <div class="mh-field">
 
-                    <label for="mh-new-status">
-                        New Status
-                    </label>
+                    <label for="mh-date-to-display">To Date</label>
 
-                    <select name="new_status" id="mh-new-status">
+                    <div class="mh-calendar-wrapper">
 
-                        <option value="">
-                            All New Statuses
-                        </option>
+                        <div class="mh-calendar-input">
 
-                        <?php foreach ($validStatuses as $value): ?>
-
-                            <option
-                                value="<?= maintenanceHistoryEscape($value) ?>"
-                                <?= $newStatusFilter === $value ? 'selected' : '' ?>
+                            <input
+                                type="text"
+                                id="mh-date-to-display"
+                                class="mh-date-display"
+                                value="<?= $dateTo !== '' ? maintenanceHistoryEscape(date('d M Y', strtotime($dateTo))) : '' ?>"
+                                placeholder="Select end date"
+                                readonly
+                                autocomplete="off"
+                                aria-label="Select end date"
                             >
-                                <?= maintenanceHistoryEscape(
-                                    maintenanceHistoryStatusLabel($value)
-                                ) ?>
-                            </option>
 
-                        <?php endforeach; ?>
+                            <input
+                                type="hidden"
+                                id="mh-date-to"
+                                name="date_to"
+                                value="<?= maintenanceHistoryEscape($dateTo) ?>"
+                            >
 
-                    </select>
+                            <span class="mh-calendar-icon">▦</span>
 
-                </div>
+                        </div>
 
-                <div class="mh-field">
+                        <div class="mh-calendar-popup" id="mh-calendar-to"></div>
 
-                    <label for="mh-date-from">
-                        From Date
-                    </label>
-
-                    <input
-                        type="date"
-                        id="mh-date-from"
-                        name="date_from"
-                        value="<?= maintenanceHistoryEscape($dateFrom) ?>"
-                    >
-
-                </div>
-
-                <div class="mh-field">
-
-                    <label for="mh-date-to">
-                        To Date
-                    </label>
-
-                    <input
-                        type="date"
-                        id="mh-date-to"
-                        name="date_to"
-                        value="<?= maintenanceHistoryEscape($dateTo) ?>"
-                    >
+                    </div>
 
                 </div>
 
@@ -1518,10 +1840,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
             <div>
                 <h3>Activity Records</h3>
-
-                <p>
-                    Detailed audit trail of maintenance request operations.
-                </p>
+                <p>Detailed audit trail of maintenance request operations.</p>
             </div>
 
             <div class="mh-result-count">
@@ -1537,7 +1856,6 @@ require_once __DIR__ . '/../../includes/header.php';
                 <table class="mh-table">
 
                     <thead>
-
                         <tr>
                             <th>Date & Time</th>
                             <th>Maintenance Request</th>
@@ -1547,7 +1865,6 @@ require_once __DIR__ . '/../../includes/header.php';
                             <th>Activity Details</th>
                             <th>Action</th>
                         </tr>
-
                     </thead>
 
                     <tbody>
@@ -1580,20 +1897,15 @@ require_once __DIR__ . '/../../includes/header.php';
 
                         <tr>
 
-                            <!-- DATE -->
                             <td>
-
                                 <div class="mh-time">
                                     <?= maintenanceHistoryEscape(
                                         maintenanceHistoryDate($activity['created_at'])
                                     ) ?>
                                 </div>
-
                             </td>
 
-                            <!-- REQUEST -->
                             <td>
-
                                 <div class="mh-request-code">
                                     <?= maintenanceHistoryEscape(
                                         $activity['request_code'] ?? '—'
@@ -1609,12 +1921,9 @@ require_once __DIR__ . '/../../includes/header.php';
                                 <div class="mh-subtext">
                                     <?= maintenanceHistoryEscape($location) ?>
                                 </div>
-
                             </td>
 
-                            <!-- STAFF -->
                             <td>
-
                                 <div class="mh-actor">
                                     <?= maintenanceHistoryEscape(
                                         $activity['performed_by_name'] ?? 'System / Unknown'
@@ -1628,12 +1937,9 @@ require_once __DIR__ . '/../../includes/header.php';
                                         )
                                     ) ?>
                                 </div>
-
                             </td>
 
-                            <!-- ACTION -->
                             <td>
-
                                 <span class="mh-action-label">
                                     <?= maintenanceHistoryEscape(
                                         maintenanceHistoryActionLabel(
@@ -1641,10 +1947,8 @@ require_once __DIR__ . '/../../includes/header.php';
                                         )
                                     ) ?>
                                 </span>
-
                             </td>
 
-                            <!-- STATUS -->
                             <td>
 
                                 <?php if ($hasStatusChange): ?>
@@ -1677,7 +1981,6 @@ require_once __DIR__ . '/../../includes/header.php';
 
                             </td>
 
-                            <!-- ACTIVITY DETAILS -->
                             <td>
 
                                 <div class="mh-notes">
@@ -1716,9 +2019,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                                             ) ?>
                                                         </span>
 
-                                                        <span class="mh-change-arrow">
-                                                            →
-                                                        </span>
+                                                        <span class="mh-change-arrow">→</span>
 
                                                         <span class="mh-new-value">
                                                             <?= maintenanceHistoryEscape(
@@ -1746,16 +2047,13 @@ require_once __DIR__ . '/../../includes/header.php';
 
                             </td>
 
-                            <!-- VIEW REQUEST -->
                             <td>
-
                                 <a
                                     href="view.php?id=<?= (int)$activity['maintenance_request_id'] ?>"
                                     class="mh-view"
                                 >
                                     View Request →
                                 </a>
-
                             </td>
 
                         </tr>
@@ -1772,13 +2070,9 @@ require_once __DIR__ . '/../../includes/header.php';
             <div class="mh-pagination">
 
                 <div class="mh-pagination-info">
-
                     Page <?= $page ?> of <?= $totalPages ?>
-
                     &nbsp;·&nbsp;
-
                     <?= number_format($totalRecords) ?> total activities
-
                 </div>
 
                 <?php if ($totalPages > 1): ?>
@@ -1786,9 +2080,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     <div class="mh-page-links">
 
                         <a
-                            href="<?= maintenanceHistoryEscape(
-                                $paginationBase . 'page=1'
-                            ) ?>"
+                            href="<?= maintenanceHistoryEscape($paginationBase . 'page=1') ?>"
                             class="mh-page <?= $page <= 1 ? 'disabled' : '' ?>"
                         >
                             First
@@ -1852,12 +2144,9 @@ require_once __DIR__ . '/../../includes/header.php';
 
         <?php else: ?>
 
-            <!-- EMPTY STATE -->
             <div class="mh-empty">
 
-                <div class="mh-empty-icon">
-                    ⌕
-                </div>
+                <div class="mh-empty-icon">⌕</div>
 
                 <h3>No activity records found</h3>
 
@@ -1878,5 +2167,593 @@ require_once __DIR__ . '/../../includes/header.php';
     </section>
 
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    /* =========================================
+       CUSTOM DROPDOWN SYSTEM
+    ========================================= */
+
+    const customSelects = document.querySelectorAll(
+        '.maintenance-history [data-custom-select]'
+    );
+
+    function closeAllDropdowns(except = null) {
+
+        customSelects.forEach(function (wrapper) {
+
+            if (wrapper === except) {
+                return;
+            }
+
+            wrapper.classList.remove('open');
+
+            const trigger = wrapper.querySelector('.mh-select-trigger');
+
+            if (trigger) {
+                trigger.setAttribute('aria-expanded', 'false');
+            }
+
+        });
+
+    }
+
+    function initialiseCustomSelect(wrapper) {
+
+        const nativeSelect = wrapper.querySelector('select');
+        const trigger = wrapper.querySelector('.mh-select-trigger');
+        const triggerText = wrapper.querySelector('.mh-select-trigger-text');
+        const menu = wrapper.querySelector('.mh-select-menu');
+
+        if (!nativeSelect || !trigger || !triggerText || !menu) {
+            return;
+        }
+
+        function renderOptions() {
+
+            menu.innerHTML = '';
+
+            Array.from(nativeSelect.options).forEach(function (option, index) {
+
+                const optionButton = document.createElement('button');
+
+                optionButton.type = 'button';
+                optionButton.className = 'mh-select-option';
+                optionButton.setAttribute('role', 'option');
+                optionButton.dataset.value = option.value;
+                optionButton.textContent = option.textContent.trim();
+
+                const isSelected = nativeSelect.selectedIndex === index;
+
+                if (isSelected) {
+                    optionButton.classList.add('selected');
+                    optionButton.setAttribute('aria-selected', 'true');
+                } else {
+                    optionButton.setAttribute('aria-selected', 'false');
+                }
+
+                optionButton.addEventListener('click', function () {
+
+                    nativeSelect.selectedIndex = index;
+
+                    nativeSelect.dispatchEvent(
+                        new Event('change', { bubbles: true })
+                    );
+
+                    updateSelectedOption();
+                    closeAllDropdowns();
+
+                    trigger.focus();
+
+                });
+
+                menu.appendChild(optionButton);
+
+            });
+
+        }
+
+        function updateSelectedOption() {
+
+            const selectedOption = nativeSelect.options[
+                nativeSelect.selectedIndex
+            ];
+
+            triggerText.textContent = selectedOption
+                ? selectedOption.textContent.trim()
+                : '';
+
+            menu.querySelectorAll('.mh-select-option').forEach(function (item) {
+
+                const selected = item.dataset.value === nativeSelect.value;
+
+                item.classList.toggle('selected', selected);
+                item.setAttribute(
+                    'aria-selected',
+                    selected ? 'true' : 'false'
+                );
+
+            });
+
+        }
+
+        trigger.addEventListener('click', function () {
+
+            const isOpen = wrapper.classList.contains('open');
+
+            closeAllDropdowns();
+
+            if (!isOpen) {
+
+                wrapper.classList.add('open');
+                trigger.setAttribute('aria-expanded', 'true');
+
+                const selectedOption = menu.querySelector(
+                    '.mh-select-option.selected'
+                );
+
+                if (selectedOption) {
+                    selectedOption.scrollIntoView({
+                        block: 'nearest'
+                    });
+                }
+
+            }
+
+        });
+
+        trigger.addEventListener('keydown', function (event) {
+
+            if (
+                event.key === 'Enter' ||
+                event.key === ' ' ||
+                event.key === 'ArrowDown'
+            ) {
+                event.preventDefault();
+
+                if (!wrapper.classList.contains('open')) {
+                    trigger.click();
+                }
+
+                const firstOption = menu.querySelector(
+                    '.mh-select-option'
+                );
+
+                if (firstOption) {
+                    firstOption.focus();
+                }
+            }
+
+        });
+
+        menu.addEventListener('keydown', function (event) {
+
+            const options = Array.from(
+                menu.querySelectorAll('.mh-select-option')
+            );
+
+            const currentIndex = options.indexOf(document.activeElement);
+
+            if (event.key === 'ArrowDown') {
+
+                event.preventDefault();
+
+                const next = options[
+                    Math.min(currentIndex + 1, options.length - 1)
+                ];
+
+                if (next) {
+                    next.focus();
+                }
+
+            } else if (event.key === 'ArrowUp') {
+
+                event.preventDefault();
+
+                const previous = options[
+                    Math.max(currentIndex - 1, 0)
+                ];
+
+                if (previous) {
+                    previous.focus();
+                }
+
+            } else if (event.key === 'Escape') {
+
+                closeAllDropdowns();
+                trigger.focus();
+
+            } else if (event.key === 'Tab') {
+
+                closeAllDropdowns();
+
+            }
+
+        });
+
+        nativeSelect.addEventListener('change', function () {
+            updateSelectedOption();
+        });
+
+        renderOptions();
+        updateSelectedOption();
+
+    }
+
+    customSelects.forEach(initialiseCustomSelect);
+
+    document.addEventListener('click', function (event) {
+
+        if (!event.target.closest('[data-custom-select]')) {
+            closeAllDropdowns();
+        }
+
+    });
+
+    document.addEventListener('keydown', function (event) {
+
+        if (event.key === 'Escape') {
+            closeAllDropdowns();
+        }
+
+    });
+
+    /* =========================================
+       CUSTOM CALENDAR
+    ========================================= */
+
+    const monthNames = [
+        'January', 'February', 'March', 'April',
+        'May', 'June', 'July', 'August',
+        'September', 'October', 'November', 'December'
+    ];
+
+    const weekdayNames = [
+        'Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'
+    ];
+
+    function padNumber(number) {
+        return String(number).padStart(2, '0');
+    }
+
+    function parseISODate(value) {
+
+        if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+            return null;
+        }
+
+        const parts = value.split('-').map(Number);
+
+        const date = new Date(
+            parts[0],
+            parts[1] - 1,
+            parts[2]
+        );
+
+        if (
+            date.getFullYear() !== parts[0] ||
+            date.getMonth() !== parts[1] - 1 ||
+            date.getDate() !== parts[2]
+        ) {
+            return null;
+        }
+
+        return date;
+    }
+
+    function formatISODate(date) {
+
+        return (
+            date.getFullYear() + '-' +
+            padNumber(date.getMonth() + 1) + '-' +
+            padNumber(date.getDate())
+        );
+
+    }
+
+    function formatDisplayDate(date) {
+
+        return (
+            padNumber(date.getDate()) + ' ' +
+            monthNames[date.getMonth()].substring(0, 3) + ' ' +
+            date.getFullYear()
+        );
+
+    }
+
+    function createCalendar(config) {
+
+        const displayInput = document.getElementById(config.displayId);
+        const hiddenInput = document.getElementById(config.hiddenId);
+        const popup = document.getElementById(config.popupId);
+
+        if (!displayInput || !hiddenInput || !popup) {
+            return;
+        }
+
+        const today = new Date();
+
+        let selectedDate = parseISODate(hiddenInput.value);
+
+        let visibleMonth = selectedDate
+            ? new Date(
+                selectedDate.getFullYear(),
+                selectedDate.getMonth(),
+                1
+            )
+            : new Date(
+                today.getFullYear(),
+                today.getMonth(),
+                1
+            );
+
+        function closeCalendar() {
+            popup.classList.remove('active');
+            displayInput.setAttribute('aria-expanded', 'false');
+        }
+
+        function renderCalendar() {
+
+            const year = visibleMonth.getFullYear();
+            const month = visibleMonth.getMonth();
+
+            const firstDay = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+            let html = '';
+
+            html += '<div class="mh-calendar-header">';
+            html += '<button type="button" class="mh-calendar-nav" data-calendar-nav="prev" aria-label="Previous month">‹</button>';
+            html += '<div class="mh-calendar-month">';
+            html += monthNames[month] + ' ' + year;
+            html += '</div>';
+            html += '<button type="button" class="mh-calendar-nav" data-calendar-nav="next" aria-label="Next month">›</button>';
+            html += '</div>';
+
+            html += '<div class="mh-calendar-weekdays">';
+
+            weekdayNames.forEach(function (day) {
+                html += '<span>' + day + '</span>';
+            });
+
+            html += '</div>';
+
+            html += '<div class="mh-calendar-days">';
+
+            for (let i = 0; i < firstDay; i++) {
+                html += '<span></span>';
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+
+                const currentDate = new Date(year, month, day);
+                const isoValue = formatISODate(currentDate);
+
+                const isSelected = selectedDate &&
+                    formatISODate(selectedDate) === isoValue;
+
+                const isToday =
+                    today.getFullYear() === year &&
+                    today.getMonth() === month &&
+                    today.getDate() === day;
+
+                let classes = 'mh-calendar-day';
+
+                if (isSelected) {
+                    classes += ' selected';
+                }
+
+                if (isToday) {
+                    classes += ' today';
+                }
+
+                html += `
+                    <button
+                        type="button"
+                        class="${classes}"
+                        data-calendar-date="${isoValue}"
+                        aria-label="${day} ${monthNames[month]} ${year}"
+                        ${isSelected ? 'aria-pressed="true"' : ''}
+                    >${day}</button>
+                `;
+
+            }
+
+            html += '</div>';
+
+            html += '<div class="mh-calendar-footer">';
+            html += '<button type="button" data-calendar-action="today">Today</button>';
+            html += '<button type="button" data-calendar-action="clear">Clear date</button>';
+            html += '</div>';
+
+            popup.innerHTML = html;
+
+        }
+
+        function openCalendar() {
+
+            closeAllDropdowns();
+
+            document.querySelectorAll('.mh-calendar-popup.active').forEach(
+                function (otherPopup) {
+                    otherPopup.classList.remove('active');
+                }
+            );
+
+            popup.classList.add('active');
+            displayInput.setAttribute('aria-expanded', 'true');
+
+            renderCalendar();
+
+        }
+
+        displayInput.addEventListener('click', function () {
+
+            if (popup.classList.contains('active')) {
+                closeCalendar();
+            } else {
+                openCalendar();
+            }
+
+        });
+
+        displayInput.addEventListener('keydown', function (event) {
+
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                openCalendar();
+            }
+
+            if (event.key === 'Escape') {
+                closeCalendar();
+            }
+
+        });
+
+        popup.addEventListener('click', function (event) {
+
+            const navButton = event.target.closest('[data-calendar-nav]');
+
+            if (navButton) {
+
+                const direction = navButton.dataset.calendarNav;
+
+                visibleMonth = new Date(
+                    visibleMonth.getFullYear(),
+                    visibleMonth.getMonth() + (
+                        direction === 'next' ? 1 : -1
+                    ),
+                    1
+                );
+
+                renderCalendar();
+                return;
+
+            }
+
+            const dateButton = event.target.closest('[data-calendar-date]');
+
+            if (dateButton) {
+
+                const selected = parseISODate(
+                    dateButton.dataset.calendarDate
+                );
+
+                if (!selected) {
+                    return;
+                }
+
+                selectedDate = selected;
+
+                hiddenInput.value = formatISODate(selected);
+                displayInput.value = formatDisplayDate(selected);
+
+                hiddenInput.dispatchEvent(
+                    new Event('change', { bubbles: true })
+                );
+
+                closeCalendar();
+                return;
+
+            }
+
+            const actionButton = event.target.closest(
+                '[data-calendar-action]'
+            );
+
+            if (actionButton) {
+
+                const action = actionButton.dataset.calendarAction;
+
+                if (action === 'today') {
+
+                    selectedDate = new Date(
+                        today.getFullYear(),
+                        today.getMonth(),
+                        today.getDate()
+                    );
+
+                    hiddenInput.value = formatISODate(selectedDate);
+                    displayInput.value = formatDisplayDate(selectedDate);
+
+                } else if (action === 'clear') {
+
+                    selectedDate = null;
+                    hiddenInput.value = '';
+                    displayInput.value = '';
+
+                }
+
+                hiddenInput.dispatchEvent(
+                    new Event('change', { bubbles: true })
+                );
+
+                closeCalendar();
+
+            }
+
+        });
+
+        document.addEventListener('click', function (event) {
+
+            if (
+                !popup.contains(event.target) &&
+                !displayInput.contains(event.target)
+            ) {
+                closeCalendar();
+            }
+
+        });
+
+    }
+
+    createCalendar({
+        displayId: 'mh-date-from-display',
+        hiddenId: 'mh-date-from',
+        popupId: 'mh-calendar-from'
+    });
+
+    createCalendar({
+        displayId: 'mh-date-to-display',
+        hiddenId: 'mh-date-to',
+        popupId: 'mh-calendar-to'
+    });
+
+    /* =========================================
+       DATE RANGE VALIDATION
+    ========================================= */
+
+    const filterForm = document.querySelector(
+        '.maintenance-history form[method="GET"]'
+    );
+
+    if (filterForm) {
+
+        filterForm.addEventListener('submit', function (event) {
+
+            const fromInput = document.getElementById('mh-date-from');
+            const toInput = document.getElementById('mh-date-to');
+
+            if (
+                fromInput.value &&
+                toInput.value &&
+                fromInput.value > toInput.value
+            ) {
+
+                event.preventDefault();
+
+                alert('To Date cannot be earlier than From Date.');
+
+                document.getElementById('mh-date-to-display').focus();
+
+            }
+
+        });
+
+    }
+
+});
+</script>
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

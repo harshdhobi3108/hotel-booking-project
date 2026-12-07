@@ -1,4 +1,3 @@
-
 <?php
 date_default_timezone_set('Asia/Kolkata');
 
@@ -174,12 +173,7 @@ if (!$summaryStmt) {
     die('Unable to prepare expense summary query.');
 }
 
-$summaryStmt->bind_param(
-    'ss',
-    $startDate,
-    $endDate
-);
-
+$summaryStmt->bind_param('ss', $startDate, $endDate);
 $summaryStmt->execute();
 
 $summaryResult = $summaryStmt->get_result();
@@ -244,7 +238,6 @@ $countStmt->bind_param(
 $countStmt->execute();
 
 $countResult = $countStmt->get_result();
-
 $countRow = $countResult->fetch_assoc();
 
 $totalRecords = (int)($countRow['total_records'] ?? 0);
@@ -345,6 +338,12 @@ $queryParams = [
 require_once __DIR__ . '/../../includes/header.php';
 ?>
 
+<!-- Flatpickr calendar stylesheet -->
+<link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css"
+>
+
 <style>
 /* =========================================================
    HOTEL LUX - PREMIUM EXPENSE MANAGEMENT
@@ -412,7 +411,7 @@ require_once __DIR__ . '/../../includes/header.php';
     font-size: 28px;
     line-height: 1.25;
     font-weight: 800;
-    letter-spacing: -0.9px;
+    letter-spacing: -.9px;
 }
 
 .ex-header-description {
@@ -637,7 +636,7 @@ require_once __DIR__ . '/../../includes/header.php';
 /* MAIN PANEL */
 
 .ex-panel {
-    overflow: hidden;
+    overflow: visible;
     background: #fff;
     border: 1px solid var(--ex-border);
     border-radius: 13px;
@@ -710,10 +709,13 @@ require_once __DIR__ . '/../../includes/header.php';
     padding: 18px 22px;
     background: #fbfbfd;
     border-bottom: 1px solid #edf0f4;
+    position: relative;
+    z-index: 5;
 }
 
 .ex-field {
     min-width: 0;
+    position: relative;
 }
 
 .ex-field label {
@@ -728,8 +730,8 @@ require_once __DIR__ . '/../../includes/header.php';
 .ex-field select {
     display: block;
     width: 100%;
-    height: 39px;
-    padding: 0 10px;
+    height: 40px;
+    padding: 0 11px;
     outline: none;
     border: 1px solid #e3e6ed;
     border-radius: 7px;
@@ -750,6 +752,145 @@ require_once __DIR__ . '/../../includes/header.php';
     box-shadow: 0 0 0 3px rgba(105, 87, 200, .09);
 }
 
+/* Hide original select but keep it inside the form for submission */
+
+.ex-native-select {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+/* CUSTOM DROPDOWN */
+
+.ex-custom-select {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+.ex-custom-select-trigger {
+    width: 100%;
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 11px;
+    border: 1px solid #e3e6ed;
+    border-radius: 7px;
+    background: #fff;
+    color: #354156;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .2s, box-shadow .2s, background .2s;
+}
+
+.ex-custom-select-trigger:hover {
+    border-color: #cfc7f5;
+}
+
+.ex-custom-select.is-open .ex-custom-select-trigger,
+.ex-custom-select-trigger:focus-visible {
+    outline: none;
+    border-color: #9b8de0;
+    box-shadow: 0 0 0 3px rgba(105, 87, 200, .09);
+}
+
+.ex-custom-select-trigger-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ex-custom-select-trigger i {
+    flex-shrink: 0;
+    color: #8c96a7;
+    font-size: 10px;
+    transition: transform .2s ease;
+}
+
+.ex-custom-select.is-open .ex-custom-select-trigger i {
+    transform: rotate(180deg);
+}
+
+.ex-custom-select-menu {
+    position: absolute;
+    top: calc(100% + 7px);
+    left: 0;
+    right: 0;
+    z-index: 10050;
+    display: none;
+    max-height: 250px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 5px;
+    border: 1px solid #e8e5f1;
+    border-radius: 9px;
+    background: #fff;
+    box-shadow: 0 12px 32px rgba(35, 30, 70, .15);
+}
+
+.ex-custom-select.is-open .ex-custom-select-menu {
+    display: block;
+}
+
+.ex-custom-select-option {
+    width: 100%;
+    min-height: 37px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #596477;
+    font-family: inherit;
+    font-size: 11px;
+    text-align: left;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+}
+
+.ex-custom-select-option:hover,
+.ex-custom-select-option.is-highlighted {
+    background: #f5f3ff;
+    color: #5e4db8;
+}
+
+.ex-custom-select-option.is-selected {
+    background: #f0edff;
+    color: #5d4bb9;
+    font-weight: 750;
+}
+
+.ex-custom-select-option i {
+    color: #6957c8;
+    font-size: 10px;
+}
+
+.ex-custom-select-menu::-webkit-scrollbar {
+    width: 5px;
+}
+
+.ex-custom-select-menu::-webkit-scrollbar-thumb {
+    background: #d8d3e9;
+    border-radius: 10px;
+}
+
 .ex-filter-actions {
     display: flex;
     align-items: center;
@@ -757,7 +898,7 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .ex-filter-btn {
-    height: 39px;
+    height: 40px;
     padding: 0 14px;
     border: 1px solid var(--ex-primary);
     border-radius: 7px;
@@ -767,6 +908,7 @@ require_once __DIR__ . '/../../includes/header.php';
     font-size: 11px;
     font-weight: 700;
     cursor: pointer;
+    white-space: nowrap;
     transition: .2s ease;
 }
 
@@ -776,8 +918,8 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .ex-reset-btn {
-    width: 39px;
-    height: 39px;
+    width: 40px;
+    height: 40px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -796,11 +938,115 @@ require_once __DIR__ . '/../../includes/header.php';
     background: #f5f3ff;
 }
 
+/* DATE INPUT */
+
+.ex-date-input {
+    cursor: pointer;
+    background: #fff !important;
+    padding-right: 32px !important;
+}
+
+.ex-date-field {
+    position: relative;
+}
+
+.ex-date-field::after {
+    content: "\f073";
+    position: absolute;
+    right: 12px;
+    bottom: 13px;
+    color: #8c82c5;
+    font-family: "Font Awesome 6 Free";
+    font-weight: 400;
+    font-size: 12px;
+    pointer-events: none;
+}
+
+/* FLATPICKR CALENDAR */
+
+.flatpickr-calendar {
+    z-index: 1000000 !important;
+    width: 307px;
+    max-width: calc(100vw - 20px);
+    box-sizing: border-box;
+    font-family: inherit;
+    border: 1px solid #e9e5f2 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 14px 38px rgba(35, 30, 70, .18) !important;
+    overflow: hidden;
+}
+
+.flatpickr-calendar.open {
+    z-index: 1000000 !important;
+}
+
+.flatpickr-months {
+    padding-top: 5px;
+}
+
+.flatpickr-current-month {
+    font-size: 14px !important;
+    font-weight: 750 !important;
+}
+
+.flatpickr-weekdays {
+    background: #f8f7fc !important;
+}
+
+span.flatpickr-weekday {
+    background: #f8f7fc !important;
+    color: #7d8495 !important;
+    font-size: 10px !important;
+    font-weight: 750 !important;
+}
+
+.flatpickr-day {
+    max-width: 36px;
+    height: 36px;
+    line-height: 36px;
+    border-radius: 8px !important;
+    color: #465267;
+    font-size: 11px;
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange,
+.flatpickr-day.selected:hover {
+    background: #6957c8 !important;
+    border-color: #6957c8 !important;
+    color: #fff !important;
+}
+
+.flatpickr-day.today {
+    border-color: #8b80bd !important;
+}
+
+.flatpickr-day:hover {
+    background: #f1eef9 !important;
+    border-color: #f1eef9 !important;
+}
+
+.flatpickr-prev-month,
+.flatpickr-next-month {
+    fill: #6957c8 !important;
+}
+
+.flatpickr-months .flatpickr-month {
+    height: 43px;
+}
+
+.flatpickr-months .flatpickr-prev-month,
+.flatpickr-months .flatpickr-next-month {
+    top: 7px;
+}
+
 /* TABLE */
 
 .ex-table-wrap {
     width: 100%;
     overflow-x: auto;
+    border-radius: 0 0 13px 13px;
 }
 
 .ex-table {
@@ -1188,6 +1434,29 @@ require_once __DIR__ . '/../../includes/header.php';
     .ex-pagination {
         padding: 15px;
     }
+
+    .ex-custom-select-trigger {
+        min-height: 44px;
+    }
+
+    .ex-field input,
+    .ex-field select {
+        min-height: 44px;
+    }
+
+    .ex-filter-btn,
+    .ex-reset-btn {
+        height: 44px;
+    }
+
+    .ex-custom-select-menu {
+        max-height: 220px;
+    }
+
+    .flatpickr-calendar {
+        width: min(307px, calc(100vw - 20px)) !important;
+        max-width: calc(100vw - 20px) !important;
+    }
 }
 
 @media (max-width: 420px) {
@@ -1410,7 +1679,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
         <!-- FILTERS -->
 
-        <form method="GET" class="ex-filters">
+        <form method="GET" class="ex-filters" id="expenseFilterForm">
 
             <div class="ex-field ex-field-search">
                 <label for="expense-search">Search Expenses</label>
@@ -1463,25 +1732,33 @@ require_once __DIR__ . '/../../includes/header.php';
                 </select>
             </div>
 
-            <div class="ex-field">
+            <div class="ex-field ex-date-field">
                 <label for="expense-start-date">From Date</label>
 
                 <input
-                    type="date"
+                    type="text"
+                    class="ex-date-input"
                     id="expense-start-date"
                     name="start_date"
                     value="<?= expenseEscape($startDate); ?>"
+                    placeholder="Select start date"
+                    autocomplete="off"
+                    required
                 >
             </div>
 
-            <div class="ex-field">
+            <div class="ex-field ex-date-field">
                 <label for="expense-end-date">To Date</label>
 
                 <input
-                    type="date"
+                    type="text"
+                    class="ex-date-input"
                     id="expense-end-date"
                     name="end_date"
                     value="<?= expenseEscape($endDate); ?>"
+                    placeholder="Select end date"
+                    autocomplete="off"
+                    required
                 >
             </div>
 
@@ -1759,6 +2036,426 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <?php
 $listStmt->close();
+?>
 
+<!-- Flatpickr calendar script -->
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    /* =====================================================
+       CUSTOM DROPDOWNS
+    ===================================================== */
+
+    const nativeSelects = [
+        document.getElementById('expense-category'),
+        document.getElementById('expense-status')
+    ].filter(Boolean);
+
+    const customDropdowns = [];
+
+    function closeAllDropdowns(exceptDropdown = null) {
+        customDropdowns.forEach(function (dropdown) {
+            if (dropdown !== exceptDropdown) {
+                dropdown.close();
+            }
+        });
+    }
+
+    function createCustomDropdown(selectElement) {
+
+        if (!selectElement || selectElement.dataset.customized === 'true') {
+            return;
+        }
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'ex-custom-select';
+
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'ex-custom-select-trigger';
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+
+        const triggerText = document.createElement('span');
+        triggerText.className = 'ex-custom-select-trigger-text';
+
+        const arrow = document.createElement('i');
+        arrow.className = 'fa-solid fa-chevron-down';
+
+        trigger.appendChild(triggerText);
+        trigger.appendChild(arrow);
+
+        const menu = document.createElement('div');
+        menu.className = 'ex-custom-select-menu';
+        menu.setAttribute('role', 'listbox');
+
+        selectElement.classList.add('ex-native-select');
+        selectElement.setAttribute('aria-hidden', 'true');
+        selectElement.tabIndex = -1;
+        selectElement.dataset.customized = 'true';
+
+        selectElement.parentNode.insertBefore(wrapper, selectElement.nextSibling);
+
+        wrapper.appendChild(trigger);
+        wrapper.appendChild(menu);
+
+        let optionButtons = [];
+        let highlightedIndex = -1;
+
+        function getSelectedIndex() {
+            return Math.max(0, selectElement.selectedIndex);
+        }
+
+        function updateTrigger() {
+            const selectedOption = selectElement.options[selectElement.selectedIndex];
+
+            triggerText.textContent = selectedOption
+                ? selectedOption.textContent.trim()
+                : 'Select an option';
+
+            optionButtons.forEach(function (button, index) {
+                const isSelected = index === selectElement.selectedIndex;
+
+                button.classList.toggle('is-selected', isSelected);
+                button.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+
+                const checkIcon = button.querySelector('i');
+
+                if (checkIcon) {
+                    checkIcon.remove();
+                }
+
+                if (isSelected) {
+                    const icon = document.createElement('i');
+                    icon.className = 'fa-solid fa-check';
+                    button.appendChild(icon);
+                }
+            });
+        }
+
+        function buildOptions() {
+            menu.innerHTML = '';
+            optionButtons = [];
+
+            Array.from(selectElement.options).forEach(function (option, index) {
+
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'ex-custom-select-option';
+                button.setAttribute('role', 'option');
+                button.dataset.index = String(index);
+                button.textContent = option.textContent.trim();
+
+                if (option.disabled) {
+                    button.disabled = true;
+                }
+
+                button.addEventListener('click', function () {
+                    if (option.disabled) {
+                        return;
+                    }
+
+                    selectElement.selectedIndex = index;
+
+                    selectElement.dispatchEvent(
+                        new Event('change', { bubbles: true })
+                    );
+
+                    updateTrigger();
+                    close();
+                    trigger.focus();
+                });
+
+                menu.appendChild(button);
+                optionButtons.push(button);
+            });
+
+            updateTrigger();
+        }
+
+        function highlightOption(index) {
+            const enabledIndexes = optionButtons
+                .map(function (button, i) {
+                    return button.disabled ? -1 : i;
+                })
+                .filter(function (i) {
+                    return i !== -1;
+                });
+
+            if (!enabledIndexes.length) {
+                return;
+            }
+
+            if (index < 0) {
+                index = enabledIndexes[enabledIndexes.length - 1];
+            }
+
+            if (index >= optionButtons.length) {
+                index = enabledIndexes[0];
+            }
+
+            if (optionButtons[index] && optionButtons[index].disabled) {
+                const next = enabledIndexes.find(function (i) {
+                    return i > index;
+                });
+
+                index = next !== undefined ? next : enabledIndexes[0];
+            }
+
+            highlightedIndex = index;
+
+            optionButtons.forEach(function (button, i) {
+                button.classList.toggle('is-highlighted', i === highlightedIndex);
+            });
+
+            if (optionButtons[highlightedIndex]) {
+                optionButtons[highlightedIndex].scrollIntoView({
+                    block: 'nearest'
+                });
+            }
+        }
+
+        function open() {
+            closeAllDropdowns(api);
+
+            wrapper.classList.add('is-open');
+            trigger.setAttribute('aria-expanded', 'true');
+
+            highlightedIndex = getSelectedIndex();
+            highlightOption(highlightedIndex);
+        }
+
+        function close() {
+            wrapper.classList.remove('is-open');
+            trigger.setAttribute('aria-expanded', 'false');
+
+            optionButtons.forEach(function (button) {
+                button.classList.remove('is-highlighted');
+            });
+        }
+
+        trigger.addEventListener('click', function () {
+            if (wrapper.classList.contains('is-open')) {
+                close();
+            } else {
+                open();
+            }
+        });
+
+        trigger.addEventListener('keydown', function (event) {
+
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+
+                if (!wrapper.classList.contains('is-open')) {
+                    open();
+                }
+
+                highlightOption(
+                    getSelectedIndex() + (event.key === 'ArrowDown' ? 1 : -1)
+                );
+            }
+
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+
+                if (!wrapper.classList.contains('is-open')) {
+                    open();
+                } else if (optionButtons[highlightedIndex]) {
+                    optionButtons[highlightedIndex].click();
+                }
+            }
+
+            if (event.key === 'Escape') {
+                close();
+            }
+
+            if (event.key === 'Home' && wrapper.classList.contains('is-open')) {
+                event.preventDefault();
+                highlightOption(0);
+            }
+
+            if (event.key === 'End' && wrapper.classList.contains('is-open')) {
+                event.preventDefault();
+                highlightOption(optionButtons.length - 1);
+            }
+        });
+
+        menu.addEventListener('keydown', function (event) {
+
+            if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                highlightOption(highlightedIndex + 1);
+            }
+
+            if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                highlightOption(highlightedIndex - 1);
+            }
+
+            if (event.key === 'Enter' && optionButtons[highlightedIndex]) {
+                event.preventDefault();
+                optionButtons[highlightedIndex].click();
+            }
+
+            if (event.key === 'Escape') {
+                close();
+                trigger.focus();
+            }
+        });
+
+        selectElement.addEventListener('change', updateTrigger);
+
+        buildOptions();
+
+        const api = {
+            wrapper: wrapper,
+            close: close
+        };
+
+        customDropdowns.push(api);
+    }
+
+    nativeSelects.forEach(createCustomDropdown);
+
+    document.addEventListener('click', function (event) {
+        customDropdowns.forEach(function (dropdown) {
+            if (!dropdown.wrapper.contains(event.target)) {
+                dropdown.close();
+            }
+        });
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+            closeAllDropdowns();
+        }
+    });
+
+    /* =====================================================
+       FLATPICKR DATE PICKERS
+    ===================================================== */
+
+    const startDateInput = document.getElementById('expense-start-date');
+    const endDateInput = document.getElementById('expense-end-date');
+
+    if (typeof flatpickr === 'function') {
+
+        let endPicker = null;
+
+        const startPicker = flatpickr(startDateInput, {
+            dateFormat: 'Y-m-d',
+            altInput: true,
+            altFormat: 'd M Y',
+            altInputClass: 'ex-date-input',
+            allowInput: false,
+            clickOpens: true,
+            disableMobile: true,
+            appendTo: document.body,
+            position: 'auto',
+            monthSelectorType: 'static',
+            animate: true,
+            onReady: function (selectedDates, dateStr, instance) {
+                if (instance.altInput) {
+                    instance.altInput.setAttribute('placeholder', 'Select start date');
+                    instance.altInput.setAttribute('readonly', 'readonly');
+                    instance.altInput.setAttribute('aria-label', 'From Date');
+                }
+            },
+            onChange: function (selectedDates) {
+                if (selectedDates.length && endPicker) {
+                    endPicker.set('minDate', selectedDates[0]);
+
+                    if (
+                        endPicker.selectedDates.length &&
+                        endPicker.selectedDates[0] < selectedDates[0]
+                    ) {
+                        endPicker.setDate(selectedDates[0], true);
+                    }
+                }
+            }
+        });
+
+        endPicker = flatpickr(endDateInput, {
+            dateFormat: 'Y-m-d',
+            altInput: true,
+            altFormat: 'd M Y',
+            altInputClass: 'ex-date-input',
+            allowInput: false,
+            clickOpens: true,
+            disableMobile: true,
+            appendTo: document.body,
+            position: 'auto',
+            monthSelectorType: 'static',
+            animate: true,
+            onReady: function (selectedDates, dateStr, instance) {
+                if (instance.altInput) {
+                    instance.altInput.setAttribute('placeholder', 'Select end date');
+                    instance.altInput.setAttribute('readonly', 'readonly');
+                    instance.altInput.setAttribute('aria-label', 'To Date');
+                }
+
+                if (startPicker.selectedDates.length) {
+                    instance.set('minDate', startPicker.selectedDates[0]);
+                }
+            },
+            onChange: function (selectedDates) {
+                if (selectedDates.length && startPicker.selectedDates.length) {
+                    if (selectedDates[0] < startPicker.selectedDates[0]) {
+                        startPicker.setDate(selectedDates[0], true);
+                    }
+                }
+            }
+        });
+
+    } else {
+
+        /*
+         * Fallback if Flatpickr CDN cannot load.
+         * Browser's native date picker remains available.
+         */
+
+        if (startDateInput) {
+            startDateInput.type = 'date';
+        }
+
+        if (endDateInput) {
+            endDateInput.type = 'date';
+        }
+
+    }
+
+    /* =====================================================
+       DATE RANGE VALIDATION
+    ===================================================== */
+
+    const filterForm = document.getElementById('expenseFilterForm');
+
+    if (filterForm) {
+        filterForm.addEventListener('submit', function (event) {
+
+            const startValue = startDateInput.value;
+            const endValue = endDateInput.value;
+
+            if (startValue && endValue && startValue > endValue) {
+                event.preventDefault();
+
+                alert('The From Date cannot be later than the To Date.');
+
+                if (startDateInput._flatpickr) {
+                    startDateInput._flatpickr.open();
+                } else {
+                    startDateInput.focus();
+                }
+            }
+        });
+    }
+
+});
+</script>
+
+<?php
 require_once __DIR__ . '/../../includes/footer.php';
 ?>

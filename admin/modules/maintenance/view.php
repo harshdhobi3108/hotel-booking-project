@@ -128,11 +128,6 @@ function maintenanceViewPriorityLabel($priority): string
     return $labels[$priority] ?? ucfirst($priority);
 }
 
-/**
- * Normalize category values from the database.
- *
- * Supports canonical values and older category labels.
- */
 function maintenanceViewCategoryLabel($category): string
 {
     $category = strtolower(trim((string)$category));
@@ -154,8 +149,6 @@ function maintenanceViewCategoryLabel($category): string
         'safety_security'  => 'Safety & Security',
         'civil_structural' => 'Civil & Structural',
         'other'            => 'Other',
-
-        // Legacy category compatibility.
         'structural'       => 'Structural',
         'cleaning'         => 'Cleaning'
     ];
@@ -278,12 +271,6 @@ if (!$requestId || $requestId < 1) {
 /* =========================================
    FETCH REQUEST
 ========================================= */
-
-/*
- * Managers can view all maintenance requests.
- * Other permitted staff can only view requests
- * assigned to their own account.
- */
 
 $sql = "
     SELECT
@@ -538,12 +525,6 @@ $isOverdue = (
     $dueTimestamp < time()
 );
 
-/*
- * Determine the location using both scope and room_id.
- * This also handles older records where scope may be
- * missing or inconsistent.
- */
-
 $requestScope = strtolower(
     trim((string)($request['scope'] ?? ''))
 );
@@ -576,11 +557,6 @@ $categoryLabel = maintenanceViewCategoryLabel(
 /* =========================================
    PERMISSIONS
 ========================================= */
-
-/*
- * Managers can update all requests.
- * Housekeeping can update only their own assigned requests.
- */
 
 $canUpdateStatus = (
     $canUpdatePermission &&
@@ -746,17 +722,8 @@ require_once __DIR__ . '/../../includes/header.php';
     border-radius:17px;
     color:#fff;
     background:
-        radial-gradient(
-            circle at 88% 15%,
-            rgba(151,132,255,.25),
-            transparent 32%
-        ),
-        linear-gradient(
-            115deg,
-            #25243f 0%,
-            #39315f 58%,
-            #50438a 100%
-        );
+        radial-gradient(circle at 88% 15%,rgba(151,132,255,.25),transparent 32%),
+        linear-gradient(115deg,#25243f 0%,#39315f 58%,#50438a 100%);
     box-shadow:0 12px 30px rgba(37,35,75,.13);
 }
 
@@ -770,9 +737,7 @@ require_once __DIR__ . '/../../includes/header.php';
     border-radius:50%;
     right:-65px;
     bottom:-125px;
-    box-shadow:
-        0 0 0 25px rgba(255,255,255,.025),
-        0 0 0 50px rgba(255,255,255,.02);
+    box-shadow:0 0 0 25px rgba(255,255,255,.025),0 0 0 50px rgba(255,255,255,.02);
 }
 
 .mv-hero-content {
@@ -946,55 +911,17 @@ require_once __DIR__ . '/../../includes/header.php';
     font-weight:800;
 }
 
-.status-open {
-    background:#edf2ff;
-    color:#4666bd;
-}
+.status-open {background:#edf2ff;color:#4666bd;}
+.status-assigned {background:#f0edff;color:#6850bf;}
+.status-in_progress {background:#e7f4ff;color:#1975b5;}
+.status-on_hold {background:#fff4df;color:#a46c0b;}
+.status-completed {background:#e5f7ed;color:#258452;}
+.status-cancelled {background:#f1f1f4;color:#777987;}
 
-.status-assigned {
-    background:#f0edff;
-    color:#6850bf;
-}
-
-.status-in_progress {
-    background:#e7f4ff;
-    color:#1975b5;
-}
-
-.status-on_hold {
-    background:#fff4df;
-    color:#a46c0b;
-}
-
-.status-completed {
-    background:#e5f7ed;
-    color:#258452;
-}
-
-.status-cancelled {
-    background:#f1f1f4;
-    color:#777987;
-}
-
-.priority-low {
-    background:#edf7f0;
-    color:#42865c;
-}
-
-.priority-medium {
-    background:#edf2ff;
-    color:#4c65ae;
-}
-
-.priority-high {
-    background:#fff0e4;
-    color:#c26b22;
-}
-
-.priority-urgent {
-    background:#ffe8e8;
-    color:#c63838;
-}
+.priority-low {background:#edf7f0;color:#42865c;}
+.priority-medium {background:#edf2ff;color:#4c65ae;}
+.priority-high {background:#fff0e4;color:#c26b22;}
+.priority-urgent {background:#ffe8e8;color:#c63838;}
 
 .mv-staff {
     display:flex;
@@ -1018,30 +945,10 @@ require_once __DIR__ . '/../../includes/header.php';
     border:1px solid #e5e0ff;
 }
 
-.mv-staff-details {
-    min-width:0;
-}
-
-.mv-staff-name {
-    color:#303349;
-    font-size:12px;
-    font-weight:800;
-    margin-bottom:4px;
-    overflow-wrap:anywhere;
-}
-
-.mv-staff-role {
-    color:#9295a5;
-    font-size:10px;
-    text-transform:capitalize;
-}
-
-.mv-staff-email {
-    color:#777b8e;
-    font-size:10px;
-    margin-top:5px;
-    overflow-wrap:anywhere;
-}
+.mv-staff-details {min-width:0;}
+.mv-staff-name {color:#303349;font-size:12px;font-weight:800;margin-bottom:4px;overflow-wrap:anywhere;}
+.mv-staff-role {color:#9295a5;font-size:10px;text-transform:capitalize;}
+.mv-staff-email {color:#777b8e;font-size:10px;margin-top:5px;overflow-wrap:anywhere;}
 
 .mv-cost-grid {
     display:grid;
@@ -1056,23 +963,9 @@ require_once __DIR__ . '/../../includes/header.php';
     padding:16px;
 }
 
-.mv-cost-label {
-    font-size:10px;
-    font-weight:700;
-    color:#8c90a1;
-    margin-bottom:9px;
-}
-
-.mv-cost-value {
-    font-size:19px;
-    font-weight:850;
-    color:#303349;
-    overflow-wrap:anywhere;
-}
-
-.mv-cost-value.actual {
-    color:#27845a;
-}
+.mv-cost-label {font-size:10px;font-weight:700;color:#8c90a1;margin-bottom:9px;}
+.mv-cost-value {font-size:19px;font-weight:850;color:#303349;overflow-wrap:anywhere;}
+.mv-cost-value.actual {color:#27845a;}
 
 .mv-divider {
     height:1px;
@@ -1122,9 +1015,7 @@ require_once __DIR__ . '/../../includes/header.php';
     padding:0 0 18px 12px;
 }
 
-.mv-timeline-item:last-child {
-    padding-bottom:0;
-}
+.mv-timeline-item:last-child {padding-bottom:0;}
 
 .mv-timeline-dot {
     position:absolute;
@@ -1197,14 +1088,8 @@ require_once __DIR__ . '/../../includes/header.php';
     border-bottom:1px solid #f0eff5;
 }
 
-.mv-meta-person {
-    color:#55596d;
-    font-weight:700;
-}
-
-.mv-meta-separator {
-    color:#c2c3ce;
-}
+.mv-meta-person {color:#55596d;font-weight:700;}
+.mv-meta-separator {color:#c2c3ce;}
 
 .mv-timeline-note {
     color:#686d80;
@@ -1269,13 +1154,8 @@ require_once __DIR__ . '/../../includes/header.php';
     margin-bottom:4px;
 }
 
-.mv-history-value-new {
-    color:#287650;
-}
-
-.mv-history-value-new strong {
-    color:#45956b;
-}
+.mv-history-value-new {color:#287650;}
+.mv-history-value-new strong {color:#45956b;}
 
 .mv-history-arrow {
     display:flex;
@@ -1290,11 +1170,7 @@ require_once __DIR__ . '/../../includes/header.php';
     font-weight:800;
 }
 
-.mv-history-empty {
-    color:#9699a8;
-    font-size:10px;
-    margin-top:9px;
-}
+.mv-history-empty {color:#9699a8;font-size:10px;margin-top:9px;}
 
 .mv-success,
 .mv-error {
@@ -1304,25 +1180,11 @@ require_once __DIR__ . '/../../includes/header.php';
     font-size:12px;
 }
 
-.mv-success {
-    background:#edfaf2;
-    border:1px solid #ccebd8;
-    color:#247447;
-}
+.mv-success {background:#edfaf2;border:1px solid #ccebd8;color:#247447;}
+.mv-error {background:#fff2f1;border:1px solid #ffd6d2;color:#b43b35;}
 
-.mv-error {
-    background:#fff2f1;
-    border:1px solid #ffd6d2;
-    color:#b43b35;
-}
-
-.mv-form-group {
-    margin-bottom:17px;
-}
-
-.mv-form-group:last-child {
-    margin-bottom:0;
-}
+.mv-form-group {margin-bottom:17px;}
+.mv-form-group:last-child {margin-bottom:0;}
 
 .mv-form-label {
     display:block;
@@ -1332,9 +1194,7 @@ require_once __DIR__ . '/../../includes/header.php';
     margin-bottom:8px;
 }
 
-.mv-form-label .required {
-    color:#d34b4b;
-}
+.mv-form-label .required {color:#d34b4b;}
 
 .mv-form-control {
     display:block;
@@ -1356,14 +1216,8 @@ require_once __DIR__ . '/../../includes/header.php';
     box-shadow:0 0 0 3px rgba(113,98,216,.1);
 }
 
-.mv-form-control:disabled {
-    background:#f5f5f8;
-    cursor:not-allowed;
-}
-
-.mv-form-control::placeholder {
-    color:#a5a7b4;
-}
+.mv-form-control:disabled {background:#f5f5f8;cursor:not-allowed;}
+.mv-form-control::placeholder {color:#a5a7b4;}
 
 textarea.mv-form-control {
     resize:vertical;
@@ -1398,11 +1252,7 @@ textarea.mv-form-control {
     transform:translateY(-1px);
 }
 
-.mv-form-submit:disabled {
-    opacity:.65;
-    cursor:not-allowed;
-    transform:none;
-}
+.mv-form-submit:disabled {opacity:.65;cursor:not-allowed;transform:none;}
 
 .mv-form-warning {
     background:#fff8e9;
@@ -1434,6 +1284,182 @@ textarea.mv-form-control {
     border-radius:20px;
 }
 
+/* =========================================
+   CUSTOM RESPONSIVE STATUS DROPDOWN
+========================================= */
+
+.mv-status-dropdown {
+    position:relative;
+    width:100%;
+}
+
+.mv-status-trigger {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    width:100%;
+    min-height:48px;
+    padding:12px 14px;
+    border:1px solid #e3e3ed;
+    border-radius:10px;
+    background:#fff;
+    color:#303349;
+    font-family:inherit;
+    font-size:13px;
+    font-weight:650;
+    text-align:left;
+    cursor:pointer;
+    outline:none;
+    transition:border-color .2s,box-shadow .2s,background .2s;
+    -webkit-tap-highlight-color:transparent;
+}
+
+.mv-status-trigger:hover {
+    border-color:#c9c3ee;
+    background:#fdfcff;
+}
+
+.mv-status-trigger:focus-visible,
+.mv-status-trigger.is-open {
+    border-color:#7162d8;
+    box-shadow:0 0 0 3px rgba(113,98,216,.11);
+}
+
+.mv-status-trigger[aria-invalid="true"] {
+    border-color:#d94d61;
+    box-shadow:0 0 0 3px rgba(217,77,97,.09);
+}
+
+.mv-status-trigger-text {
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+}
+
+.mv-status-trigger-icon {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex:0 0 22px;
+    width:22px;
+    height:22px;
+    border-radius:7px;
+    background:#f1efff;
+    color:#6554d8;
+    font-size:12px;
+    transition:transform .2s;
+}
+
+.mv-status-trigger.is-open .mv-status-trigger-icon {
+    transform:rotate(180deg);
+}
+
+.mv-status-menu {
+    position:fixed;
+    z-index:99999;
+    display:none;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    padding:6px;
+    background:#fff;
+    border:1px solid #e8e6f1;
+    border-radius:12px;
+    box-shadow:0 14px 40px rgba(32,28,75,.17);
+    max-height:260px;
+    scrollbar-width:thin;
+    scrollbar-color:#d7d2ed transparent;
+    animation:mvDropdownIn .15s ease;
+}
+
+.mv-status-menu.is-visible {
+    display:block;
+}
+
+@keyframes mvDropdownIn {
+    from {
+        opacity:0;
+        transform:translateY(-4px);
+    }
+    to {
+        opacity:1;
+        transform:translateY(0);
+    }
+}
+
+.mv-status-option {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    width:100%;
+    min-height:43px;
+    padding:11px 12px;
+    border:0;
+    border-radius:8px;
+    background:transparent;
+    color:#45475d;
+    font-family:inherit;
+    font-size:12px;
+    font-weight:650;
+    text-align:left;
+    cursor:pointer;
+    transition:background .15s,color .15s;
+}
+
+.mv-status-option:hover,
+.mv-status-option:focus-visible {
+    outline:none;
+    background:#f5f3ff;
+    color:#5d4dc7;
+}
+
+.mv-status-option.is-selected {
+    background:#f0edff;
+    color:#5c4bc5;
+    font-weight:800;
+}
+
+.mv-status-option-check {
+    color:#6554d8;
+    font-size:14px;
+    font-weight:900;
+    opacity:0;
+}
+
+.mv-status-option.is-selected .mv-status-option-check {
+    opacity:1;
+}
+
+/* Keep native select as the real form value source. */
+
+.mv-native-select {
+    position:absolute!important;
+    width:1px!important;
+    height:1px!important;
+    padding:0!important;
+    margin:-1px!important;
+    overflow:hidden!important;
+    clip:rect(0,0,0,0)!important;
+    white-space:nowrap!important;
+    border:0!important;
+    opacity:0!important;
+    pointer-events:none!important;
+}
+
+.mv-status-error {
+    display:none;
+    color:#c63838;
+    font-size:10px;
+    margin-top:7px;
+    line-height:1.5;
+}
+
+.mv-status-error.is-visible {
+    display:block;
+}
+
 @media(max-width:1050px) {
     .mv-grid {
         grid-template-columns:1fr;
@@ -1441,50 +1467,34 @@ textarea.mv-form-control {
 }
 
 @media(max-width:600px) {
-    .maintenance-view {
-        padding:14px;
+    .maintenance-view {padding:14px;}
+    .mv-topbar {align-items:flex-start;}
+    .mv-heading h1 {font-size:22px;}
+    .mv-actions {width:100%;}
+    .mv-actions .mv-btn {flex:1;}
+    .mv-hero {padding:21px;}
+    .mv-hero h2 {font-size:19px;}
+    .mv-card {padding:17px;}
+    .mv-info-grid {grid-template-columns:1fr;gap:17px;}
+    .mv-cost-grid {grid-template-columns:1fr;}
+    .mv-activity-head {flex-direction:column;align-items:flex-start;}
+
+    .mv-status-trigger {
+        min-height:50px;
+        padding:13px 14px;
+        font-size:13px;
     }
 
-    .mv-topbar {
-        align-items:flex-start;
+    .mv-status-menu {
+        max-height:min(260px,45vh);
+        border-radius:12px;
+        padding:7px;
     }
 
-    .mv-heading h1 {
-        font-size:22px;
-    }
-
-    .mv-actions {
-        width:100%;
-    }
-
-    .mv-actions .mv-btn {
-        flex:1;
-    }
-
-    .mv-hero {
-        padding:21px;
-    }
-
-    .mv-hero h2 {
-        font-size:19px;
-    }
-
-    .mv-card {
-        padding:17px;
-    }
-
-    .mv-info-grid {
-        grid-template-columns:1fr;
-        gap:17px;
-    }
-
-    .mv-cost-grid {
-        grid-template-columns:1fr;
-    }
-
-    .mv-activity-head {
-        flex-direction:column;
-        align-items:flex-start;
+    .mv-status-option {
+        min-height:48px;
+        padding:13px;
+        font-size:13px;
     }
 }
 
@@ -1494,22 +1504,10 @@ textarea.mv-form-control {
         gap:5px;
     }
 
-    .mv-history-arrow {
-        width:20px;
-        height:20px;
-    }
-
-    .mv-timeline {
-        padding-left:19px;
-    }
-
-    .mv-timeline-dot {
-        left:-18px;
-    }
-
-    .mv-hero-badges {
-        gap:6px;
-    }
+    .mv-history-arrow {width:20px;height:20px;}
+    .mv-timeline {padding-left:19px;}
+    .mv-timeline-dot {left:-18px;}
+    .mv-hero-badges {gap:6px;}
 }
 </style>
 
@@ -1521,10 +1519,7 @@ textarea.mv-form-control {
 
         <div class="mv-heading">
             <h1>Maintenance Details</h1>
-
-            <p>
-                Review request information, assignments, schedules and activity history.
-            </p>
+            <p>Review request information, assignments, schedules and activity history.</p>
         </div>
 
         <div class="mv-actions">
@@ -1568,9 +1563,7 @@ textarea.mv-form-control {
 
         <div class="mv-hero-content">
 
-            <div class="mv-hero-label">
-                Maintenance Request
-            </div>
+            <div class="mv-hero-label">Maintenance Request</div>
 
             <h2>
                 <?= maintenanceViewEscape($request['title']) ?>
@@ -1579,9 +1572,7 @@ textarea.mv-form-control {
             <div class="mv-hero-code">
                 Request ID:
                 <?= maintenanceViewEscape($request['request_code']) ?>
-
                 &nbsp;&middot;&nbsp;
-
                 <?= maintenanceViewEscape($roomLabel) ?>
             </div>
 
@@ -1590,22 +1581,16 @@ textarea.mv-form-control {
         <div class="mv-hero-badges">
 
             <span class="mv-badge <?= maintenanceViewEscape($statusClass) ?>">
-                <?= maintenanceViewEscape(
-                    maintenanceViewStatusLabel($status)
-                ) ?>
+                <?= maintenanceViewEscape(maintenanceViewStatusLabel($status)) ?>
             </span>
 
             <span class="mv-badge <?= maintenanceViewEscape($priorityClass) ?>">
-                <?= maintenanceViewEscape(
-                    maintenanceViewPriorityLabel($priority)
-                ) ?>
+                <?= maintenanceViewEscape(maintenanceViewPriorityLabel($priority)) ?>
                 Priority
             </span>
 
             <?php if ($isOverdue): ?>
-                <span class="mv-badge mv-overdue">
-                    Overdue
-                </span>
+                <span class="mv-badge mv-overdue">Overdue</span>
             <?php endif; ?>
 
         </div>
@@ -1631,10 +1616,7 @@ textarea.mv-form-control {
 
                 <div class="mv-card-header">
                     <div>
-                        <h3 class="mv-card-title">
-                            Request Information
-                        </h3>
-
+                        <h3 class="mv-card-title">Request Information</h3>
                         <div class="mv-card-subtitle">
                             Core details about this maintenance request
                         </div>
@@ -1644,110 +1626,69 @@ textarea.mv-form-control {
                 <div class="mv-info-grid">
 
                     <div class="mv-info-item">
-                        <div class="mv-info-label">
-                            Request Title
-                        </div>
-
+                        <div class="mv-info-label">Request Title</div>
                         <div class="mv-info-value">
                             <?= maintenanceViewEscape($request['title']) ?>
                         </div>
                     </div>
 
                     <div class="mv-info-item">
-                        <div class="mv-info-label">
-                            Category
-                        </div>
-
+                        <div class="mv-info-label">Category</div>
                         <div class="mv-info-value">
                             <?= maintenanceViewEscape($categoryLabel) ?>
                         </div>
                     </div>
 
                     <div class="mv-info-item">
-                        <div class="mv-info-label">
-                            Location
-                        </div>
-
+                        <div class="mv-info-label">Location</div>
                         <div class="mv-info-value">
                             <?= maintenanceViewEscape($roomLabel) ?>
                         </div>
                     </div>
 
                     <div class="mv-info-item">
-                        <div class="mv-info-label">
-                            Request Scope
-                        </div>
-
+                        <div class="mv-info-label">Request Scope</div>
                         <div class="mv-info-value">
                             <?= $isPropertyWide ? 'Property-wide' : 'Room-specific' ?>
                         </div>
                     </div>
 
                     <div class="mv-info-item">
-                        <div class="mv-info-label">
-                            Current Status
-                        </div>
-
+                        <div class="mv-info-label">Current Status</div>
                         <div class="mv-info-value">
                             <span class="mv-status <?= maintenanceViewEscape($statusClass) ?>">
-                                <?= maintenanceViewEscape(
-                                    maintenanceViewStatusLabel($status)
-                                ) ?>
+                                <?= maintenanceViewEscape(maintenanceViewStatusLabel($status)) ?>
                             </span>
                         </div>
                     </div>
 
                     <div class="mv-info-item">
-                        <div class="mv-info-label">
-                            Priority
-                        </div>
-
+                        <div class="mv-info-label">Priority</div>
                         <div class="mv-info-value">
                             <span class="mv-badge <?= maintenanceViewEscape($priorityClass) ?>">
-                                <?= maintenanceViewEscape(
-                                    maintenanceViewPriorityLabel($priority)
-                                ) ?>
+                                <?= maintenanceViewEscape(maintenanceViewPriorityLabel($priority)) ?>
                             </span>
                         </div>
                     </div>
 
                     <div class="mv-info-item">
-                        <div class="mv-info-label">
-                            Reported On
-                        </div>
-
+                        <div class="mv-info-label">Reported On</div>
                         <div class="mv-info-value">
-                            <?= maintenanceViewEscape(
-                                maintenanceViewDate(
-                                    $request['reported_at'] ?? null
-                                )
-                            ) ?>
+                            <?= maintenanceViewEscape(maintenanceViewDate($request['reported_at'] ?? null)) ?>
                         </div>
                     </div>
 
                     <div class="mv-info-item">
-                        <div class="mv-info-label">
-                            Reported By
-                        </div>
-
+                        <div class="mv-info-label">Reported By</div>
                         <div class="mv-info-value">
-                            <?= maintenanceViewEscape(
-                                $request['reporter_name'] ?? 'Unavailable'
-                            ) ?>
+                            <?= maintenanceViewEscape($request['reporter_name'] ?? 'Unavailable') ?>
                         </div>
                     </div>
 
                     <div class="mv-info-item">
-                        <div class="mv-info-label">
-                            Created At
-                        </div>
-
+                        <div class="mv-info-label">Created At</div>
                         <div class="mv-info-value">
-                            <?= maintenanceViewEscape(
-                                maintenanceViewDate(
-                                    $request['created_at'] ?? null
-                                )
-                            ) ?>
+                            <?= maintenanceViewEscape(maintenanceViewDate($request['created_at'] ?? null)) ?>
                         </div>
                     </div>
 
@@ -1757,9 +1698,7 @@ textarea.mv-form-control {
 
                     <div class="mv-divider"></div>
 
-                    <div class="mv-info-label">
-                        Issue Description
-                    </div>
+                    <div class="mv-info-label">Issue Description</div>
 
                     <div class="mv-description">
                         <?= maintenanceViewEscape($request['description']) ?>
@@ -1775,10 +1714,7 @@ textarea.mv-form-control {
 
                 <div class="mv-card-header">
                     <div>
-                        <h3 class="mv-card-title">
-                            Schedule & Deadline
-                        </h3>
-
+                        <h3 class="mv-card-title">Schedule & Deadline</h3>
                         <div class="mv-card-subtitle">
                             Planned maintenance timeline and due date
                         </div>
@@ -1788,66 +1724,36 @@ textarea.mv-form-control {
                 <div class="mv-info-grid">
 
                     <div class="mv-info-item">
-                        <div class="mv-info-label">
-                            Scheduled Start
-                        </div>
-
+                        <div class="mv-info-label">Scheduled Start</div>
                         <div class="mv-info-value">
-                            <?= maintenanceViewEscape(
-                                maintenanceViewDate(
-                                    $request['scheduled_start'] ?? null
-                                )
-                            ) ?>
+                            <?= maintenanceViewEscape(maintenanceViewDate($request['scheduled_start'] ?? null)) ?>
                         </div>
                     </div>
 
                     <div class="mv-info-item">
-                        <div class="mv-info-label">
-                            Scheduled End
-                        </div>
-
+                        <div class="mv-info-label">Scheduled End</div>
                         <div class="mv-info-value">
-                            <?= maintenanceViewEscape(
-                                maintenanceViewDate(
-                                    $request['scheduled_end'] ?? null
-                                )
-                            ) ?>
+                            <?= maintenanceViewEscape(maintenanceViewDate($request['scheduled_end'] ?? null)) ?>
                         </div>
                     </div>
 
                     <div class="mv-info-item">
-                        <div class="mv-info-label">
-                            Due Date
-                        </div>
-
+                        <div class="mv-info-label">Due Date</div>
                         <div class="mv-info-value">
 
-                            <?= maintenanceViewEscape(
-                                maintenanceViewDate(
-                                    $request['due_at'] ?? null
-                                )
-                            ) ?>
+                            <?= maintenanceViewEscape(maintenanceViewDate($request['due_at'] ?? null)) ?>
 
                             <?php if ($isOverdue): ?>
-                                <span class="mv-status status-cancelled">
-                                    Overdue
-                                </span>
+                                <span class="mv-status status-cancelled">Overdue</span>
                             <?php endif; ?>
 
                         </div>
                     </div>
 
                     <div class="mv-info-item">
-                        <div class="mv-info-label">
-                            Completed At
-                        </div>
-
+                        <div class="mv-info-label">Completed At</div>
                         <div class="mv-info-value">
-                            <?= maintenanceViewEscape(
-                                maintenanceViewDate(
-                                    $request['completed_at'] ?? null
-                                )
-                            ) ?>
+                            <?= maintenanceViewEscape(maintenanceViewDate($request['completed_at'] ?? null)) ?>
                         </div>
                     </div>
 
@@ -1863,10 +1769,7 @@ textarea.mv-form-control {
 
                     <div class="mv-card-header">
                         <div>
-                            <h3 class="mv-card-title">
-                                Maintenance Cost
-                            </h3>
-
+                            <h3 class="mv-card-title">Maintenance Cost</h3>
                             <div class="mv-card-subtitle">
                                 Estimated and actual repair expenses
                             </div>
@@ -1876,20 +1779,14 @@ textarea.mv-form-control {
                     <div class="mv-cost-grid">
 
                         <div class="mv-cost-box">
-                            <div class="mv-cost-label">
-                                Estimated Cost
-                            </div>
-
+                            <div class="mv-cost-label">Estimated Cost</div>
                             <div class="mv-cost-value">
                                 <?= maintenanceViewMoney($estimatedCost) ?>
                             </div>
                         </div>
 
                         <div class="mv-cost-box">
-                            <div class="mv-cost-label">
-                                Actual Cost
-                            </div>
-
+                            <div class="mv-cost-label">Actual Cost</div>
                             <div class="mv-cost-value actual">
                                 <?= maintenanceViewMoney($actualCost) ?>
                             </div>
@@ -1904,22 +1801,14 @@ textarea.mv-form-control {
                         <div class="mv-info-grid">
 
                             <div class="mv-info-item">
-                                <div class="mv-info-label">
-                                    Cost Difference
-                                </div>
-
+                                <div class="mv-info-label">Cost Difference</div>
                                 <div class="mv-info-value">
-                                    <?= maintenanceViewMoney(
-                                        $actualCost - $estimatedCost
-                                    ) ?>
+                                    <?= maintenanceViewMoney($actualCost - $estimatedCost) ?>
                                 </div>
                             </div>
 
                             <div class="mv-info-item">
-                                <div class="mv-info-label">
-                                    Budget Position
-                                </div>
-
+                                <div class="mv-info-label">Budget Position</div>
                                 <div class="mv-info-value">
 
                                     <?php if ($actualCost > $estimatedCost): ?>
@@ -1943,19 +1832,13 @@ textarea.mv-form-control {
 
             <!-- RESOLUTION -->
 
-            <?php if (
-                !empty($request['resolution_notes']) ||
-                $status === 'completed'
-            ): ?>
+            <?php if (!empty($request['resolution_notes']) || $status === 'completed'): ?>
 
                 <section class="mv-card">
 
                     <div class="mv-card-header">
                         <div>
-                            <h3 class="mv-card-title">
-                                Resolution & Completion
-                            </h3>
-
+                            <h3 class="mv-card-title">Resolution & Completion</h3>
                             <div class="mv-card-subtitle">
                                 Final repair notes and outcome
                             </div>
@@ -1965,9 +1848,7 @@ textarea.mv-form-control {
                     <?php if (!empty($request['resolution_notes'])): ?>
 
                         <div class="mv-resolution">
-                            <?= maintenanceViewEscape(
-                                $request['resolution_notes']
-                            ) ?>
+                            <?= maintenanceViewEscape($request['resolution_notes']) ?>
                         </div>
 
                     <?php else: ?>
@@ -1994,10 +1875,7 @@ textarea.mv-form-control {
 
                 <div class="mv-card-header">
                     <div>
-                        <h3 class="mv-card-title">
-                            Update Maintenance Status
-                        </h3>
-
+                        <h3 class="mv-card-title">Update Maintenance Status</h3>
                         <div class="mv-card-subtitle">
                             Record progress and repair completion
                         </div>
@@ -2016,9 +1894,7 @@ textarea.mv-form-control {
 
                     <div class="mv-form-locked">
                         This request is
-                        <?= maintenanceViewEscape(
-                            maintenanceViewStatusLabel($status)
-                        ) ?>.
+                        <?= maintenanceViewEscape(maintenanceViewStatusLabel($status)) ?>.
 
                         Housekeeping cannot make further updates to a closed
                         request. Please contact your Manager if any correction
@@ -2031,10 +1907,7 @@ textarea.mv-form-control {
 
                         <div class="mv-form-warning">
                             This request is currently
-                            <?= maintenanceViewEscape(
-                                maintenanceViewStatusLabel($status)
-                            ) ?>.
-
+                            <?= maintenanceViewEscape(maintenanceViewStatusLabel($status)) ?>.
                             Changing its status will update its completion state.
                         </div>
 
@@ -2070,29 +1943,20 @@ textarea.mv-form-control {
 
                         <div class="mv-form-group">
 
-                            <label
-                                class="mv-form-label"
-                                for="maintenance_status"
-                            >
+                            <label class="mv-form-label" for="maintenance_status_trigger">
                                 New Status
                                 <span class="required">*</span>
                             </label>
 
+                            <!-- REAL SELECT: PRESERVED FOR PHP FORM SUBMISSION -->
+
                             <select
                                 name="status"
                                 id="maintenance_status"
-                                class="mv-form-control"
-                                required
+                                class="mv-native-select"
+                                tabindex="-1"
+                                aria-hidden="true"
                             >
-
-                                <?php
-                                /*
-                                 * Housekeeping cannot select Open or Assigned.
-                                 * If the existing status is one of those values,
-                                 * show a placeholder until a valid new status
-                                 * is selected.
-                                 */
-                                ?>
 
                                 <?php if (
                                     !$isManager &&
@@ -2118,6 +1982,81 @@ textarea.mv-form-control {
 
                             </select>
 
+                            <!-- CUSTOM DROPDOWN TRIGGER -->
+
+                            <div class="mv-status-dropdown" id="maintenanceStatusDropdown">
+
+                                <button
+                                    type="button"
+                                    class="mv-status-trigger"
+                                    id="maintenance_status_trigger"
+                                    aria-haspopup="listbox"
+                                    aria-expanded="false"
+                                    aria-controls="maintenanceStatusMenu"
+                                >
+
+                                    <span
+                                        class="mv-status-trigger-text"
+                                        id="maintenanceStatusSelectedText"
+                                    >
+                                        <?php
+                                        $selectedStatusLabel =
+                                            $statusOptions[$status] ?? 'Select new status';
+                                        ?>
+
+                                        <?= maintenanceViewEscape($selectedStatusLabel) ?>
+                                    </span>
+
+                                    <span class="mv-status-trigger-icon" aria-hidden="true">
+                                        &#9662;
+                                    </span>
+
+                                </button>
+
+                                <div
+                                    class="mv-status-menu"
+                                    id="maintenanceStatusMenu"
+                                    role="listbox"
+                                    aria-label="Select maintenance status"
+                                >
+
+                                    <?php foreach ($statusOptions as $value => $label): ?>
+
+                                        <button
+                                            type="button"
+                                            class="mv-status-option <?= $status === $value ? 'is-selected' : '' ?>"
+                                            role="option"
+                                            aria-selected="<?= $status === $value ? 'true' : 'false' ?>"
+                                            data-value="<?= maintenanceViewEscape($value) ?>"
+                                        >
+
+                                            <span>
+                                                <?= maintenanceViewEscape($label) ?>
+                                            </span>
+
+                                            <span
+                                                class="mv-status-option-check"
+                                                aria-hidden="true"
+                                            >
+                                                &#10003;
+                                            </span>
+
+                                        </button>
+
+                                    <?php endforeach; ?>
+
+                                </div>
+
+                            </div>
+
+                            <div
+                                class="mv-status-error"
+                                id="maintenanceStatusError"
+                                role="alert"
+                            >
+                                Please select a maintenance status.
+                            </div>
+
                         </div>
 
                         <!-- ACTUAL COST: MANAGER ONLY -->
@@ -2126,10 +2065,7 @@ textarea.mv-form-control {
 
                             <div class="mv-form-group">
 
-                                <label
-                                    class="mv-form-label"
-                                    for="actual_cost"
-                                >
+                                <label class="mv-form-label" for="actual_cost">
                                     Actual Repair Cost (₹)
                                 </label>
 
@@ -2141,14 +2077,7 @@ textarea.mv-form-control {
                                     min="0"
                                     max="99999999.99"
                                     step="0.01"
-                                    value="<?= maintenanceViewEscape(
-                                        number_format(
-                                            $actualCost,
-                                            2,
-                                            '.',
-                                            ''
-                                        )
-                                    ) ?>"
+                                    value="<?= maintenanceViewEscape(number_format($actualCost, 2, '.', '')) ?>"
                                     placeholder="Enter actual repair cost"
                                 >
 
@@ -2166,10 +2095,7 @@ textarea.mv-form-control {
 
                         <div class="mv-form-group">
 
-                            <label
-                                class="mv-form-label"
-                                for="resolution_notes"
-                            >
+                            <label class="mv-form-label" for="resolution_notes">
                                 Resolution / Repair Notes
 
                                 <span
@@ -2188,14 +2114,9 @@ textarea.mv-form-control {
                                 rows="4"
                                 maxlength="10000"
                                 placeholder="Describe the repair work performed and final outcome..."
-                            ><?= maintenanceViewEscape(
-                                $request['resolution_notes'] ?? ''
-                            ) ?></textarea>
+                            ><?= maintenanceViewEscape($request['resolution_notes'] ?? '') ?></textarea>
 
-                            <div
-                                class="mv-form-hint"
-                                id="resolutionHint"
-                            >
+                            <div class="mv-form-hint" id="resolutionHint">
                                 Required when marking the request as Completed.
                             </div>
 
@@ -2205,10 +2126,7 @@ textarea.mv-form-control {
 
                         <div class="mv-form-group">
 
-                            <label
-                                class="mv-form-label"
-                                for="status_notes"
-                            >
+                            <label class="mv-form-label" for="status_notes">
                                 Status Update Notes
 
                                 <span
@@ -2229,10 +2147,7 @@ textarea.mv-form-control {
                                 placeholder="Add progress notes or reason for holding/cancelling..."
                             ></textarea>
 
-                            <div
-                                class="mv-form-hint"
-                                id="statusNotesHint"
-                            >
+                            <div class="mv-form-hint" id="statusNotesHint">
                                 Required when changing the status to On Hold or Cancelled.
                             </div>
 
@@ -2258,10 +2173,7 @@ textarea.mv-form-control {
 
                 <div class="mv-card-header">
                     <div>
-                        <h3 class="mv-card-title">
-                            Staff Assignment
-                        </h3>
-
+                        <h3 class="mv-card-title">Staff Assignment</h3>
                         <div class="mv-card-subtitle">
                             Person responsible for this request
                         </div>
@@ -2274,34 +2186,26 @@ textarea.mv-form-control {
 
                         <div class="mv-avatar">
                             <?= maintenanceViewEscape(
-                                maintenanceViewInitial(
-                                    $request['assignee_name'] ?? 'S'
-                                )
+                                maintenanceViewInitial($request['assignee_name'] ?? 'S')
                             ) ?>
                         </div>
 
                         <div class="mv-staff-details">
 
                             <div class="mv-staff-name">
-                                <?= maintenanceViewEscape(
-                                    $request['assignee_name'] ?? 'Staff member'
-                                ) ?>
+                                <?= maintenanceViewEscape($request['assignee_name'] ?? 'Staff member') ?>
                             </div>
 
                             <div class="mv-staff-role">
                                 <?= maintenanceViewEscape(
-                                    maintenanceViewRoleLabel(
-                                        $request['assignee_role'] ?? 'staff'
-                                    )
+                                    maintenanceViewRoleLabel($request['assignee_role'] ?? 'staff')
                                 ) ?>
                             </div>
 
                             <?php if (!empty($request['assignee_email'])): ?>
 
                                 <div class="mv-staff-email">
-                                    <?= maintenanceViewEscape(
-                                        $request['assignee_email']
-                                    ) ?>
+                                    <?= maintenanceViewEscape($request['assignee_email']) ?>
                                 </div>
 
                             <?php endif; ?>
@@ -2340,10 +2244,7 @@ textarea.mv-form-control {
 
                 <div class="mv-card-header">
                     <div>
-                        <h3 class="mv-card-title">
-                            Reported By
-                        </h3>
-
+                        <h3 class="mv-card-title">Reported By</h3>
                         <div class="mv-card-subtitle">
                             Staff member who created this request
                         </div>
@@ -2354,34 +2255,26 @@ textarea.mv-form-control {
 
                     <div class="mv-avatar">
                         <?= maintenanceViewEscape(
-                            maintenanceViewInitial(
-                                $request['reporter_name'] ?? 'U'
-                            )
+                            maintenanceViewInitial($request['reporter_name'] ?? 'U')
                         ) ?>
                     </div>
 
                     <div class="mv-staff-details">
 
                         <div class="mv-staff-name">
-                            <?= maintenanceViewEscape(
-                                $request['reporter_name'] ?? 'Unavailable'
-                            ) ?>
+                            <?= maintenanceViewEscape($request['reporter_name'] ?? 'Unavailable') ?>
                         </div>
 
                         <div class="mv-staff-role">
                             <?= maintenanceViewEscape(
-                                maintenanceViewRoleLabel(
-                                    $request['reporter_role'] ?? 'staff'
-                                )
+                                maintenanceViewRoleLabel($request['reporter_role'] ?? 'staff')
                             ) ?>
                         </div>
 
                         <?php if (!empty($request['reporter_email'])): ?>
 
                             <div class="mv-staff-email">
-                                <?= maintenanceViewEscape(
-                                    $request['reporter_email']
-                                ) ?>
+                                <?= maintenanceViewEscape($request['reporter_email']) ?>
                             </div>
 
                         <?php endif; ?>
@@ -2399,10 +2292,7 @@ textarea.mv-form-control {
                 <div class="mv-card-header">
 
                     <div>
-                        <h3 class="mv-card-title">
-                            Activity Timeline
-                        </h3>
-
+                        <h3 class="mv-card-title">Activity Timeline</h3>
                         <div class="mv-card-subtitle">
                             Complete history of this maintenance request
                         </div>
@@ -2463,20 +2353,12 @@ textarea.mv-form-control {
                                     <div class="mv-activity-head">
 
                                         <div class="mv-timeline-title">
-                                            <?= maintenanceViewEscape(
-                                                $activityAction
-                                            ) ?>
+                                            <?= maintenanceViewEscape($activityAction) ?>
                                         </div>
 
                                         <span class="mv-activity-type">
                                             <?= maintenanceViewEscape(
-                                                ucwords(
-                                                    str_replace(
-                                                        '_',
-                                                        ' ',
-                                                        $activityType
-                                                    )
-                                                )
+                                                ucwords(str_replace('_', ' ', $activityType))
                                             ) ?>
                                         </span>
 
@@ -2486,8 +2368,7 @@ textarea.mv-form-control {
 
                                         <span class="mv-meta-person">
                                             <?= maintenanceViewEscape(
-                                                $activity['performed_by_name']
-                                                    ?? 'System / Unknown'
+                                                $activity['performed_by_name'] ?? 'System / Unknown'
                                             ) ?>
                                         </span>
 
@@ -2496,24 +2377,18 @@ textarea.mv-form-control {
                                             <span>
                                                 (
                                                 <?= maintenanceViewEscape(
-                                                    maintenanceViewRoleLabel(
-                                                        $activity['performed_by_role']
-                                                    )
+                                                    maintenanceViewRoleLabel($activity['performed_by_role'])
                                                 ) ?>
                                                 )
                                             </span>
 
                                         <?php endif; ?>
 
-                                        <span class="mv-meta-separator">
-                                            &bull;
-                                        </span>
+                                        <span class="mv-meta-separator">&bull;</span>
 
                                         <span>
                                             <?= maintenanceViewEscape(
-                                                maintenanceViewDate(
-                                                    $activity['created_at'] ?? null
-                                                )
+                                                maintenanceViewDate($activity['created_at'] ?? null)
                                             ) ?>
                                         </span>
 
@@ -2524,9 +2399,7 @@ textarea.mv-form-control {
                                         <?php if ($historyMessage !== ''): ?>
 
                                             <div class="mv-history-message">
-                                                <?= maintenanceViewEscape(
-                                                    $historyMessage
-                                                ) ?>
+                                                <?= maintenanceViewEscape($historyMessage) ?>
                                             </div>
 
                                         <?php endif; ?>
@@ -2543,8 +2416,7 @@ textarea.mv-form-control {
                                                     }
 
                                                     $changeLabel = (string)(
-                                                        $change['label']
-                                                        ?? 'Updated field'
+                                                        $change['label'] ?? 'Updated field'
                                                     );
 
                                                     $oldValue = maintenanceViewHistoryValue(
@@ -2559,43 +2431,21 @@ textarea.mv-form-control {
                                                     <div class="mv-history-change">
 
                                                         <div class="mv-history-change-label">
-                                                            <?= maintenanceViewEscape(
-                                                                $changeLabel
-                                                            ) ?>
+                                                            <?= maintenanceViewEscape($changeLabel) ?>
                                                         </div>
 
                                                         <div class="mv-history-change-values">
 
                                                             <div class="mv-history-value">
-
-                                                                <strong>
-                                                                    Previous
-                                                                </strong>
-
-                                                                <?= nl2br(
-                                                                    maintenanceViewEscape(
-                                                                        $oldValue
-                                                                    )
-                                                                ) ?>
-
+                                                                <strong>Previous</strong>
+                                                                <?= nl2br(maintenanceViewEscape($oldValue)) ?>
                                                             </div>
 
-                                                            <div class="mv-history-arrow">
-                                                                &rarr;
-                                                            </div>
+                                                            <div class="mv-history-arrow">&rarr;</div>
 
                                                             <div class="mv-history-value mv-history-value-new">
-
-                                                                <strong>
-                                                                    Updated
-                                                                </strong>
-
-                                                                <?= nl2br(
-                                                                    maintenanceViewEscape(
-                                                                        $newValue
-                                                                    )
-                                                                ) ?>
-
+                                                                <strong>Updated</strong>
+                                                                <?= nl2br(maintenanceViewEscape($newValue)) ?>
                                                             </div>
 
                                                         </div>
@@ -2626,9 +2476,7 @@ textarea.mv-form-control {
                                                 <?php if (!empty($activity['old_status'])): ?>
 
                                                     <?= maintenanceViewEscape(
-                                                        maintenanceViewStatusLabel(
-                                                            $activity['old_status']
-                                                        )
+                                                        maintenanceViewStatusLabel($activity['old_status'])
                                                     ) ?>
 
                                                 <?php else: ?>
@@ -2640,9 +2488,7 @@ textarea.mv-form-control {
                                                 &rarr;
 
                                                 <?= maintenanceViewEscape(
-                                                    maintenanceViewStatusLabel(
-                                                        $activity['new_status'] ?? 'open'
-                                                    )
+                                                    maintenanceViewStatusLabel($activity['new_status'] ?? 'open')
                                                 ) ?>
 
                                             </div>
@@ -2652,7 +2498,6 @@ textarea.mv-form-control {
                                         <?php if (!empty($activity['notes'])): ?>
 
                                             <div class="mv-timeline-note">
-
                                                 <?= nl2br(
                                                     maintenanceViewEscape(
                                                         maintenanceViewResolveLegacyStaffIds(
@@ -2661,7 +2506,6 @@ textarea.mv-form-control {
                                                         )
                                                     )
                                                 ) ?>
-
                                             </div>
 
                                         <?php endif; ?>
@@ -2697,6 +2541,26 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const statusSelect = document.getElementById(
         'maintenance_status'
+    );
+
+    const statusTrigger = document.getElementById(
+        'maintenance_status_trigger'
+    );
+
+    const statusMenu = document.getElementById(
+        'maintenanceStatusMenu'
+    );
+
+    const statusDropdown = document.getElementById(
+        'maintenanceStatusDropdown'
+    );
+
+    const selectedStatusText = document.getElementById(
+        'maintenanceStatusSelectedText'
+    );
+
+    const statusError = document.getElementById(
+        'maintenanceStatusError'
     );
 
     const resolutionNotes = document.getElementById(
@@ -2739,23 +2603,361 @@ document.addEventListener('DOMContentLoaded', function () {
         statusForm.dataset.currentStatus || ''
     ).trim();
 
+    /* =====================================
+       CUSTOM DROPDOWN
+    ===================================== */
+
+    const statusOptions = statusMenu
+        ? Array.from(
+            statusMenu.querySelectorAll('.mv-status-option')
+        )
+        : [];
+
+    let activeOptionIndex = -1;
+
+    function getSelectedOptionIndex() {
+        return statusOptions.findIndex(function (option) {
+            return option.dataset.value === statusSelect.value;
+        });
+    }
+
+    function updateSelectedOption() {
+
+        statusOptions.forEach(function (option) {
+
+            const isSelected = (
+                option.dataset.value === statusSelect.value
+            );
+
+            option.classList.toggle(
+                'is-selected',
+                isSelected
+            );
+
+            option.setAttribute(
+                'aria-selected',
+                isSelected ? 'true' : 'false'
+            );
+
+        });
+
+        const selectedOption = statusOptions.find(function (option) {
+            return option.dataset.value === statusSelect.value;
+        });
+
+        if (selectedOption && selectedStatusText) {
+            selectedStatusText.textContent =
+                selectedOption.textContent.trim();
+        } else if (selectedStatusText) {
+            selectedStatusText.textContent =
+                'Select new status';
+        }
+    }
+
+    function positionStatusMenu() {
+
+        if (
+            !statusTrigger ||
+            !statusMenu ||
+            !statusMenu.classList.contains('is-visible')
+        ) {
+            return;
+        }
+
+        const triggerRect = statusTrigger.getBoundingClientRect();
+
+        const viewportWidth = window.innerWidth;
+        const viewportHeight = window.innerHeight;
+
+        const gap = 6;
+        const sidePadding = 10;
+
+        const availableBelow = (
+            viewportHeight - triggerRect.bottom - gap - 10
+        );
+
+        const availableAbove = (
+            triggerRect.top - gap - 10
+        );
+
+        const preferredHeight = Math.min(
+            statusMenu.scrollHeight || 260,
+            260
+        );
+
+        let menuHeight = preferredHeight;
+        let placeAbove = false;
+
+        if (
+            availableBelow < Math.min(preferredHeight, 150) &&
+            availableAbove > availableBelow
+        ) {
+            placeAbove = true;
+            menuHeight = Math.min(
+                preferredHeight,
+                availableAbove
+            );
+        } else {
+            menuHeight = Math.min(
+                preferredHeight,
+                availableBelow
+            );
+        }
+
+        menuHeight = Math.max(0, menuHeight);
+
+        let left = triggerRect.left;
+        let width = triggerRect.width;
+
+        width = Math.min(
+            width,
+            viewportWidth - (sidePadding * 2)
+        );
+
+        left = Math.max(
+            sidePadding,
+            Math.min(
+                left,
+                viewportWidth - width - sidePadding
+            )
+        );
+
+        const top = placeAbove
+            ? Math.max(
+                sidePadding,
+                triggerRect.top - gap - menuHeight
+            )
+            : triggerRect.bottom + gap;
+
+        statusMenu.style.left = left + 'px';
+        statusMenu.style.top = top + 'px';
+        statusMenu.style.width = width + 'px';
+        statusMenu.style.maxHeight = menuHeight + 'px';
+    }
+
+    function openStatusMenu() {
+
+        if (
+            !statusMenu ||
+            !statusTrigger
+        ) {
+            return;
+        }
+
+        statusMenu.classList.add('is-visible');
+        statusTrigger.classList.add('is-open');
+
+        statusTrigger.setAttribute(
+            'aria-expanded',
+            'true'
+        );
+
+        activeOptionIndex = getSelectedOptionIndex();
+
+        positionStatusMenu();
+
+        if (activeOptionIndex >= 0) {
+            statusOptions[activeOptionIndex].focus({
+                preventScroll: true
+            });
+        } else if (statusOptions.length > 0) {
+            activeOptionIndex = 0;
+
+            statusOptions[0].focus({
+                preventScroll: true
+            });
+        }
+    }
+
+    function closeStatusMenu(returnFocus) {
+
+        if (
+            !statusMenu ||
+            !statusTrigger
+        ) {
+            return;
+        }
+
+        statusMenu.classList.remove('is-visible');
+        statusTrigger.classList.remove('is-open');
+
+        statusTrigger.setAttribute(
+            'aria-expanded',
+            'false'
+        );
+
+        if (returnFocus) {
+            statusTrigger.focus({
+                preventScroll: true
+            });
+        }
+    }
+
+    function selectStatus(value) {
+
+        const matchingOption = statusOptions.find(function (option) {
+            return option.dataset.value === value;
+        });
+
+        if (!matchingOption) {
+            return;
+        }
+
+        statusSelect.value = value;
+
+        statusSelect.dispatchEvent(
+            new Event('change', {
+                bubbles: true
+            })
+        );
+
+        updateSelectedOption();
+
+        if (statusTrigger) {
+            statusTrigger.setAttribute(
+                'aria-invalid',
+                'false'
+            );
+        }
+
+        if (statusError) {
+            statusError.classList.remove('is-visible');
+        }
+
+        closeStatusMenu(true);
+    }
+
+    if (statusTrigger && statusMenu) {
+
+        statusTrigger.addEventListener('click', function () {
+
+            const isOpen = statusMenu.classList.contains(
+                'is-visible'
+            );
+
+            if (isOpen) {
+                closeStatusMenu(false);
+            } else {
+                openStatusMenu();
+            }
+
+        });
+
+        statusOptions.forEach(function (option, index) {
+
+            option.addEventListener('click', function () {
+                selectStatus(option.dataset.value);
+            });
+
+            option.addEventListener('keydown', function (event) {
+
+                if (event.key === 'ArrowDown') {
+
+                    event.preventDefault();
+
+                    activeOptionIndex = (
+                        index + 1
+                    ) % statusOptions.length;
+
+                    statusOptions[activeOptionIndex].focus();
+                }
+
+                if (event.key === 'ArrowUp') {
+
+                    event.preventDefault();
+
+                    activeOptionIndex = (
+                        index - 1 + statusOptions.length
+                    ) % statusOptions.length;
+
+                    statusOptions[activeOptionIndex].focus();
+                }
+
+                if (event.key === 'Home') {
+
+                    event.preventDefault();
+
+                    activeOptionIndex = 0;
+                    statusOptions[0].focus();
+                }
+
+                if (event.key === 'End') {
+
+                    event.preventDefault();
+
+                    activeOptionIndex = statusOptions.length - 1;
+                    statusOptions[activeOptionIndex].focus();
+                }
+
+                if (
+                    event.key === 'Enter' ||
+                    event.key === ' '
+                ) {
+                    event.preventDefault();
+                    selectStatus(option.dataset.value);
+                }
+
+                if (event.key === 'Escape') {
+
+                    event.preventDefault();
+                    closeStatusMenu(true);
+                }
+
+            });
+
+        });
+
+        document.addEventListener('click', function (event) {
+
+            if (
+                !statusDropdown.contains(event.target) &&
+                !statusMenu.contains(event.target)
+            ) {
+                closeStatusMenu(false);
+            }
+
+        });
+
+        document.addEventListener('keydown', function (event) {
+
+            if (
+                event.key === 'Escape' &&
+                statusMenu.classList.contains('is-visible')
+            ) {
+                closeStatusMenu(true);
+            }
+
+        });
+
+        window.addEventListener(
+            'resize',
+            positionStatusMenu
+        );
+
+        window.addEventListener(
+            'scroll',
+            positionStatusMenu,
+            true
+        );
+
+        statusSelect.addEventListener('change', function () {
+            updateSelectedOption();
+        });
+
+        updateSelectedOption();
+    }
+
+    /* =====================================
+       STATUS REQUIREMENTS
+    ===================================== */
+
     function updateStatusRequirements() {
 
         const selectedStatus = statusSelect.value;
 
-        /*
-         * Resolution notes are required when completing
-         * a maintenance request.
-         */
-
         const requiresResolution = (
             selectedStatus === 'completed'
         );
-
-        /*
-         * Status notes are required when changing the
-         * status to On Hold or Cancelled.
-         */
 
         const statusIsChanging = (
             selectedStatus !== currentStatus
@@ -2809,15 +3011,59 @@ document.addEventListener('DOMContentLoaded', function () {
 
     updateStatusRequirements();
 
+    /* =====================================
+       FORM VALIDATION
+    ===================================== */
+
     statusForm.addEventListener('submit', function (event) {
 
         updateStatusRequirements();
 
-        if (!statusForm.checkValidity()) {
+        /*
+         * The hidden native select is the real submitted
+         * form field. Validate its value before submission.
+         */
+
+        if (!statusSelect.value) {
+
             event.preventDefault();
-            statusForm.reportValidity();
+
+            if (statusTrigger) {
+                statusTrigger.setAttribute(
+                    'aria-invalid',
+                    'true'
+                );
+
+                statusTrigger.focus();
+            }
+
+            if (statusError) {
+                statusError.classList.add('is-visible');
+            }
+
             return;
         }
+
+        if (statusTrigger) {
+            statusTrigger.setAttribute(
+                'aria-invalid',
+                'false'
+            );
+        }
+
+        if (statusError) {
+            statusError.classList.remove('is-visible');
+        }
+
+        if (!statusForm.checkValidity()) {
+
+            event.preventDefault();
+            statusForm.reportValidity();
+
+            return;
+        }
+
+        closeStatusMenu(false);
 
         if (submitButton) {
             submitButton.disabled = true;

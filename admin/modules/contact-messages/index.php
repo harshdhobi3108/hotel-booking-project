@@ -633,7 +633,6 @@ if (!empty($messages)) {
         }
     }
 
-    // Automatically select the first visible message.
     if ($selectedMessage === null) {
         $selectedMessage = $messages[0];
     }
@@ -1586,57 +1585,252 @@ require_once __DIR__ . '/../../includes/header.php';
     cursor: not-allowed;
 }
 
-/* Status controls */
+/* =========================================================
+   CUSTOM RESPONSIVE STATUS DROPDOWN
+========================================================= */
 
 .contact-page .status-toolbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 12px;
     margin-top: 13px;
     padding-top: 12px;
     border-top: 1px solid #eeeff3;
 }
 
-.contact-page .status-toolbar label {
+.contact-page .status-toolbar > label {
     color: #858a9b;
     font-size: 9px;
     font-weight: 700;
+    flex-shrink: 0;
 }
 
 .contact-page .status-controls {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
+    min-width: 0;
 }
 
-.contact-page .status-controls select {
-    height: 31px;
-    min-width: 120px;
-    padding: 0 9px;
+/* Hide native select visually but keep form submission */
+
+.contact-page .status-native-select {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
+/* Dropdown wrapper */
+
+.contact-page .status-dropdown {
+    position: relative;
+    width: 170px;
+    min-width: 0;
+}
+
+.contact-page .status-dropdown-trigger {
+    width: 100%;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 11px;
     border: 1px solid #e1e2e9;
-    border-radius: 5px;
+    border-radius: 6px;
     outline: none;
     background: #fff;
     color: #555a6e;
-    font-size: 9px;
+    font-size: 10px;
+    font-weight: 650;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
 }
 
-.contact-page .status-controls button {
-    height: 31px;
-    padding: 0 10px;
-    border: 1px solid #e1e2e9;
+.contact-page .status-dropdown-trigger:hover {
+    border-color: #cfc5e9;
+}
+
+.contact-page .status-dropdown-trigger:focus-visible {
+    border-color: #9180ce;
+    box-shadow: 0 0 0 3px rgba(114, 91, 192, .10);
+}
+
+.contact-page .status-dropdown-trigger[aria-expanded="true"] {
+    border-color: #8e7bc9;
+    box-shadow: 0 0 0 3px rgba(114, 91, 192, .08);
+}
+
+.contact-page .status-dropdown-trigger .status-trigger-content {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.contact-page .status-dropdown-trigger .status-trigger-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.contact-page .status-dropdown-trigger .status-chevron {
+    flex-shrink: 0;
+    color: #9296a6;
+    font-size: 10px;
+    transition: transform .2s ease;
+}
+
+.contact-page .status-dropdown-trigger[aria-expanded="true"] .status-chevron {
+    transform: rotate(180deg);
+}
+
+/* Status dot */
+
+.contact-page .status-dot {
+    width: 7px;
+    height: 7px;
+    display: inline-block;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: #999;
+}
+
+.contact-page .status-dot.new {
+    background: #d59b3f;
+}
+
+.contact-page .status-dot.progress {
+    background: #6285c4;
+}
+
+.contact-page .status-dot.replied {
+    background: #36a16d;
+}
+
+.contact-page .status-dot.closed {
+    background: #9292a2;
+}
+
+/* Dropdown menu - fixed positioning avoids parent overflow clipping */
+
+.contact-page .status-dropdown-menu {
+    position: fixed;
+    z-index: 999999;
+    display: none;
+    width: 190px;
+    max-width: calc(100vw - 20px);
+    max-height: min(260px, calc(100vh - 24px));
+    padding: 5px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border: 1px solid #e7e3f0;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 12px 32px rgba(38, 34, 65, .16);
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #d7d0e8 transparent;
+}
+
+.contact-page .status-dropdown-menu.is-open {
+    display: block;
+    animation: statusDropdownIn .14s ease-out;
+}
+
+@keyframes statusDropdownIn {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.contact-page .status-dropdown-option {
+    width: 100%;
+    min-height: 37px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 0;
     border-radius: 5px;
+    background: transparent;
+    color: #555a6e;
+    font-size: 10px;
+    font-weight: 650;
+    text-align: left;
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease;
+}
+
+.contact-page .status-dropdown-option:hover,
+.contact-page .status-dropdown-option:focus-visible {
+    outline: none;
+    background: #f5f2fb;
+    color: #654eae;
+}
+
+.contact-page .status-dropdown-option[aria-selected="true"] {
+    background: #f0ecf9;
+    color: #654eae;
+    font-weight: 800;
+}
+
+.contact-page .status-option-main {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+}
+
+.contact-page .status-option-check {
+    flex-shrink: 0;
+    color: #7058bb;
+    font-size: 10px;
+}
+
+.contact-page .status-option-check.is-hidden {
+    visibility: hidden;
+}
+
+/* Update button */
+
+.contact-page .status-controls .status-update-button {
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid #e1e2e9;
+    border-radius: 6px;
     background: #fff;
     color: #555a6e;
     font-size: 9px;
     font-weight: 750;
+    white-space: nowrap;
     cursor: pointer;
+    transition: all .18s ease;
 }
 
-.contact-page .status-controls button:hover {
+.contact-page .status-controls .status-update-button:hover {
     border-color: #cfc5e9;
+    background: #f8f6fc;
     color: #7058bb;
+}
+
+.contact-page .status-controls .status-update-button:disabled {
+    opacity: .6;
+    cursor: not-allowed;
 }
 
 /* Empty selected state */
@@ -1678,7 +1872,9 @@ require_once __DIR__ . '/../../includes/header.php';
     line-height: 1.7;
 }
 
-/* Responsive */
+/* =========================================================
+   RESPONSIVE
+========================================================= */
 
 @media (max-width: 1100px) {
     .contact-page .overview {
@@ -1702,6 +1898,20 @@ require_once __DIR__ . '/../../includes/header.php';
 
     .contact-page .customer-detail-side {
         text-align: left;
+    }
+
+    .contact-page .status-toolbar {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .contact-page .status-controls {
+        width: 100%;
+    }
+
+    .contact-page .status-dropdown {
+        flex: 1;
+        width: auto;
     }
 }
 
@@ -1740,6 +1950,10 @@ require_once __DIR__ . '/../../includes/header.php';
         padding-right: 14px;
         padding-left: 14px;
     }
+
+    .contact-page .status-dropdown-menu {
+        max-height: min(240px, calc(100vh - 20px));
+    }
 }
 
 @media (max-width: 420px) {
@@ -1761,17 +1975,37 @@ require_once __DIR__ . '/../../includes/header.php';
         font-size: 8px;
     }
 
-    .contact-page .status-toolbar {
-        align-items: flex-start;
-        flex-direction: column;
+    .contact-page .status-controls {
+        align-items: stretch;
+        flex-wrap: wrap;
     }
 
-    .contact-page .status-controls {
+    .contact-page .status-dropdown {
+        flex: 1 1 100%;
         width: 100%;
     }
 
-    .contact-page .status-controls select {
-        flex: 1;
+    .contact-page .status-dropdown-trigger {
+        min-height: 42px;
+        font-size: 11px;
+    }
+
+    .contact-page .status-controls .status-update-button {
+        width: 100%;
+        min-height: 40px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .contact-page .status-dropdown-menu.is-open {
+        animation: none;
+    }
+
+    .contact-page *,
+    .contact-page *::before,
+    .contact-page *::after {
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
     }
 }
 </style>
@@ -2317,7 +2551,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     <!-- STATUS MANAGEMENT -->
                     <div class="status-toolbar">
 
-                        <label for="selected-status">
+                        <label for="selected-status-trigger">
                             Conversation status
                         </label>
 
@@ -2327,6 +2561,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                 contactMessageUrl($filter, $search, $page, $selectedId)
                             ) ?>"
                             class="status-controls"
+                            id="statusUpdateForm"
                         >
 
                             <input
@@ -2361,9 +2596,13 @@ require_once __DIR__ . '/../../includes/header.php';
                                 value="<?= $page ?>"
                             >
 
+                            <!-- Native select retained for form submission -->
                             <select
                                 name="new_status"
                                 id="selected-status"
+                                class="status-native-select"
+                                tabindex="-1"
+                                aria-hidden="true"
                                 required
                             >
 
@@ -2385,7 +2624,95 @@ require_once __DIR__ . '/../../includes/header.php';
 
                             </select>
 
-                            <button type="submit">
+                            <!-- Custom dropdown -->
+                            <div class="status-dropdown" id="statusDropdown">
+
+                                <button
+                                    type="button"
+                                    class="status-dropdown-trigger"
+                                    id="selected-status-trigger"
+                                    aria-haspopup="listbox"
+                                    aria-expanded="false"
+                                    aria-controls="statusDropdownMenu"
+                                >
+
+                                    <span class="status-trigger-content">
+
+                                        <span
+                                            class="status-dot <?= contactEscape($selectedStatusClass) ?>"
+                                            id="statusTriggerDot"
+                                        ></span>
+
+                                        <span
+                                            class="status-trigger-label"
+                                            id="statusTriggerLabel"
+                                        >
+                                            <?= contactEscape($selectedStatusLabel) ?>
+                                        </span>
+
+                                    </span>
+
+                                    <i class="fa-solid fa-chevron-down status-chevron"></i>
+
+                                </button>
+
+                                <div
+                                    class="status-dropdown-menu"
+                                    id="statusDropdownMenu"
+                                    role="listbox"
+                                    aria-label="Select conversation status"
+                                    aria-hidden="true"
+                                >
+
+                                    <?php
+
+                                    $statusOptions = [
+                                        'new' => ['New', 'new'],
+                                        'in_progress' => ['In Progress', 'progress'],
+                                        'replied' => ['Replied', 'replied'],
+                                        'closed' => ['Closed', 'closed']
+                                    ];
+
+                                    foreach ($statusOptions as $statusValue => $statusData):
+
+                                        $isCurrentStatus =
+                                            $selectedMessage['status'] === $statusValue;
+
+                                    ?>
+
+                                        <button
+                                            type="button"
+                                            class="status-dropdown-option"
+                                            role="option"
+                                            data-value="<?= contactEscape($statusValue) ?>"
+                                            aria-selected="<?= $isCurrentStatus ? 'true' : 'false' ?>"
+                                        >
+
+                                            <span class="status-option-main">
+
+                                                <span class="status-dot <?= contactEscape($statusData[1]) ?>"></span>
+
+                                                <span>
+                                                    <?= contactEscape($statusData[0]) ?>
+                                                </span>
+
+                                            </span>
+
+                                            <i class="fa-solid fa-check status-option-check <?= $isCurrentStatus ? '' : 'is-hidden' ?>"></i>
+
+                                        </button>
+
+                                    <?php endforeach; ?>
+
+                                </div>
+
+                            </div>
+
+                            <button
+                                type="submit"
+                                class="status-update-button"
+                                id="statusUpdateButton"
+                            >
                                 Update Status
                             </button>
 
@@ -2463,22 +2790,438 @@ document.querySelectorAll('.contact-page .reply-form').forEach(function (form) {
 
 
 /* =========================================================
-   PREVENT DOUBLE STATUS UPDATE
+   CUSTOM STATUS DROPDOWN
+   Responsive fixed-position dropdown
 ========================================================= */
 
-document.querySelectorAll('.contact-page .status-controls').forEach(function (form) {
+(function () {
 
-    form.addEventListener('submit', function () {
+    const dropdown = document.getElementById('statusDropdown');
+    const trigger = document.getElementById('selected-status-trigger');
+    const menu = document.getElementById('statusDropdownMenu');
+    const nativeSelect = document.getElementById('selected-status');
 
-        const button = form.querySelector('button[type="submit"]');
+    const triggerLabel = document.getElementById('statusTriggerLabel');
+    const triggerDot = document.getElementById('statusTriggerDot');
 
-        button.disabled = true;
+    const statusForm = document.getElementById('statusUpdateForm');
+    const updateButton = document.getElementById('statusUpdateButton');
 
-        button.innerHTML =
-            '<i class="fa-solid fa-spinner fa-spin"></i> Updating...';
+    if (
+        !dropdown ||
+        !trigger ||
+        !menu ||
+        !nativeSelect ||
+        !triggerLabel ||
+        !triggerDot
+    ) {
+        return;
+    }
+
+    const statusDetails = {
+        new: {
+            label: 'New',
+            className: 'new'
+        },
+        in_progress: {
+            label: 'In Progress',
+            className: 'progress'
+        },
+        replied: {
+            label: 'Replied',
+            className: 'replied'
+        },
+        closed: {
+            label: 'Closed',
+            className: 'closed'
+        }
+    };
+
+    let isOpen = false;
+    let activeIndex = 0;
+
+    function getOptions() {
+        return Array.from(menu.querySelectorAll('.status-dropdown-option'));
+    }
+
+    function getSelectedIndex() {
+        const options = getOptions();
+
+        return options.findIndex(function (option) {
+            return option.dataset.value === nativeSelect.value;
+        });
+    }
+
+    function syncDropdown() {
+
+        const selectedValue = nativeSelect.value;
+        const details = statusDetails[selectedValue];
+
+        if (!details) {
+            return;
+        }
+
+        triggerLabel.textContent = details.label;
+
+        triggerDot.className = 'status-dot ' + details.className;
+
+        getOptions().forEach(function (option) {
+
+            const isSelected = option.dataset.value === selectedValue;
+
+            option.setAttribute(
+                'aria-selected',
+                isSelected ? 'true' : 'false'
+            );
+
+            const check = option.querySelector('.status-option-check');
+
+            if (check) {
+                check.classList.toggle('is-hidden', !isSelected);
+            }
+        });
+
+    }
+
+    function positionMenu() {
+
+        if (!isOpen) {
+            return;
+        }
+
+        const triggerRect = trigger.getBoundingClientRect();
+
+        const viewportWidth = window.innerWidth;
+        const viewportHeight = window.innerHeight;
+
+        const menuWidth = Math.min(
+            Math.max(triggerRect.width, 190),
+            viewportWidth - 20
+        );
+
+        menu.style.width = menuWidth + 'px';
+
+        // Temporarily show menu to measure its height.
+        menu.style.visibility = 'hidden';
+        menu.style.display = 'block';
+
+        const menuHeight = Math.min(
+            menu.scrollHeight,
+            viewportHeight - 24
+        );
+
+        const spaceBelow = viewportHeight - triggerRect.bottom;
+        const spaceAbove = triggerRect.top;
+
+        let top;
+
+        if (
+            spaceBelow >= menuHeight + 8 ||
+            spaceBelow >= spaceAbove
+        ) {
+            top = triggerRect.bottom + 6;
+        } else {
+            top = triggerRect.top - menuHeight - 6;
+        }
+
+        // Keep dropdown inside viewport.
+        top = Math.max(
+            10,
+            Math.min(top, viewportHeight - menuHeight - 10)
+        );
+
+        let left = triggerRect.left;
+
+        if (left + menuWidth > viewportWidth - 10) {
+            left = viewportWidth - menuWidth - 10;
+        }
+
+        left = Math.max(10, left);
+
+        menu.style.top = top + 'px';
+        menu.style.left = left + 'px';
+
+        menu.style.maxHeight = Math.min(
+            260,
+            viewportHeight - 24
+        ) + 'px';
+
+        menu.style.visibility = '';
+        menu.style.display = '';
+
+    }
+
+    function openDropdown(focusSelected) {
+
+        if (isOpen) {
+            return;
+        }
+
+        isOpen = true;
+
+        activeIndex = Math.max(0, getSelectedIndex());
+
+        menu.classList.add('is-open');
+
+        menu.setAttribute('aria-hidden', 'false');
+
+        trigger.setAttribute('aria-expanded', 'true');
+
+        requestAnimationFrame(function () {
+
+            positionMenu();
+
+            if (focusSelected) {
+                const options = getOptions();
+
+                if (options[activeIndex]) {
+                    options[activeIndex].focus();
+                }
+            }
+
+        });
+
+    }
+
+    function closeDropdown(returnFocus) {
+
+        if (!isOpen) {
+            return;
+        }
+
+        isOpen = false;
+
+        menu.classList.remove('is-open');
+
+        menu.setAttribute('aria-hidden', 'true');
+
+        trigger.setAttribute('aria-expanded', 'false');
+
+        menu.style.display = '';
+        menu.style.visibility = '';
+        menu.style.top = '';
+        menu.style.left = '';
+        menu.style.width = '';
+        menu.style.maxHeight = '';
+
+        if (returnFocus) {
+            trigger.focus();
+        }
+
+    }
+
+    function selectOption(value) {
+
+        const details = statusDetails[value];
+
+        if (!details) {
+            return;
+        }
+
+        nativeSelect.value = value;
+
+        nativeSelect.dispatchEvent(
+            new Event('change', { bubbles: true })
+        );
+
+        syncDropdown();
+
+        closeDropdown(true);
+
+    }
+
+    function focusOption(index) {
+
+        const options = getOptions();
+
+        if (!options.length) {
+            return;
+        }
+
+        activeIndex = Math.max(
+            0,
+            Math.min(index, options.length - 1)
+        );
+
+        options[activeIndex].focus();
+
+    }
+
+    /* Trigger click */
+
+    trigger.addEventListener('click', function (event) {
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        if (isOpen) {
+            closeDropdown(false);
+        } else {
+            openDropdown(false);
+        }
+
     });
 
-});
+    /* Option click */
+
+    getOptions().forEach(function (option, index) {
+
+        option.addEventListener('click', function (event) {
+
+            event.preventDefault();
+
+            selectOption(option.dataset.value);
+
+        });
+
+        option.addEventListener('focus', function () {
+            activeIndex = index;
+        });
+
+    });
+
+    /* Keyboard navigation */
+
+    trigger.addEventListener('keydown', function (event) {
+
+        if (
+            event.key === 'ArrowDown' ||
+            event.key === 'ArrowUp' ||
+            event.key === 'Enter' ||
+            event.key === ' '
+        ) {
+
+            event.preventDefault();
+
+            openDropdown(true);
+        }
+
+    });
+
+    menu.addEventListener('keydown', function (event) {
+
+        const options = getOptions();
+
+        if (event.key === 'ArrowDown') {
+
+            event.preventDefault();
+
+            focusOption(activeIndex + 1);
+
+        } else if (event.key === 'ArrowUp') {
+
+            event.preventDefault();
+
+            focusOption(activeIndex - 1);
+
+        } else if (event.key === 'Home') {
+
+            event.preventDefault();
+
+            focusOption(0);
+
+        } else if (event.key === 'End') {
+
+            event.preventDefault();
+
+            focusOption(options.length - 1);
+
+        } else if (event.key === 'Enter' || event.key === ' ') {
+
+            event.preventDefault();
+
+            if (options[activeIndex]) {
+                selectOption(options[activeIndex].dataset.value);
+            }
+
+        } else if (event.key === 'Escape') {
+
+            event.preventDefault();
+
+            closeDropdown(true);
+
+        } else if (event.key === 'Tab') {
+
+            closeDropdown(false);
+
+        }
+
+    });
+
+    /* Outside click */
+
+    document.addEventListener('pointerdown', function (event) {
+
+        if (!isOpen) {
+            return;
+        }
+
+        if (
+            dropdown.contains(event.target) ||
+            menu.contains(event.target)
+        ) {
+            return;
+        }
+
+        closeDropdown(false);
+
+    });
+
+    /* Escape from anywhere */
+
+    document.addEventListener('keydown', function (event) {
+
+        if (event.key === 'Escape' && isOpen) {
+            closeDropdown(true);
+        }
+
+    });
+
+    /* Reposition on viewport changes */
+
+    window.addEventListener('resize', function () {
+
+        if (isOpen) {
+            positionMenu();
+        }
+
+    }, { passive: true });
+
+    window.addEventListener('scroll', function () {
+
+        if (isOpen) {
+            positionMenu();
+        }
+
+    }, true);
+
+    /* Keep selected value synchronized */
+
+    nativeSelect.addEventListener('change', syncDropdown);
+
+    /* Initial state */
+
+    syncDropdown();
+
+    /* Status update button */
+
+    if (statusForm && updateButton) {
+
+        statusForm.addEventListener('submit', function () {
+
+            closeDropdown(false);
+
+            updateButton.disabled = true;
+
+            updateButton.innerHTML =
+                '<i class="fa-solid fa-spinner fa-spin"></i> Updating...';
+
+        });
+
+    }
+
+})();
+
 </script>
 
 <?php

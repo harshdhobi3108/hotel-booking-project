@@ -1,17 +1,9 @@
-
 <?php
+
 date_default_timezone_set('Asia/Kolkata');
 
 require_once __DIR__ . '/../../includes/auth_check.php';
 require_once __DIR__ . '/../../includes/db.php';
-
-/*
-|--------------------------------------------------------------------------
-| ACCESS CONTROL
-|--------------------------------------------------------------------------
-| Admin, Manager and Receptionist can create maintenance requests.
-| The maintenance_create permission must also be added to auth_check.php.
-*/
 
 hotelLuxRequirePermission('maintenance_create');
 
@@ -21,16 +13,18 @@ if (session_status() === PHP_SESSION_NONE) {
 
 $adminId = (int)($_SESSION['admin_id'] ?? 0);
 
+/* =========================================================
+   HELPER
+========================================================= */
+
 function maintenanceAddEscape($value): string
 {
     return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
 }
 
-/*
-|--------------------------------------------------------------------------
-| CATEGORY OPTIONS
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   CATEGORY OPTIONS
+========================================================= */
 
 $categories = [
     'plumbing'          => 'Plumbing',
@@ -63,11 +57,9 @@ $old = [
     'estimated_cost'   => '0.00'
 ];
 
-/*
-|--------------------------------------------------------------------------
-| CSRF PROTECTION
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   CSRF PROTECTION
+========================================================= */
 
 if (
     empty($_SESSION['maintenance_csrf']) ||
@@ -78,11 +70,9 @@ if (
 
 $csrfToken = $_SESSION['maintenance_csrf'];
 
-/*
-|--------------------------------------------------------------------------
-| LOAD ROOMS
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   LOAD ROOMS
+========================================================= */
 
 $rooms = [];
 
@@ -98,11 +88,9 @@ if ($roomResult) {
     }
 }
 
-/*
-|--------------------------------------------------------------------------
-| LOAD ACTIVE STAFF
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   LOAD ACTIVE STAFF
+========================================================= */
 
 $staff = [];
 
@@ -119,11 +107,9 @@ if ($staffResult) {
     }
 }
 
-/*
-|--------------------------------------------------------------------------
-| FORM SUBMISSION
-|--------------------------------------------------------------------------
-*/
+/* =========================================================
+   FORM SUBMISSION
+========================================================= */
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
@@ -156,17 +142,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ? null
         : filter_var($old['assigned_to'], FILTER_VALIDATE_INT);
 
-    /*
-    |--------------------------------------------------------------------------
-    | BASIC VALIDATION
-    |--------------------------------------------------------------------------
-    */
+    /* BASIC VALIDATION */
 
     if ($adminId <= 0) {
         $errors[] = 'Invalid staff session. Please log in again.';
     }
 
-    // Database title column is varchar(180).
     if ($title === '') {
         $errors[] = 'Please enter a maintenance request title.';
     } elseif (mb_strlen($title) > 180) {
@@ -206,11 +187,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Please enter a valid estimated cost.';
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DATE VALIDATION
-    |--------------------------------------------------------------------------
-    */
+    /* =====================================================
+       DATE VALIDATION
+    ===================================================== */
 
     $scheduledStart = null;
     $scheduledEnd = null;
@@ -267,11 +246,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'The due date cannot be earlier than the scheduled start.';
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | VERIFY ROOM
-    |--------------------------------------------------------------------------
-    */
+    /* =====================================================
+       VERIFY ROOM
+    ===================================================== */
 
     if (!$errors && $roomId !== null) {
 
@@ -305,11 +282,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | VERIFY ASSIGNED STAFF
-    |--------------------------------------------------------------------------
-    */
+    /* =====================================================
+       VERIFY ASSIGNED STAFF
+    ===================================================== */
 
     if (!$errors && $assignedTo !== null) {
 
@@ -344,21 +319,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DETERMINE REQUEST SCOPE
-    |--------------------------------------------------------------------------
-    | A selected room means room-level maintenance.
-    | No selected room means property-wide maintenance.
-    */
+    /* =====================================================
+       DETERMINE REQUEST SCOPE
+    ===================================================== */
 
     $scope = ($roomId !== null) ? 'room' : 'property';
 
-    /*
-    |--------------------------------------------------------------------------
-    | SAVE REQUEST
-    |--------------------------------------------------------------------------
-    */
+    /* =====================================================
+       SAVE REQUEST
+    ===================================================== */
 
     if (!$errors) {
 
@@ -374,11 +343,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $transactionStarted = true;
 
-            /*
-            |--------------------------------------------------------------------------
-            | CONCURRENCY PROTECTION
-            |--------------------------------------------------------------------------
-            */
+            /* CONCURRENCY PROTECTION */
 
             if ($scheduledStart !== null) {
 
@@ -436,11 +401,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $lockResult->free();
                 }
 
-                /*
-                |--------------------------------------------------------------------------
-                | CHECK EXISTING BOOKING CONFLICTS
-                |--------------------------------------------------------------------------
-                */
+                /* CHECK EXISTING BOOKING CONFLICTS */
 
                 $maintenanceStartDate = substr($scheduledStart, 0, 10);
 
@@ -528,11 +489,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | GENERATE UNIQUE REQUEST CODE
-            |--------------------------------------------------------------------------
-            */
+            /* GENERATE UNIQUE REQUEST CODE */
 
             $requestCode = 'MNT-' . date('Ymd') . '-' .
                 strtoupper(bin2hex(random_bytes(3)));
@@ -541,11 +498,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ? 'assigned'
                 : 'open';
 
-            /*
-            |--------------------------------------------------------------------------
-            | INSERT MAINTENANCE REQUEST
-            |--------------------------------------------------------------------------
-            */
+            /* INSERT MAINTENANCE REQUEST */
 
             $stmt = $conn->prepare("
                 INSERT INTO maintenance_requests (
@@ -607,11 +560,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new Exception('Maintenance request ID was not generated.');
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | INSERT CREATION HISTORY
-            |--------------------------------------------------------------------------
-            */
+            /* INSERT CREATION HISTORY */
 
             $historyAction = 'Request Created';
             $historyActionType = 'created';
@@ -656,11 +605,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $historyStmt->close();
 
-            /*
-            |--------------------------------------------------------------------------
-            | INSERT STAFF ASSIGNMENT HISTORY
-            |--------------------------------------------------------------------------
-            */
+            /* INSERT STAFF ASSIGNMENT HISTORY */
 
             if ($assignedTo !== null) {
 
@@ -709,11 +654,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $historyStmt->close();
             }
 
-            /*
-            |--------------------------------------------------------------------------
-            | COMMIT TRANSACTION
-            |--------------------------------------------------------------------------
-            */
+            /* COMMIT TRANSACTION */
 
             if (!$conn->commit()) {
                 throw new Exception('Database commit failed: ' . $conn->error);
@@ -757,9 +698,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $pageTitle = 'Create Maintenance Request';
 
 include __DIR__ . '/../../includes/header.php';
+
 ?>
 
+<link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css"
+>
+
 <style>
+/* =========================================================
+   PAGE
+========================================================= */
+
 .maintenance-form-page {
     --mf-ink: #20243a;
     --mf-muted: #777d91;
@@ -767,7 +718,6 @@ include __DIR__ . '/../../includes/header.php';
     --mf-purple: #5b4cc4;
     --mf-purple-dark: #45379f;
     --mf-surface: #ffffff;
-    --mf-soft: #f7f7fc;
 
     max-width: 1440px;
     margin: 0 auto;
@@ -829,7 +779,7 @@ include __DIR__ . '/../../includes/header.php';
     text-decoration: none;
     font-size: 12px;
     font-weight: 700;
-    transition: background .18s ease, border-color .18s ease, transform .18s ease;
+    transition: .18s ease;
 }
 
 .mf-back:hover {
@@ -838,6 +788,10 @@ include __DIR__ . '/../../includes/header.php';
     border-color: #d7d5e8;
     transform: translateY(-1px);
 }
+
+/* =========================================================
+   MAIN LAYOUT
+========================================================= */
 
 .mf-layout {
     display: grid;
@@ -848,7 +802,7 @@ include __DIR__ . '/../../includes/header.php';
 
 .mf-form-card {
     min-width: 0;
-    overflow: hidden;
+    overflow: visible;
     background: var(--mf-surface);
     border: 1px solid var(--mf-border);
     border-radius: 16px;
@@ -890,7 +844,6 @@ include __DIR__ . '/../../includes/header.php';
     color: #292d43;
     font-size: 15px;
     font-weight: 800;
-    letter-spacing: -.2px;
 }
 
 .mf-section-heading p {
@@ -899,6 +852,10 @@ include __DIR__ . '/../../includes/header.php';
     font-size: 11px;
     line-height: 1.6;
 }
+
+/* =========================================================
+   FORM GRID
+========================================================= */
 
 .mf-grid {
     display: grid;
@@ -943,7 +900,7 @@ include __DIR__ . '/../../includes/header.php';
     font: inherit;
     font-size: 12px;
     outline: none;
-    transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+    transition: border-color .18s ease, box-shadow .18s ease;
 }
 
 .mf-field input:hover,
@@ -978,9 +935,9 @@ include __DIR__ . '/../../includes/header.php';
     line-height: 1.55;
 }
 
-.mf-field select {
-    cursor: pointer;
-}
+/* =========================================================
+   ERROR MESSAGE
+========================================================= */
 
 .mf-errors {
     display: flex;
@@ -1019,6 +976,10 @@ include __DIR__ . '/../../includes/header.php';
     margin: 5px 0 0;
     padding-left: 18px;
 }
+
+/* =========================================================
+   SIDEBAR
+========================================================= */
 
 .mf-sidebar {
     display: flex;
@@ -1090,6 +1051,10 @@ include __DIR__ . '/../../includes/header.php';
     background: #8c80d9;
 }
 
+/* =========================================================
+   FORM FOOTER
+========================================================= */
+
 .mf-form-footer {
     display: flex;
     justify-content: flex-end;
@@ -1098,6 +1063,7 @@ include __DIR__ . '/../../includes/header.php';
     padding: 20px 26px;
     background: #fafaff;
     border-top: 1px solid #eff0f5;
+    border-radius: 0 0 16px 16px;
 }
 
 .mf-cancel {
@@ -1113,7 +1079,7 @@ include __DIR__ . '/../../includes/header.php';
     text-decoration: none;
     font-size: 12px;
     font-weight: 700;
-    transition: background .18s ease, border-color .18s ease;
+    transition: .18s ease;
 }
 
 .mf-cancel:hover {
@@ -1137,7 +1103,7 @@ include __DIR__ . '/../../includes/header.php';
     font-weight: 800;
     cursor: pointer;
     box-shadow: 0 4px 10px rgba(91, 76, 196, .16);
-    transition: background .18s ease, border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+    transition: .18s ease;
 }
 
 .mf-submit:hover {
@@ -1154,6 +1120,235 @@ include __DIR__ . '/../../includes/header.php';
     outline-offset: 2px;
 }
 
+/* =========================================================
+   CUSTOM DROPDOWNS
+========================================================= */
+
+.mf-native-select {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    min-height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+.mf-select-widget {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+.mf-select-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 43px;
+    box-sizing: border-box;
+    padding: 10px 13px;
+    border: 1px solid #dfe1eb;
+    border-radius: 9px;
+    background: #fff;
+    color: #30344b;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+.mf-select-trigger:hover,
+.mf-select-trigger.is-open {
+    border-color: #796bd0;
+}
+
+.mf-select-trigger:focus-visible {
+    outline: none;
+    border-color: #796bd0;
+    box-shadow: 0 0 0 3px rgba(104, 89, 199, .11);
+}
+
+.mf-select-trigger.mf-select-invalid {
+    border-color: #c84c58;
+    box-shadow: 0 0 0 3px rgba(200, 76, 88, .10);
+}
+
+.mf-select-trigger-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mf-select-placeholder {
+    color: #a0a4b3;
+}
+
+.mf-select-chevron {
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    border-right: 1.5px solid #85899b;
+    border-bottom: 1.5px solid #85899b;
+    transform: rotate(45deg) translateY(-2px);
+    transition: transform .18s ease;
+}
+
+.mf-select-trigger.is-open .mf-select-chevron {
+    transform: rotate(225deg) translate(-2px, -1px);
+}
+
+.mf-dropdown-menu {
+    position: fixed;
+    z-index: 1000001;
+    display: none;
+    min-width: 180px;
+    max-height: min(300px, 55vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 6px;
+    border: 1px solid #e6e5ef;
+    border-radius: 11px;
+    background: #fff;
+    box-shadow: 0 14px 38px rgba(26, 28, 58, .18);
+    -webkit-overflow-scrolling: touch;
+}
+
+.mf-dropdown-menu.is-visible {
+    display: block;
+}
+
+.mf-dropdown-option {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 39px;
+    box-sizing: border-box;
+    padding: 9px 11px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #4b5065;
+    font-family: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease;
+}
+
+.mf-dropdown-option:hover,
+.mf-dropdown-option.is-highlighted {
+    background: #f4f2ff;
+    color: #4d3eb2;
+}
+
+.mf-dropdown-option.is-selected {
+    background: #eeecff;
+    color: #5142b5;
+    font-weight: 750;
+}
+
+.mf-dropdown-option:disabled {
+    color: #b2b5c1;
+    cursor: not-allowed;
+}
+
+/* =========================================================
+   CUSTOM DATE PICKER
+========================================================= */
+
+.mf-datetime-input,
+.mf-datetime-visible {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 43px;
+    box-sizing: border-box;
+    padding: 11px 12px;
+    border: 1px solid #dfe1eb;
+    border-radius: 9px;
+    background: #fff;
+    color: #30344b;
+    font-family: inherit;
+    font-size: 12px;
+    outline: none;
+    cursor: pointer;
+}
+
+.mf-datetime-visible:focus {
+    border-color: #796bd0;
+    box-shadow: 0 0 0 3px rgba(104, 89, 199, .11);
+}
+
+.mf-datetime-visible.mf-date-invalid {
+    border-color: #c84c58;
+    box-shadow: 0 0 0 3px rgba(200, 76, 88, .10);
+}
+
+.flatpickr-calendar {
+    z-index: 1000002 !important;
+    box-sizing: border-box;
+    border-radius: 12px !important;
+    box-shadow: 0 12px 35px rgba(20, 20, 40, .18) !important;
+    font-family: inherit !important;
+}
+
+.flatpickr-calendar.open {
+    width: 307px;
+    max-width: calc(100vw - 20px);
+}
+
+.flatpickr-day {
+    border-radius: 7px !important;
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange,
+.flatpickr-day.selected:hover {
+    background: #7563d9 !important;
+    border-color: #7563d9 !important;
+}
+
+.flatpickr-day.today {
+    border-color: #7563d9 !important;
+}
+
+.flatpickr-months .flatpickr-month {
+    height: 42px;
+}
+
+.flatpickr-current-month {
+    font-size: 15px !important;
+}
+
+.flatpickr-time {
+    height: 45px !important;
+    max-height: 45px !important;
+}
+
+.flatpickr-time input {
+    font-size: 16px !important;
+    font-weight: 500;
+}
+
+.flatpickr-time .flatpickr-am-pm {
+    font-size: 13px !important;
+}
+
+/* =========================================================
+   TABLET
+========================================================= */
+
 @media (max-width: 1100px) {
     .mf-layout {
         grid-template-columns: minmax(0, 1fr);
@@ -1165,7 +1360,12 @@ include __DIR__ . '/../../includes/header.php';
     }
 }
 
+/* =========================================================
+   MOBILE
+========================================================= */
+
 @media (max-width: 680px) {
+
     .maintenance-form-page {
         padding: 16px;
     }
@@ -1196,9 +1396,60 @@ include __DIR__ . '/../../includes/header.php';
     .mf-form-footer > button {
         flex: 1 1 auto;
     }
+
+    .mf-select-trigger,
+    .mf-datetime-visible {
+        min-height: 48px;
+        font-size: 16px;
+    }
+
+    .mf-dropdown-menu {
+        max-height: min(55vh, 360px);
+        border-radius: 13px;
+    }
+
+    .mf-dropdown-option {
+        min-height: 46px;
+        font-size: 14px;
+    }
+
+    .flatpickr-calendar.open {
+        position: fixed !important;
+        left: 50% !important;
+        right: auto !important;
+        top: 50% !important;
+        bottom: auto !important;
+        transform: translate(-50%, -50%) !important;
+        width: min(340px, calc(100vw - 20px)) !important;
+        max-width: calc(100vw - 20px) !important;
+        z-index: 1000002 !important;
+    }
+
+    .flatpickr-calendar .flatpickr-innerContainer,
+    .flatpickr-calendar .flatpickr-rContainer,
+    .flatpickr-calendar .flatpickr-days {
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .flatpickr-calendar .dayContainer {
+        min-width: 100%;
+        max-width: 100%;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .flatpickr-calendar .flatpickr-day {
+        max-width: calc(100% / 7);
+    }
 }
 
+/* =========================================================
+   SMALL MOBILE
+========================================================= */
+
 @media (max-width: 420px) {
+
     .mf-page-header {
         align-items: flex-start;
     }
@@ -1224,25 +1475,36 @@ include __DIR__ . '/../../includes/header.php';
 <div class="maintenance-form-page">
 
     <header class="mf-page-header">
+
         <div>
             <div class="mf-eyebrow">HotelLux / Maintenance</div>
+
             <h1>Create Maintenance Request</h1>
-            <p>Record a repair, service issue or property maintenance task.</p>
+
+            <p>
+                Record a repair, service issue or property maintenance task.
+            </p>
         </div>
 
         <div class="mf-header-actions">
+
             <a href="index.php" class="mf-back">
                 <span aria-hidden="true">&larr;</span>
                 Back to Dashboard
             </a>
+
         </div>
+
     </header>
 
     <?php if (!empty($errors)): ?>
+
         <div class="mf-errors" role="alert">
+
             <div class="mf-error-icon" aria-hidden="true">!</div>
 
             <div>
+
                 <strong>Please correct the following:</strong>
 
                 <ul>
@@ -1250,13 +1512,20 @@ include __DIR__ . '/../../includes/header.php';
                         <li><?= maintenanceAddEscape($error) ?></li>
                     <?php endforeach; ?>
                 </ul>
+
             </div>
+
         </div>
+
     <?php endif; ?>
 
     <div class="mf-layout">
 
-        <form method="POST" class="mf-form-card">
+        <form
+            method="POST"
+            class="mf-form-card"
+            id="maintenanceCreateForm"
+        >
 
             <input
                 type="hidden"
@@ -1264,22 +1533,28 @@ include __DIR__ . '/../../includes/header.php';
                 value="<?= maintenanceAddEscape($csrfToken) ?>"
             >
 
+            <!-- SECTION 01 -->
+
             <section class="mf-section">
 
                 <div class="mf-section-heading">
+
                     <div class="mf-section-number">01</div>
 
                     <div>
                         <h2>Request Information</h2>
                         <p>Describe the issue that requires attention.</p>
                     </div>
+
                 </div>
 
                 <div class="mf-grid">
 
                     <div class="mf-field mf-field-full">
+
                         <label for="maintenance_title">
-                            Request Title <span class="mf-required">*</span>
+                            Request Title
+                            <span class="mf-required">*</span>
                         </label>
 
                         <input
@@ -1291,11 +1566,14 @@ include __DIR__ . '/../../includes/header.php';
                             placeholder="e.g. Air conditioner not cooling"
                             required
                         >
+
                     </div>
 
                     <div class="mf-field">
+
                         <label for="maintenance_category">
-                            Maintenance Category <span class="mf-required">*</span>
+                            Maintenance Category
+                            <span class="mf-required">*</span>
                         </label>
 
                         <select
@@ -1303,22 +1581,29 @@ include __DIR__ . '/../../includes/header.php';
                             id="maintenance_category"
                             required
                         >
+
                             <option value="">Select category</option>
 
                             <?php foreach ($categories as $categoryValue => $categoryLabel): ?>
+
                                 <option
                                     value="<?= maintenanceAddEscape($categoryValue) ?>"
                                     <?= $old['category'] === $categoryValue ? 'selected' : '' ?>
                                 >
                                     <?= maintenanceAddEscape($categoryLabel) ?>
                                 </option>
+
                             <?php endforeach; ?>
+
                         </select>
+
                     </div>
 
                     <div class="mf-field">
+
                         <label for="maintenance_priority">
-                            Priority <span class="mf-required">*</span>
+                            Priority
+                            <span class="mf-required">*</span>
                         </label>
 
                         <select
@@ -1326,19 +1611,27 @@ include __DIR__ . '/../../includes/header.php';
                             id="maintenance_priority"
                             required
                         >
+
                             <?php foreach ($allowedPriorities as $priorityOption): ?>
+
                                 <option
                                     value="<?= maintenanceAddEscape($priorityOption) ?>"
                                     <?= $old['priority'] === $priorityOption ? 'selected' : '' ?>
                                 >
                                     <?= maintenanceAddEscape(ucfirst($priorityOption)) ?>
                                 </option>
+
                             <?php endforeach; ?>
+
                         </select>
+
                     </div>
 
                     <div class="mf-field mf-field-full">
-                        <label for="maintenance_description">Description</label>
+
+                        <label for="maintenance_description">
+                            Description
+                        </label>
 
                         <textarea
                             name="description"
@@ -1350,55 +1643,81 @@ include __DIR__ . '/../../includes/header.php';
                         <small>
                             Include useful details so the assigned staff member can understand the issue.
                         </small>
+
                     </div>
 
                     <div class="mf-field mf-field-full">
-                        <label for="maintenance_room">Location / Room</label>
 
-                        <select name="room_id" id="maintenance_room">
-                            <option value="">Property-wide / Common Area</option>
+                        <label for="maintenance_room">
+                            Location / Room
+                        </label>
+
+                        <select
+                            name="room_id"
+                            id="maintenance_room"
+                        >
+
+                            <option value="">
+                                Property-wide / Common Area
+                            </option>
 
                             <?php foreach ($rooms as $room): ?>
+
                                 <option
                                     value="<?= (int)$room['id'] ?>"
                                     <?= (string)$old['room_id'] === (string)$room['id'] ? 'selected' : '' ?>
                                 >
                                     <?= maintenanceAddEscape($room['name']) ?>
                                 </option>
+
                             <?php endforeach; ?>
+
                         </select>
 
                         <small>
                             Leave blank for common-area or property-wide maintenance.
                         </small>
+
                     </div>
 
                 </div>
+
             </section>
+
+            <!-- SECTION 02 -->
 
             <section class="mf-section">
 
                 <div class="mf-section-heading">
+
                     <div class="mf-section-number">02</div>
 
                     <div>
                         <h2>Staff Assignment</h2>
                         <p>Assign the request to an active staff account.</p>
                     </div>
+
                 </div>
 
                 <div class="mf-grid">
 
                     <div class="mf-field mf-field-full">
-                        <label for="maintenance_assigned_to">Assign To</label>
+
+                        <label for="maintenance_assigned_to">
+                            Assign To
+                        </label>
 
                         <select
                             name="assigned_to"
                             id="maintenance_assigned_to"
                         >
-                            <option value="">Leave unassigned</option>
+
+                            <option value="">
+                                Leave unassigned
+                            </option>
 
                             <?php foreach ($staff as $member): ?>
+
                                 <option
                                     value="<?= (int)$member['id'] ?>"
                                     <?= (string)$old['assigned_to'] === (string)$member['id'] ? 'selected' : '' ?>
@@ -1406,65 +1725,100 @@ include __DIR__ . '/../../includes/header.php';
                                     <?= maintenanceAddEscape($member['name']) ?>
                                     (<?= maintenanceAddEscape(ucfirst($member['role'])) ?>)
                                 </option>
+
                             <?php endforeach; ?>
+
                         </select>
 
                         <small>
                             Only active staff accounts can be assigned.
                         </small>
+
                     </div>
 
                 </div>
+
             </section>
+
+            <!-- SECTION 03 -->
 
             <section class="mf-section">
 
                 <div class="mf-section-heading">
+
                     <div class="mf-section-number">03</div>
 
                     <div>
                         <h2>Schedule & Cost</h2>
                         <p>Set the planned work period, deadline and estimated expense.</p>
                     </div>
+
                 </div>
 
                 <div class="mf-grid">
 
                     <div class="mf-field">
-                        <label for="maintenance_scheduled_start">Scheduled Start</label>
+
+                        <label for="maintenance_scheduled_start">
+                            Scheduled Start
+                        </label>
 
                         <input
-                            type="datetime-local"
+                            type="text"
+                            class="mf-datetime-input"
                             name="scheduled_start"
                             id="maintenance_scheduled_start"
                             value="<?= maintenanceAddEscape($old['scheduled_start']) ?>"
+                            placeholder="Select start date and time"
+                            autocomplete="off"
+                            inputmode="none"
                         >
+
                     </div>
 
                     <div class="mf-field">
-                        <label for="maintenance_scheduled_end">Scheduled End</label>
+
+                        <label for="maintenance_scheduled_end">
+                            Scheduled End
+                        </label>
 
                         <input
-                            type="datetime-local"
+                            type="text"
+                            class="mf-datetime-input"
                             name="scheduled_end"
                             id="maintenance_scheduled_end"
                             value="<?= maintenanceAddEscape($old['scheduled_end']) ?>"
+                            placeholder="Select end date and time"
+                            autocomplete="off"
+                            inputmode="none"
                         >
+
                     </div>
 
                     <div class="mf-field">
-                        <label for="maintenance_due_at">Due Date</label>
+
+                        <label for="maintenance_due_at">
+                            Due Date
+                        </label>
 
                         <input
-                            type="datetime-local"
+                            type="text"
+                            class="mf-datetime-input"
                             name="due_at"
                             id="maintenance_due_at"
                             value="<?= maintenanceAddEscape($old['due_at']) ?>"
+                            placeholder="Select due date and time"
+                            autocomplete="off"
+                            inputmode="none"
                         >
+
                     </div>
 
                     <div class="mf-field">
-                        <label for="maintenance_estimated_cost">Estimated Cost (₹)</label>
+
+                        <label for="maintenance_estimated_cost">
+                            Estimated Cost (₹)
+                        </label>
 
                         <input
                             type="number"
@@ -1476,28 +1830,43 @@ include __DIR__ . '/../../includes/header.php';
                             value="<?= maintenanceAddEscape($old['estimated_cost']) ?>"
                         >
 
-                        <small>Enter the expected maintenance expense.</small>
+                        <small>
+                            Enter the expected maintenance expense.
+                        </small>
+
                     </div>
 
                 </div>
+
             </section>
 
+            <!-- FORM FOOTER -->
+
             <footer class="mf-form-footer">
-                <a href="index.php" class="mf-cancel">Cancel</a>
+
+                <a href="index.php" class="mf-cancel">
+                    Cancel
+                </a>
 
                 <button type="submit" class="mf-submit">
                     Create Maintenance Request
                     <span aria-hidden="true">&rarr;</span>
                 </button>
+
             </footer>
 
         </form>
 
+        <!-- SIDEBAR -->
+
         <aside class="mf-sidebar">
 
             <section class="mf-side-card">
+
                 <div class="mf-side-mark" aria-hidden="true">i</div>
+
                 <h3>Before You Create</h3>
+
                 <p>
                     Provide clear information so the maintenance team can prioritize and resolve the issue efficiently.
                 </p>
@@ -1508,14 +1877,19 @@ include __DIR__ . '/../../includes/header.php';
                     <li>Use a room location when the issue is room-specific.</li>
                     <li>Check the planned dates against existing bookings.</li>
                 </ul>
+
             </section>
 
             <section class="mf-side-card">
+
                 <div class="mf-side-mark" aria-hidden="true">&#10003;</div>
+
                 <h3>Scheduling Note</h3>
+
                 <p>
                     If you enter a scheduled start date, the system checks for overlapping confirmed bookings and active booking holds before creating the request.
                 </p>
+
             </section>
 
         </aside>
@@ -1523,5 +1897,822 @@ include __DIR__ . '/../../includes/header.php';
     </div>
 
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    'use strict';
+
+    /* =====================================================
+       CUSTOM RESPONSIVE DROPDOWNS
+    ===================================================== */
+
+    const nativeSelects = Array.from(
+        document.querySelectorAll('.maintenance-form-page select')
+    );
+
+    let activeDropdown = null;
+
+    function closeDropdown() {
+
+        if (!activeDropdown) {
+            return;
+        }
+
+        activeDropdown.menu.classList.remove('is-visible');
+        activeDropdown.trigger.classList.remove('is-open');
+        activeDropdown.trigger.setAttribute('aria-expanded', 'false');
+
+        activeDropdown = null;
+    }
+
+    function closeAllDropdowns() {
+        closeDropdown();
+    }
+
+    function updateDropdownLabel(select, triggerText) {
+
+        const selectedOption = select.options[select.selectedIndex];
+
+        if (!selectedOption || selectedOption.value === '') {
+
+            triggerText.textContent =
+                select.options[0]?.textContent || 'Select an option';
+
+            triggerText.classList.add('mf-select-placeholder');
+
+            return;
+        }
+
+        triggerText.textContent = selectedOption.textContent.trim();
+        triggerText.classList.remove('mf-select-placeholder');
+    }
+
+    function positionDropdown(widget, menu, trigger) {
+
+        const rect = trigger.getBoundingClientRect();
+
+        const viewportWidth = window.innerWidth;
+        const viewportHeight = window.innerHeight;
+
+        const isMobile = window.matchMedia('(max-width: 680px)').matches;
+
+        menu.style.maxHeight = '';
+        menu.style.width = '';
+        menu.style.left = '';
+        menu.style.top = '';
+        menu.style.right = '';
+
+        if (isMobile) {
+
+            const margin = 12;
+
+            const menuWidth = Math.min(
+                Math.max(rect.width, viewportWidth - (margin * 2)),
+                viewportWidth - (margin * 2)
+            );
+
+            const left = Math.max(
+                margin,
+                Math.min(
+                    rect.left,
+                    viewportWidth - menuWidth - margin
+                )
+            );
+
+            const spaceBelow = viewportHeight - rect.bottom - 12;
+            const spaceAbove = rect.top - 12;
+
+            const maxHeight = Math.max(
+                150,
+                Math.min(
+                    340,
+                    Math.max(spaceBelow, spaceAbove) - 8
+                )
+            );
+
+            menu.style.width = menuWidth + 'px';
+            menu.style.left = left + 'px';
+            menu.style.maxHeight = maxHeight + 'px';
+
+            if (
+                spaceBelow >= Math.min(220, maxHeight) ||
+                spaceBelow >= spaceAbove
+            ) {
+
+                menu.style.top = Math.min(
+                    rect.bottom + 6,
+                    viewportHeight - maxHeight - 12
+                ) + 'px';
+
+            } else {
+
+                menu.style.top = Math.max(
+                    12,
+                    rect.top - Math.min(maxHeight, menu.scrollHeight) - 6
+                ) + 'px';
+            }
+
+        } else {
+
+            const menuWidth = Math.max(rect.width, 190);
+
+            const left = Math.max(
+                10,
+                Math.min(
+                    rect.left,
+                    viewportWidth - menuWidth - 10
+                )
+            );
+
+            const spaceBelow = viewportHeight - rect.bottom - 10;
+            const spaceAbove = rect.top - 10;
+
+            menu.style.width = menuWidth + 'px';
+
+            menu.style.maxHeight = Math.max(
+                150,
+                Math.min(300, Math.max(spaceBelow, spaceAbove) - 10)
+            ) + 'px';
+
+            if (spaceBelow >= 180 || spaceBelow >= spaceAbove) {
+
+                menu.style.top = (rect.bottom + 5) + 'px';
+
+            } else {
+
+                menu.style.top = Math.max(
+                    10,
+                    rect.top - Math.min(menu.scrollHeight, 300) - 5
+                ) + 'px';
+            }
+
+            menu.style.left = left + 'px';
+        }
+    }
+
+    function selectDropdownOption(
+        select,
+        option,
+        triggerText,
+        menu,
+        trigger
+    ) {
+
+        if (!option || option.disabled) {
+            return;
+        }
+
+        select.value = option.value;
+
+        select.dispatchEvent(new Event('change', {
+            bubbles: true
+        }));
+
+        updateDropdownLabel(select, triggerText);
+
+        menu.querySelectorAll('.mf-dropdown-option').forEach(function (button) {
+
+            const isSelected = button.dataset.value === select.value;
+
+            button.classList.toggle('is-selected', isSelected);
+
+            button.setAttribute(
+                'aria-selected',
+                isSelected ? 'true' : 'false'
+            );
+        });
+
+        closeAllDropdowns();
+
+        trigger.focus();
+    }
+
+    function initializeDropdown(select) {
+
+        if (select.dataset.customDropdownInitialized === 'true') {
+            return;
+        }
+
+        select.dataset.customDropdownInitialized = 'true';
+
+        /* Preserve original required state */
+
+        select.dataset.wasRequired = select.required ? 'true' : 'false';
+
+        /* Disable native validation on hidden select */
+
+        select.required = false;
+
+        const widget = document.createElement('div');
+        widget.className = 'mf-select-widget';
+
+        const trigger = document.createElement('button');
+
+        trigger.type = 'button';
+        trigger.className = 'mf-select-trigger';
+
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+
+        if (select.dataset.wasRequired === 'true') {
+            trigger.setAttribute('aria-required', 'true');
+        }
+
+        const triggerText = document.createElement('span');
+        triggerText.className = 'mf-select-trigger-text';
+
+        const chevron = document.createElement('span');
+        chevron.className = 'mf-select-chevron';
+        chevron.setAttribute('aria-hidden', 'true');
+
+        trigger.appendChild(triggerText);
+        trigger.appendChild(chevron);
+
+        const menu = document.createElement('div');
+
+        menu.className = 'mf-dropdown-menu';
+        menu.setAttribute('role', 'listbox');
+
+        const menuId = 'mf-dropdown-' +
+            Math.random().toString(36).slice(2, 10);
+
+        menu.id = menuId;
+
+        trigger.setAttribute('aria-controls', menuId);
+
+        updateDropdownLabel(select, triggerText);
+
+        select.classList.add('mf-native-select');
+
+        select.parentNode.insertBefore(widget, select);
+
+        widget.appendChild(trigger);
+
+        document.body.appendChild(menu);
+
+        function renderOptions() {
+
+            menu.innerHTML = '';
+
+            Array.from(select.options).forEach(function (option) {
+
+                const optionButton = document.createElement('button');
+
+                optionButton.type = 'button';
+                optionButton.className = 'mf-dropdown-option';
+
+                optionButton.textContent = option.textContent.trim();
+                optionButton.dataset.value = option.value;
+
+                optionButton.setAttribute('role', 'option');
+
+                optionButton.setAttribute(
+                    'aria-selected',
+                    option.selected ? 'true' : 'false'
+                );
+
+                if (option.selected) {
+                    optionButton.classList.add('is-selected');
+                }
+
+                if (option.disabled) {
+                    optionButton.disabled = true;
+                }
+
+                optionButton.addEventListener('click', function () {
+
+                    selectDropdownOption(
+                        select,
+                        option,
+                        triggerText,
+                        menu,
+                        trigger
+                    );
+
+                });
+
+                menu.appendChild(optionButton);
+            });
+        }
+
+        renderOptions();
+
+        trigger.addEventListener('click', function () {
+
+            if (activeDropdown && activeDropdown.select === select) {
+                closeDropdown();
+                return;
+            }
+
+            closeAllDropdowns();
+
+            renderOptions();
+
+            menu.classList.add('is-visible');
+
+            trigger.classList.add('is-open');
+
+            trigger.setAttribute('aria-expanded', 'true');
+
+            activeDropdown = {
+                select: select,
+                widget: widget,
+                trigger: trigger,
+                menu: menu
+            };
+
+            positionDropdown(widget, menu, trigger);
+
+            const selectedButton = menu.querySelector('.is-selected');
+
+            if (selectedButton) {
+                selectedButton.scrollIntoView({
+                    block: 'nearest'
+                });
+            }
+        });
+
+        select.addEventListener('change', function () {
+
+            updateDropdownLabel(select, triggerText);
+
+            renderOptions();
+
+        });
+
+        trigger.addEventListener('keydown', function (event) {
+
+            if (
+                event.key === 'ArrowDown' ||
+                event.key === 'Enter' ||
+                event.key === ' '
+            ) {
+
+                event.preventDefault();
+
+                if (!activeDropdown || activeDropdown.select !== select) {
+                    trigger.click();
+                }
+
+                const firstOption = menu.querySelector(
+                    '.mf-dropdown-option:not(:disabled)'
+                );
+
+                if (firstOption) {
+                    firstOption.focus();
+                }
+            }
+        });
+
+        menu.addEventListener('keydown', function (event) {
+
+            const options = Array.from(
+                menu.querySelectorAll('.mf-dropdown-option:not(:disabled)')
+            );
+
+            const currentIndex = options.indexOf(document.activeElement);
+
+            if (event.key === 'ArrowDown') {
+
+                event.preventDefault();
+
+                const next = options[
+                    Math.min(currentIndex + 1, options.length - 1)
+                ];
+
+                if (next) next.focus();
+            }
+
+            if (event.key === 'ArrowUp') {
+
+                event.preventDefault();
+
+                const previous = options[
+                    Math.max(currentIndex - 1, 0)
+                ];
+
+                if (previous) previous.focus();
+            }
+
+            if (event.key === 'Escape') {
+
+                event.preventDefault();
+
+                closeDropdown();
+
+                trigger.focus();
+            }
+
+            if (event.key === 'Tab') {
+                closeDropdown();
+            }
+        });
+    }
+
+    nativeSelects.forEach(initializeDropdown);
+
+    /* Close dropdown on outside click */
+
+    document.addEventListener('pointerdown', function (event) {
+
+        if (!activeDropdown) {
+            return;
+        }
+
+        const clickedTrigger = activeDropdown.widget.contains(event.target);
+        const clickedMenu = activeDropdown.menu.contains(event.target);
+
+        if (!clickedTrigger && !clickedMenu) {
+            closeDropdown();
+        }
+    });
+
+    document.addEventListener('keydown', function (event) {
+
+        if (event.key === 'Escape') {
+            closeDropdown();
+        }
+    });
+
+    window.addEventListener('resize', function () {
+
+        if (activeDropdown) {
+
+            positionDropdown(
+                activeDropdown.widget,
+                activeDropdown.menu,
+                activeDropdown.trigger
+            );
+        }
+    });
+
+    window.addEventListener('scroll', function () {
+
+        if (activeDropdown) {
+
+            positionDropdown(
+                activeDropdown.widget,
+                activeDropdown.menu,
+                activeDropdown.trigger
+            );
+        }
+    }, true);
+
+    /* =====================================================
+       FLATPICKR DATE / TIME PICKERS
+    ===================================================== */
+
+    const startInput = document.getElementById(
+        'maintenance_scheduled_start'
+    );
+
+    const endInput = document.getElementById(
+        'maintenance_scheduled_end'
+    );
+
+    const dueInput = document.getElementById(
+        'maintenance_due_at'
+    );
+
+    const dateInputs = [
+        startInput,
+        endInput,
+        dueInput
+    ].filter(Boolean);
+
+    if (typeof flatpickr !== 'undefined') {
+
+        dateInputs.forEach(function (input) {
+
+            flatpickr(input, {
+
+                enableTime: true,
+
+                time_24hr: false,
+
+                dateFormat: 'Y-m-d\\TH:i',
+
+                altInput: true,
+
+                altFormat: 'd M Y, h:i K',
+
+                altInputClass: 'mf-datetime-visible',
+
+                disableMobile: true,
+
+                allowInput: true,
+
+                minuteIncrement: 5,
+
+                appendTo: document.body,
+
+                static: false,
+
+                position: 'auto',
+
+                onChange: function () {
+
+                    input.dispatchEvent(new Event('input', {
+                        bubbles: true
+                    }));
+
+                    input.dispatchEvent(new Event('change', {
+                        bubbles: true
+                    }));
+                },
+
+                onOpen: function () {
+                    closeAllDropdowns();
+                }
+            });
+        });
+
+    } else {
+
+        console.error(
+            'HotelLux: Flatpickr library could not be loaded.'
+        );
+    }
+
+    /* =====================================================
+       DATE LIMITS
+    ===================================================== */
+
+    function updateDateLimits() {
+
+        const startValue = startInput ? startInput.value : '';
+
+        if (endInput && endInput._flatpickr) {
+
+            endInput._flatpickr.set(
+                'minDate',
+                startValue || null
+            );
+        }
+
+        if (dueInput && dueInput._flatpickr) {
+
+            dueInput._flatpickr.set(
+                'minDate',
+                startValue || null
+            );
+        }
+    }
+
+    /* =====================================================
+       DATE VALIDATION
+    ===================================================== */
+
+    function getVisibleDateInput(input) {
+
+        if (!input) {
+            return null;
+        }
+
+        return input._flatpickr
+            ? input._flatpickr.altInput
+            : input;
+    }
+
+    function showDateError(input, message) {
+
+        const visibleInput = getVisibleDateInput(input);
+
+        if (!visibleInput) {
+            return;
+        }
+
+        visibleInput.setCustomValidity(message);
+
+        visibleInput.classList.add('mf-date-invalid');
+
+        visibleInput.setAttribute('aria-invalid', 'true');
+    }
+
+    function clearDateError(input) {
+
+        const visibleInput = getVisibleDateInput(input);
+
+        if (!visibleInput) {
+            return;
+        }
+
+        visibleInput.setCustomValidity('');
+
+        visibleInput.classList.remove('mf-date-invalid');
+
+        visibleInput.removeAttribute('aria-invalid');
+    }
+
+    function validateStartDate() {
+
+        clearDateError(startInput);
+
+        updateDateLimits();
+
+        validateEndDate();
+        validateDueDate();
+
+        return true;
+    }
+
+    function validateEndDate() {
+
+        clearDateError(endInput);
+
+        if (
+            !startInput ||
+            !endInput ||
+            !startInput.value ||
+            !endInput.value
+        ) {
+            return true;
+        }
+
+        if (endInput.value <= startInput.value) {
+
+            showDateError(
+                endInput,
+                'Scheduled end must be later than scheduled start.'
+            );
+
+            return false;
+        }
+
+        return true;
+    }
+
+    function validateDueDate() {
+
+        clearDateError(dueInput);
+
+        if (
+            !startInput ||
+            !dueInput ||
+            !startInput.value ||
+            !dueInput.value
+        ) {
+            return true;
+        }
+
+        if (dueInput.value < startInput.value) {
+
+            showDateError(
+                dueInput,
+                'The due date cannot be earlier than the scheduled start.'
+            );
+
+            return false;
+        }
+
+        return true;
+    }
+
+    function validateAllDates() {
+
+        validateStartDate();
+
+        const endValid = validateEndDate();
+        const dueValid = validateDueDate();
+
+        return endValid && dueValid;
+    }
+
+    if (startInput) {
+
+        startInput.addEventListener('change', validateStartDate);
+
+        startInput.addEventListener('input', validateStartDate);
+    }
+
+    if (endInput) {
+
+        endInput.addEventListener('change', validateEndDate);
+
+        endInput.addEventListener('input', validateEndDate);
+    }
+
+    if (dueInput) {
+
+        dueInput.addEventListener('change', validateDueDate);
+
+        dueInput.addEventListener('input', validateDueDate);
+    }
+
+    updateDateLimits();
+
+    /* =====================================================
+       REQUIRED DROPDOWN VALIDATION
+    ===================================================== */
+
+    function validateRequiredDropdowns() {
+
+        let firstInvalid = null;
+
+        nativeSelects.forEach(function (select) {
+
+            const isRequired = select.dataset.wasRequired === 'true';
+
+            const widget = select.previousElementSibling;
+
+            const trigger = widget
+                ? widget.querySelector('.mf-select-trigger')
+                : null;
+
+            if (!trigger) {
+                return;
+            }
+
+            const invalid = isRequired && !select.value;
+
+            trigger.classList.toggle(
+                'mf-select-invalid',
+                invalid
+            );
+
+            trigger.setAttribute(
+                'aria-invalid',
+                invalid ? 'true' : 'false'
+            );
+
+            if (invalid && !firstInvalid) {
+                firstInvalid = trigger;
+            }
+        });
+
+        if (firstInvalid) {
+
+            firstInvalid.focus();
+
+            firstInvalid.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center'
+            });
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /* =====================================================
+       FORM SUBMISSION VALIDATION
+    ===================================================== */
+
+    const maintenanceForm = document.getElementById(
+        'maintenanceCreateForm'
+    );
+
+    if (maintenanceForm) {
+
+        maintenanceForm.addEventListener('submit', function (event) {
+
+            closeAllDropdowns();
+
+            const dropdownsValid = validateRequiredDropdowns();
+
+            const datesValid = validateAllDates();
+
+            if (!dropdownsValid || !datesValid) {
+
+                event.preventDefault();
+
+                if (!dropdownsValid) {
+                    return false;
+                }
+
+                const invalidInput = [
+                    endInput,
+                    dueInput
+                ].find(function (input) {
+
+                    if (!input) {
+                        return false;
+                    }
+
+                    const visibleInput = getVisibleDateInput(input);
+
+                    return !visibleInput.checkValidity();
+                });
+
+                if (invalidInput) {
+
+                    const visibleInput = getVisibleDateInput(invalidInput);
+
+                    visibleInput.reportValidity();
+
+                    visibleInput.focus();
+                }
+
+                return false;
+            }
+        });
+    }
+
+});
+</script>
 
 <?php include __DIR__ . '/../../includes/footer.php'; ?>

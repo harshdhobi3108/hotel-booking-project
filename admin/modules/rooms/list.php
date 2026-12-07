@@ -529,35 +529,12 @@ $occupancyRate = $totalRooms > 0
     font-size: 17px;
 }
 
-.icon-total {
-    background: #efedff;
-    color: #6957c8;
-}
-
-.icon-available {
-    background: #e8f8ef;
-    color: #17965e;
-}
-
-.icon-booked {
-    background: #fff1e8;
-    color: #d97732;
-}
-
-.icon-reserved {
-    background: #eaf2ff;
-    color: #3974c6;
-}
-
-.icon-maintenance {
-    background: #fff0df;
-    color: #b96b1c;
-}
-
-.icon-scheduled {
-    background: #f0edff;
-    color: #6957c8;
-}
+.icon-total { background: #efedff; color: #6957c8; }
+.icon-available { background: #e8f8ef; color: #17965e; }
+.icon-booked { background: #fff1e8; color: #d97732; }
+.icon-reserved { background: #eaf2ff; color: #3974c6; }
+.icon-maintenance { background: #fff0df; color: #b96b1c; }
+.icon-scheduled { background: #f0edff; color: #6957c8; }
 
 /* INVENTORY CONTAINER */
 
@@ -599,6 +576,7 @@ $occupancyRate = $totalRooms > 0
     display: flex;
     align-items: center;
     gap: 9px;
+    min-width: 0;
 }
 
 .room-search {
@@ -640,22 +618,146 @@ $occupancyRate = $totalRooms > 0
     color: #a5a9b7;
 }
 
-.room-filter {
-    width: 160px;
+/* =====================================================
+   CUSTOM ROOM STATUS DROPDOWN
+===================================================== */
+
+.room-custom-select {
+    position: relative;
+    width: 190px;
+    min-width: 0;
+}
+
+.room-select-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
     height: 39px;
-    padding: 8px 11px;
+    padding: 0 12px;
     border: 1px solid #e8eaf0;
     border-radius: 8px;
-    outline: none;
     background: #fff;
     color: #555c70;
     font-family: inherit;
     font-size: 10px;
+    font-weight: 600;
+    text-align: left;
     cursor: pointer;
+    transition: border-color .2s, box-shadow .2s;
 }
 
-.room-filter:focus {
+.room-select-trigger:hover,
+.room-select-trigger[aria-expanded="true"] {
     border-color: #8878dc;
+    box-shadow: 0 0 0 3px rgba(104,87,200,.08);
+}
+
+.room-select-trigger .select-label {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.room-select-trigger .select-arrow {
+    flex-shrink: 0;
+    color: #929caf;
+    font-size: 10px;
+    transition: transform .2s ease;
+}
+
+.room-select-trigger[aria-expanded="true"] .select-arrow {
+    transform: rotate(180deg);
+}
+
+/* Dropdown menu is fixed to avoid parent overflow clipping */
+
+.room-select-menu {
+    position: fixed;
+    z-index: 999999;
+    display: none;
+    min-width: 150px;
+    max-height: 280px;
+    overflow-y: auto;
+    padding: 6px;
+    background: #fff;
+    border: 1px solid #e7eaf1;
+    border-radius: 11px;
+    box-shadow: 0 14px 38px rgba(25,35,58,.17);
+    scrollbar-width: thin;
+    scrollbar-color: #d7d2ee transparent;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+.room-select-menu.is-open {
+    display: block;
+    animation: roomMenuIn .15s ease;
+}
+
+@keyframes roomMenuIn {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.room-select-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-height: 39px;
+    padding: 9px 11px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #59647a;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+}
+
+.room-select-option:hover,
+.room-select-option:focus-visible {
+    background: #f5f3ff;
+    color: #5f4ebd;
+    outline: none;
+}
+
+.room-select-option.is-selected {
+    background: #f0edff;
+    color: #5f4ebd;
+    font-weight: 800;
+}
+
+.room-select-option i {
+    flex-shrink: 0;
+    font-size: 10px;
+}
+
+.room-native-select {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
 }
 
 /* TABLE */
@@ -785,30 +887,11 @@ $occupancyRate = $totalRooms > 0
     background: currentColor;
 }
 
-.status-available {
-    background: #e8f8ef;
-    color: #168453;
-}
-
-.status-booked {
-    background: #fff0e9;
-    color: #c66a32;
-}
-
-.status-reserved {
-    background: #eaf2ff;
-    color: #3974c6;
-}
-
-.status-maintenance {
-    background: #fff0df;
-    color: #a65b16;
-}
-
-.status-scheduled {
-    background: #f0edff;
-    color: #6957c8;
-}
+.status-available { background: #e8f8ef; color: #168453; }
+.status-booked { background: #fff0e9; color: #c66a32; }
+.status-reserved { background: #eaf2ff; color: #3974c6; }
+.status-maintenance { background: #fff0df; color: #a65b16; }
+.status-scheduled { background: #f0edff; color: #6957c8; }
 
 .room-status-stack {
     display: flex;
@@ -828,18 +911,14 @@ $occupancyRate = $totalRooms > 0
     white-space: normal;
 }
 
-.next-booking {
-    color: #9299aa;
-}
+.next-booking { color: #9299aa; }
 
 .next-booking i {
     margin-right: 4px;
     color: #8c7bdb;
 }
 
-.maintenance-detail {
-    color: #926321;
-}
+.maintenance-detail { color: #926321; }
 
 .maintenance-detail strong {
     color: #59546c;
@@ -989,8 +1068,7 @@ $occupancyRate = $totalRooms > 0
 
 .rooms-page a:focus-visible,
 .rooms-page button:focus-visible,
-.rooms-page input:focus-visible,
-.rooms-page select:focus-visible {
+.rooms-page input:focus-visible {
     outline: 3px solid rgba(104,87,200,.25);
     outline-offset: 2px;
 }
@@ -1015,6 +1093,10 @@ $occupancyRate = $totalRooms > 0
     .room-search {
         flex: 1;
         width: auto;
+    }
+
+    .room-custom-select {
+        flex: 0 0 190px;
     }
 }
 
@@ -1064,29 +1146,14 @@ $occupancyRate = $totalRooms > 0
         font-size: 15px;
     }
 
-    .room-summary-title {
-        font-size: 11px;
-    }
+    .room-summary-title { font-size: 11px; }
+    .room-summary-subtitle { font-size: 9px; }
 
-    .room-summary-subtitle {
-        font-size: 9px;
-    }
+    .room-summary-rate { min-width: 76px; }
+    .room-summary-rate strong { font-size: 23px; }
+    .room-summary-rate span { font-size: 8px; }
 
-    .room-summary-rate {
-        min-width: 76px;
-    }
-
-    .room-summary-rate strong {
-        font-size: 23px;
-    }
-
-    .room-summary-rate span {
-        font-size: 8px;
-    }
-
-    .room-progress {
-        max-width: 100%;
-    }
+    .room-progress { max-width: 100%; }
 
     .room-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1106,13 +1173,8 @@ $occupancyRate = $totalRooms > 0
         margin-bottom: 8px;
     }
 
-    .room-stat-value {
-        font-size: 23px;
-    }
-
-    .room-stat-note {
-        font-size: 8px;
-    }
+    .room-stat-value { font-size: 23px; }
+    .room-stat-note { font-size: 8px; }
 
     .room-stat-icon {
         width: 34px;
@@ -1127,9 +1189,7 @@ $occupancyRate = $totalRooms > 0
         gap: 15px;
     }
 
-    .rooms-card-title h2 {
-        font-size: 13px;
-    }
+    .rooms-card-title h2 { font-size: 13px; }
 
     .rooms-controls {
         flex-direction: column;
@@ -1138,26 +1198,22 @@ $occupancyRate = $totalRooms > 0
     }
 
     .room-search,
-    .room-filter {
+    .room-custom-select {
         width: 100%;
+        flex: 1 1 auto;
     }
 
     .room-search input,
-    .room-filter {
-        height: 41px;
+    .room-select-trigger {
+        height: 43px;
     }
 
     .rooms-table {
         min-width: 920px;
     }
 
-    .rooms-table th {
-        padding: 13px 14px;
-    }
-
-    .rooms-table td {
-        padding: 14px;
-    }
+    .rooms-table th { padding: 13px 14px; }
+    .rooms-table td { padding: 14px; }
 
     .rooms-table-footer {
         align-items: flex-start;
@@ -1166,9 +1222,7 @@ $occupancyRate = $totalRooms > 0
         line-height: 1.7;
     }
 
-    .empty-state {
-        padding: 43px 15px;
-    }
+    .empty-state { padding: 43px 15px; }
 }
 
 /* SMALL MOBILE */
@@ -1179,17 +1233,11 @@ $occupancyRate = $totalRooms > 0
         grid-template-columns: 1fr;
     }
 
-    .room-stat {
-        min-height: 90px;
-    }
+    .room-stat { min-height: 90px; }
 
-    .room-summary-strip {
-        padding: 15px 12px;
-    }
+    .room-summary-strip { padding: 15px 12px; }
 
-    .room-summary-rate strong {
-        font-size: 20px;
-    }
+    .room-summary-rate strong { font-size: 20px; }
 
     .room-summary-icon {
         width: 34px;
@@ -1202,7 +1250,9 @@ $occupancyRate = $totalRooms > 0
     .rooms-page *,
     .rooms-page *::before,
     .rooms-page *::after {
-        transition: none !important;
+        transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
+        scroll-behavior: auto !important;
     }
 }
 
@@ -1241,21 +1291,17 @@ $occupancyRate = $totalRooms > 0
     <!-- FLASH MESSAGES -->
 
     <?php if ($roomSuccess !== ''): ?>
-
         <div class="room-alert room-alert-success">
             <i class="fa-solid fa-circle-check"></i>
             <div><?= roomEscape($roomSuccess) ?></div>
         </div>
-
     <?php endif; ?>
 
     <?php if ($roomError !== ''): ?>
-
         <div class="room-alert room-alert-error">
             <i class="fa-solid fa-circle-exclamation"></i>
             <div><?= roomEscape($roomError) ?></div>
         </div>
-
     <?php endif; ?>
 
     <!-- OCCUPANCY OVERVIEW -->
@@ -1297,11 +1343,8 @@ $occupancyRate = $totalRooms > 0
         </div>
 
         <div class="room-summary-rate">
-
             <strong><?= number_format($occupancyRate, 1) ?>%</strong>
-
             <span>Current Occupancy</span>
-
         </div>
 
     </div>
@@ -1385,19 +1428,15 @@ $occupancyRate = $totalRooms > 0
         <div class="rooms-card-header">
 
             <div class="rooms-card-title">
-
                 <h2>Room Inventory</h2>
-
                 <p>
                     Complete room overview with live booking and maintenance information
                 </p>
-
             </div>
 
             <div class="rooms-controls">
 
                 <div class="room-search">
-
                     <i class="fa-solid fa-magnifying-glass"></i>
 
                     <input
@@ -1407,21 +1446,46 @@ $occupancyRate = $totalRooms > 0
                         autocomplete="off"
                         aria-label="Search rooms"
                     >
-
                 </div>
 
-                <select
-                    class="room-filter"
-                    id="roomFilter"
-                    aria-label="Filter rooms by status"
-                >
-                    <option value="all">All Status</option>
-                    <option value="available">Available</option>
-                    <option value="booked">Occupied</option>
-                    <option value="reserved">Reserved</option>
-                    <option value="maintenance">Under Maintenance</option>
-                    <option value="scheduled">Scheduled Maintenance</option>
-                </select>
+                <!-- CUSTOM RESPONSIVE STATUS DROPDOWN -->
+
+                <div class="room-custom-select" id="roomStatusDropdown">
+
+                    <select
+                        class="room-native-select"
+                        id="roomFilter"
+                        aria-label="Filter rooms by status"
+                        tabindex="-1"
+                    >
+                        <option value="all">All Status</option>
+                        <option value="available">Available</option>
+                        <option value="booked">Occupied</option>
+                        <option value="reserved">Reserved</option>
+                        <option value="maintenance">Under Maintenance</option>
+                        <option value="scheduled">Scheduled Maintenance</option>
+                    </select>
+
+                    <button
+                        type="button"
+                        class="room-select-trigger"
+                        aria-label="Filter rooms by status"
+                        aria-haspopup="listbox"
+                        aria-expanded="false"
+                        aria-controls="roomStatusMenu"
+                    >
+                        <span class="select-label">All Status</span>
+                        <i class="fa-solid fa-chevron-down select-arrow"></i>
+                    </button>
+
+                    <div
+                        class="room-select-menu"
+                        id="roomStatusMenu"
+                        role="listbox"
+                        aria-label="Room status options"
+                    ></div>
+
+                </div>
 
             </div>
 
@@ -1452,21 +1516,14 @@ $occupancyRate = $totalRooms > 0
                         <?php
 
                         $roomId = (int)$row['id'];
-
                         $roomName = $row['name'] ?? 'Unnamed Room';
-
                         $roomPrice = (float)($row['price'] ?? 0);
-
                         $status = $row['current_status'] ?? 'available';
-
                         $nextBookingDate = $row['next_booking_date'] ?? null;
-
-                        $hasCurrentMaintenance = !empty($row['current_maintenance_id']);
 
                         $hasFutureMaintenance = !empty($row['future_maintenance_id']);
 
                         $imagePath = trim((string)($row['image'] ?? ''));
-
                         $imageUrl = '';
 
                         if ($imagePath !== '') {
@@ -1514,10 +1571,7 @@ $occupancyRate = $totalRooms > 0
                                             onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
                                         >
 
-                                        <div
-                                            class="room-placeholder"
-                                            style="display:none;"
-                                        >
+                                        <div class="room-placeholder" style="display:none;">
                                             <i class="fa-solid fa-bed"></i>
                                         </div>
 
@@ -1530,7 +1584,6 @@ $occupancyRate = $totalRooms > 0
                                     <?php endif; ?>
 
                                     <div>
-
                                         <div class="room-name">
                                             <?= roomEscape($roomName) ?>
                                         </div>
@@ -1538,7 +1591,6 @@ $occupancyRate = $totalRooms > 0
                                         <div class="room-id">
                                             Room #<?= $roomId ?>
                                         </div>
-
                                     </div>
 
                                 </div>
@@ -1782,29 +1834,39 @@ $occupancyRate = $totalRooms > 0
 <script>
 
 /* =====================================================
-   ROOM SEARCH & FILTER
+   ROOM SEARCH & FILTER + RESPONSIVE CUSTOM DROPDOWN
 ===================================================== */
 
 document.addEventListener('DOMContentLoaded', function () {
 
+    'use strict';
+
     const searchInput = document.getElementById('roomSearch');
-
     const filterSelect = document.getElementById('roomFilter');
+    const dropdown = document.getElementById('roomStatusDropdown');
 
-    const rows = document.querySelectorAll('.room-row');
+    const rows = Array.from(document.querySelectorAll('.room-row'));
 
     const noResults = document.getElementById('noResults');
-
     const visibleCount = document.getElementById('visibleRoomCount');
 
-    if (!searchInput || !filterSelect || !visibleCount) {
+    if (!searchInput || !filterSelect || !dropdown || !visibleCount) {
         return;
     }
+
+    const trigger = dropdown.querySelector('.room-select-trigger');
+    const label = dropdown.querySelector('.select-label');
+    const menu = dropdown.querySelector('.room-select-menu');
+
+    let isOpen = false;
+
+    /* =================================================
+       ROOM FILTER FUNCTION
+    ================================================= */
 
     function filterRooms() {
 
         const searchValue = searchInput.value.toLowerCase().trim();
-
         const filterValue = filterSelect.value;
 
         let visible = 0;
@@ -1812,12 +1874,11 @@ document.addEventListener('DOMContentLoaded', function () {
         rows.forEach(function (row) {
 
             const name = row.dataset.name || '';
-
             const id = row.dataset.id || '';
-
             const status = row.dataset.status || '';
 
-            const hasScheduled = row.dataset.hasScheduled === 'yes';
+            const hasScheduled =
+                row.dataset.hasScheduled === 'yes';
 
             const matchesSearch =
                 name.includes(searchValue) ||
@@ -1828,27 +1889,19 @@ document.addEventListener('DOMContentLoaded', function () {
             switch (filterValue) {
 
                 case 'all':
-
                     matchesStatus = true;
-
                     break;
 
                 case 'scheduled':
-
                     matchesStatus = hasScheduled;
-
                     break;
 
                 case 'maintenance':
-
                     matchesStatus = status === 'maintenance';
-
                     break;
 
                 default:
-
                     matchesStatus = status === filterValue;
-
                     break;
 
             }
@@ -1876,9 +1929,361 @@ document.addEventListener('DOMContentLoaded', function () {
 
     }
 
+    /* =================================================
+       CLOSE DROPDOWN
+    ================================================= */
+
+    function closeDropdown(returnFocus = false) {
+
+        if (!isOpen) {
+            return;
+        }
+
+        menu.classList.remove('is-open');
+        menu.style.display = 'none';
+
+        trigger.setAttribute('aria-expanded', 'false');
+
+        isOpen = false;
+
+        if (returnFocus) {
+            trigger.focus();
+        }
+
+    }
+
+    /* =================================================
+       POSITION DROPDOWN
+    ================================================= */
+
+    function positionMenu() {
+
+        if (!isOpen) {
+            return;
+        }
+
+        const rect = trigger.getBoundingClientRect();
+
+        const viewportHeight = window.innerHeight;
+        const viewportWidth = window.innerWidth;
+
+        const gap = 7;
+        const edge = 8;
+
+        const availableBelow =
+            viewportHeight - rect.bottom - edge - gap;
+
+        const availableAbove =
+            rect.top - edge - gap;
+
+        const openAbove =
+            availableBelow < 190 &&
+            availableAbove > availableBelow;
+
+        const availableSpace = openAbove
+            ? availableAbove
+            : availableBelow;
+
+        const maxHeight = Math.max(
+            100,
+            Math.min(280, availableSpace)
+        );
+
+        const menuWidth = Math.min(
+            Math.max(rect.width, 170),
+            viewportWidth - (edge * 2)
+        );
+
+        let left = rect.left;
+
+        left = Math.max(
+            edge,
+            Math.min(
+                left,
+                viewportWidth - menuWidth - edge
+            )
+        );
+
+        menu.style.width = menuWidth + 'px';
+        menu.style.left = left + 'px';
+        menu.style.maxHeight = maxHeight + 'px';
+
+        /*
+         * First calculate the menu height,
+         * then position it above or below trigger.
+         */
+
+        const actualMenuHeight = Math.min(
+            menu.scrollHeight,
+            maxHeight
+        );
+
+        if (openAbove) {
+
+            menu.style.top = Math.max(
+                edge,
+                rect.top - actualMenuHeight - gap
+            ) + 'px';
+
+        } else {
+
+            const top = rect.bottom + gap;
+
+            menu.style.top = Math.min(
+                top,
+                viewportHeight - actualMenuHeight - edge
+            ) + 'px';
+
+        }
+
+    }
+
+    /* =================================================
+       BUILD DROPDOWN OPTIONS
+    ================================================= */
+
+    function buildDropdown() {
+
+        menu.innerHTML = '';
+
+        Array.from(filterSelect.options).forEach(function (option) {
+
+            const button = document.createElement('button');
+
+            button.type = 'button';
+            button.className = 'room-select-option';
+
+            button.setAttribute('role', 'option');
+
+            button.setAttribute(
+                'aria-selected',
+                option.value === filterSelect.value ? 'true' : 'false'
+            );
+
+            if (option.value === filterSelect.value) {
+                button.classList.add('is-selected');
+            }
+
+            const text = document.createElement('span');
+
+            text.textContent = option.textContent.trim();
+
+            button.appendChild(text);
+
+            if (option.value === filterSelect.value) {
+
+                const check = document.createElement('i');
+
+                check.className = 'fa-solid fa-check';
+
+                button.appendChild(check);
+
+            }
+
+            button.addEventListener('click', function () {
+
+                filterSelect.value = option.value;
+
+                label.textContent = option.textContent.trim();
+
+                filterSelect.dispatchEvent(
+                    new Event('change', { bubbles: true })
+                );
+
+                buildDropdown();
+
+                closeDropdown();
+
+                trigger.focus();
+
+            });
+
+            menu.appendChild(button);
+
+        });
+
+    }
+
+    /* =================================================
+       OPEN DROPDOWN
+    ================================================= */
+
+    function openDropdown() {
+
+        if (isOpen) {
+            return;
+        }
+
+        menu.style.display = 'block';
+        menu.classList.add('is-open');
+
+        trigger.setAttribute('aria-expanded', 'true');
+
+        isOpen = true;
+
+        positionMenu();
+
+    }
+
+    /* =================================================
+       TRIGGER CLICK
+    ================================================= */
+
+    trigger.addEventListener('click', function (event) {
+
+        event.preventDefault();
+
+        if (isOpen) {
+            closeDropdown();
+        } else {
+            openDropdown();
+        }
+
+    });
+
+    /* =================================================
+       INITIALIZE DROPDOWN
+    ================================================= */
+
+    label.textContent =
+        filterSelect.options[filterSelect.selectedIndex].textContent.trim();
+
+    buildDropdown();
+
+    /* =================================================
+       NATIVE SELECT CHANGE SUPPORT
+    ================================================= */
+
+    filterSelect.addEventListener('change', function () {
+
+        const selectedOption =
+            filterSelect.options[filterSelect.selectedIndex];
+
+        if (selectedOption) {
+            label.textContent = selectedOption.textContent.trim();
+        }
+
+        buildDropdown();
+
+        filterRooms();
+
+    });
+
+    /* =================================================
+       SEARCH
+    ================================================= */
+
     searchInput.addEventListener('input', filterRooms);
 
-    filterSelect.addEventListener('change', filterRooms);
+    /* =================================================
+       OUTSIDE CLICK
+    ================================================= */
+
+    document.addEventListener('pointerdown', function (event) {
+
+        if (!isOpen) {
+            return;
+        }
+
+        if (
+            !dropdown.contains(event.target) &&
+            !menu.contains(event.target)
+        ) {
+            closeDropdown();
+        }
+
+    });
+
+    /* =================================================
+       ESCAPE KEY
+    ================================================= */
+
+    document.addEventListener('keydown', function (event) {
+
+        if (!isOpen) {
+            return;
+        }
+
+        if (event.key === 'Escape') {
+
+            event.preventDefault();
+
+            closeDropdown(true);
+
+            return;
+
+        }
+
+        /* Keyboard navigation */
+
+        if (
+            event.key === 'ArrowDown' ||
+            event.key === 'ArrowUp'
+        ) {
+
+            event.preventDefault();
+
+            const options = Array.from(
+                menu.querySelectorAll('.room-select-option')
+            );
+
+            const currentIndex = options.indexOf(
+                document.activeElement
+            );
+
+            let nextIndex;
+
+            if (event.key === 'ArrowDown') {
+
+                nextIndex = currentIndex < 0
+                    ? 0
+                    : Math.min(options.length - 1, currentIndex + 1);
+
+            } else {
+
+                nextIndex = currentIndex < 0
+                    ? options.length - 1
+                    : Math.max(0, currentIndex - 1);
+
+            }
+
+            if (options[nextIndex]) {
+                options[nextIndex].focus();
+            }
+
+        }
+
+    });
+
+    /* =================================================
+       REPOSITION ON RESIZE
+    ================================================= */
+
+    window.addEventListener('resize', function () {
+
+        if (isOpen) {
+            positionMenu();
+        }
+
+    });
+
+    /* =================================================
+       REPOSITION ON SCROLL
+    ================================================= */
+
+    window.addEventListener('scroll', function () {
+
+        if (isOpen) {
+            positionMenu();
+        }
+
+    }, true);
+
+    /* =================================================
+       INITIAL FILTER STATE
+    ================================================= */
+
+    filterRooms();
 
 });
 

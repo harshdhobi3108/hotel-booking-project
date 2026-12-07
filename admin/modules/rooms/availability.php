@@ -1,4 +1,3 @@
-
 <?php
 
 date_default_timezone_set('Asia/Kolkata');
@@ -177,15 +176,6 @@ while ($room = $result->fetch_assoc()) {
     $roomStatus = strtolower(trim($room['room_status'] ?? ''));
     $maintenanceBlocked = (int)($room['maintenance_blocked'] ?? 0) === 1;
 
-    /*
-     * Priority:
-     * 1. Administrative room restriction
-     * 2. Scheduled maintenance
-     * 3. Confirmed booking
-     * 4. Pending hold
-     * 5. Available
-     */
-
     if (!in_array($roomStatus, ['available', 'booked'], true)) {
 
         $room['availability'] = 'unavailable';
@@ -242,7 +232,15 @@ $availabilityPercentage = $totalRooms > 0
 
 <?php include __DIR__ . '/../../includes/header.php'; ?>
 
+<!-- FLATPICKR CALENDAR -->
+
+<link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css"
+>
+
 <style>
+
 /* =========================================
    HOTEL LUX - ROOM AVAILABILITY
 ========================================= */
@@ -300,6 +298,8 @@ $availabilityPercentage = $totalRooms > 0
     line-height: 1.6;
 }
 
+/* DATE FILTER */
+
 .date-filter {
     display: flex;
     align-items: center;
@@ -319,15 +319,35 @@ $availabilityPercentage = $totalRooms > 0
     font-weight: 650;
 }
 
+.date-picker-wrapper {
+    position: relative;
+    width: 155px;
+    min-width: 0;
+}
+
+.date-picker-wrapper > i {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 2;
+    color: #8b85a7;
+    font-size: 12px;
+    pointer-events: none;
+}
+
 .date-filter input {
+    width: 100%;
+    min-width: 0;
     min-height: 39px;
-    padding: 8px 11px;
+    padding: 8px 10px 8px 34px;
     border: 1px solid #e4e2ec;
     border-radius: 7px;
     background: #fff;
     color: #35354a;
     font-size: 12px;
     outline: none;
+    cursor: pointer;
 }
 
 .date-filter input:focus {
@@ -356,6 +376,77 @@ $availabilityPercentage = $totalRooms > 0
     background: #51448f;
     border-color: #51448f;
 }
+
+/* =========================================
+   FLATPICKR CALENDAR
+========================================= */
+
+.flatpickr-calendar {
+    z-index: 999999 !important;
+    font-family: inherit !important;
+    border: 1px solid #e6e4ef !important;
+    border-radius: 12px !important;
+    box-shadow: 0 14px 38px rgba(35, 30, 70, .17) !important;
+    overflow: hidden;
+}
+
+.flatpickr-calendar.open {
+    z-index: 999999 !important;
+}
+
+.flatpickr-calendar.arrowTop::before,
+.flatpickr-calendar.arrowTop::after,
+.flatpickr-calendar.arrowBottom::before,
+.flatpickr-calendar.arrowBottom::after {
+    display: none !important;
+}
+
+.flatpickr-months {
+    padding: 7px 5px 3px;
+}
+
+.flatpickr-current-month {
+    font-size: 14px !important;
+    font-weight: 750 !important;
+}
+
+.flatpickr-weekdays {
+    height: 34px !important;
+}
+
+.flatpickr-weekday {
+    font-size: 11px !important;
+    font-weight: 700 !important;
+}
+
+.flatpickr-day {
+    max-width: 38px !important;
+    height: 38px !important;
+    line-height: 38px !important;
+    border-radius: 8px !important;
+    font-size: 12px !important;
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange {
+    background: #6254a5 !important;
+    border-color: #6254a5 !important;
+    color: #fff !important;
+}
+
+.flatpickr-day.today {
+    border-color: #6254a5 !important;
+}
+
+.flatpickr-day:hover {
+    background: #f0edfa !important;
+    border-color: #f0edfa !important;
+}
+
+/* =========================================
+   DATE SHORTCUTS
+========================================= */
 
 .date-shortcuts {
     display: flex;
@@ -649,21 +740,141 @@ $availabilityPercentage = $totalRooms > 0
     pointer-events: none;
 }
 
-.room-filter {
+/* =========================================
+   CUSTOM RESPONSIVE STATUS DROPDOWN
+========================================= */
+
+.room-filter-native {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+.room-filter-custom {
+    position: relative;
+    flex: 0 0 190px;
+    width: 190px;
+    min-width: 0;
+}
+
+.room-filter-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
     min-height: 37px;
-    min-width: 145px;
-    padding: 8px 10px;
+    padding: 8px 12px;
     border: 1px solid #e6e5ed;
     border-radius: 7px;
     background: #fff;
     color: #55556b;
+    font-family: inherit;
     font-size: 11px;
-    outline: none;
+    font-weight: 600;
+    text-align: left;
     cursor: pointer;
+    outline: none;
+    transition: border-color .2s ease, box-shadow .2s ease;
 }
 
-.room-filter:focus {
+.room-filter-trigger:hover,
+.room-filter-trigger:focus,
+.room-filter-custom.is-open .room-filter-trigger {
     border-color: #8b80bd;
+    box-shadow: 0 0 0 3px rgba(119, 105, 181, .08);
+}
+
+.room-filter-trigger-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.room-filter-trigger-icon {
+    flex-shrink: 0;
+    color: #77758e;
+    font-size: 11px;
+    transition: transform .2s ease;
+}
+
+.room-filter-custom.is-open .room-filter-trigger-icon {
+    transform: rotate(180deg);
+}
+
+.room-filter-menu {
+    display: none;
+    position: fixed;
+    z-index: 999999;
+    min-width: 150px;
+    max-height: min(280px, 45vh);
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px solid #e8e5f0;
+    border-radius: 9px;
+    background: #fff;
+    box-shadow: 0 12px 32px rgba(35, 30, 70, .16);
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #c9c3dc #f7f6fa;
+}
+
+.room-filter-menu.is-visible {
+    display: block;
+}
+
+.room-filter-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-height: 37px;
+    padding: 9px 11px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #55556b;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 550;
+    text-align: left;
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease;
+}
+
+.room-filter-option:hover,
+.room-filter-option:focus-visible {
+    background: #f5f3fa;
+    color: #6254a5;
+    outline: none;
+}
+
+.room-filter-option.is-selected {
+    background: #f0edfa;
+    color: #6254a5;
+    font-weight: 750;
+}
+
+.room-filter-option-check {
+    flex-shrink: 0;
+    color: #6254a5;
+    font-size: 11px;
+}
+
+.room-filter-option:not(.is-selected) .room-filter-option-check {
+    visibility: hidden;
 }
 
 .rooms-count {
@@ -1007,9 +1218,12 @@ $availabilityPercentage = $totalRooms > 0
     color: #55556b;
 }
 
-/* RESPONSIVE */
+/* =========================================
+   TABLET
+========================================= */
 
 @media (max-width: 1400px) {
+
     .availability-stats {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
@@ -1017,9 +1231,11 @@ $availabilityPercentage = $totalRooms > 0
     .rooms-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+
 }
 
 @media (max-width: 850px) {
+
     .availability-page {
         padding: 20px;
     }
@@ -1048,11 +1264,22 @@ $availabilityPercentage = $totalRooms > 0
         flex: 1;
         min-width: 150px;
     }
+
 }
 
+/* =========================================
+   MOBILE
+========================================= */
+
 @media (max-width: 600px) {
+
     .availability-page {
         padding: 14px;
+    }
+
+    .availability-heading {
+        min-width: 0;
+        width: 100%;
     }
 
     .availability-heading h1 {
@@ -1061,16 +1288,26 @@ $availabilityPercentage = $totalRooms > 0
 
     .date-filter {
         display: grid;
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
     }
 
     .date-filter label {
         padding: 0 0 2px;
     }
 
-    .date-filter input,
+    .date-picker-wrapper {
+        width: 100%;
+    }
+
+    .date-filter input {
+        min-height: 44px;
+        font-size: 16px;
+    }
+
     .date-filter button {
         width: 100%;
+        min-height: 44px;
     }
 
     .date-shortcuts {
@@ -1111,12 +1348,30 @@ $availabilityPercentage = $totalRooms > 0
 
     .rooms-section-tools {
         display: grid;
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
+        width: 100%;
+        gap: 10px;
     }
 
     .room-search,
-    .room-filter {
+    .room-filter-custom {
         width: 100%;
+        min-width: 0;
+    }
+
+    .room-filter-custom {
+        flex: 1 1 auto;
+    }
+
+    .room-filter-trigger {
+        min-height: 42px;
+        padding: 10px 12px;
+        font-size: 12px;
+    }
+
+    .room-filter-option {
+        min-height: 42px;
+        font-size: 12px;
     }
 
     .rooms-count {
@@ -1136,7 +1391,89 @@ $availabilityPercentage = $totalRooms > 0
         width: 100%;
         justify-content: center;
     }
+
+    /* Mobile calendar: centered in viewport */
+
+    .flatpickr-calendar,
+    .flatpickr-calendar.open {
+        position: fixed !important;
+        top: 50% !important;
+        left: 50% !important;
+        right: auto !important;
+        bottom: auto !important;
+        transform: translate(-50%, -50%) !important;
+        width: min(320px, calc(100vw - 20px)) !important;
+        max-width: calc(100vw - 20px) !important;
+        margin: 0 !important;
+        z-index: 999999 !important;
+    }
+
+    .flatpickr-calendar .flatpickr-innerContainer,
+    .flatpickr-calendar .flatpickr-rContainer,
+    .flatpickr-calendar .flatpickr-days {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+
+    .flatpickr-calendar .dayContainer {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        justify-content: space-around;
+    }
+
+    .flatpickr-calendar .flatpickr-day {
+        flex-basis: calc(100% / 7) !important;
+        max-width: calc(100% / 7) !important;
+        height: 38px !important;
+        line-height: 38px !important;
+    }
+
 }
+
+@media (max-width: 380px) {
+
+    .availability-page {
+        padding: 10px;
+    }
+
+    .availability-stat {
+        padding: 11px;
+    }
+
+    .stat-value {
+        font-size: 22px;
+    }
+
+    .rooms-section-header {
+        padding: 13px;
+    }
+
+    .rooms-grid {
+        padding: 10px;
+    }
+
+    .room-card-content {
+        padding: 13px;
+    }
+
+}
+
+/* REDUCED MOTION */
+
+@media (prefers-reduced-motion: reduce) {
+
+    .availability-page *,
+    .availability-page *::before,
+    .availability-page *::after {
+        scroll-behavior: auto !important;
+        transition: none !important;
+        animation: none !important;
+    }
+
+}
+
 </style>
 
 <div class="availability-page">
@@ -1160,20 +1497,29 @@ $availabilityPercentage = $totalRooms > 0
 
         </div>
 
-        <form method="GET" class="date-filter">
+        <form method="GET" class="date-filter" id="availabilityDateForm">
 
             <label for="date">
                 <i class="fa-regular fa-calendar"></i>
                 Check availability
             </label>
 
-            <input
-                type="date"
-                id="date"
-                name="date"
-                value="<?= hotelLuxAvailabilityEscape($selectedDate) ?>"
-                required
-            >
+            <div class="date-picker-wrapper">
+
+                <i class="fa-regular fa-calendar-days"></i>
+
+                <input
+                    type="text"
+                    id="date"
+                    name="date"
+                    value="<?= hotelLuxAvailabilityEscape($selectedDate) ?>"
+                    placeholder="Select date"
+                    autocomplete="off"
+                    inputmode="none"
+                    required
+                >
+
+            </div>
 
             <button type="submit" class="availability-btn">
                 <i class="fa-solid fa-magnifying-glass"></i>
@@ -1401,8 +1747,10 @@ $availabilityPercentage = $totalRooms > 0
 
                 <select
                     id="roomStatusFilter"
-                    class="room-filter"
+                    class="room-filter-native"
                     aria-label="Filter rooms by availability"
+                    tabindex="-1"
+                    aria-hidden="true"
                 >
                     <option value="all">All Room Statuses</option>
                     <option value="available">Available</option>
@@ -1412,6 +1760,116 @@ $availabilityPercentage = $totalRooms > 0
                     <option value="maintenance">Under Maintenance</option>
                     <option value="unavailable">Admin Unavailable</option>
                 </select>
+
+                <!-- CUSTOM DROPDOWN -->
+
+                <div class="room-filter-custom" id="roomFilterCustom">
+
+                    <button
+                        type="button"
+                        class="room-filter-trigger"
+                        id="roomFilterTrigger"
+                        aria-haspopup="listbox"
+                        aria-expanded="false"
+                        aria-controls="roomFilterMenu"
+                    >
+                        <span
+                            class="room-filter-trigger-label"
+                            id="roomFilterLabel"
+                        >
+                            All Room Statuses
+                        </span>
+
+                        <i class="fa-solid fa-chevron-down room-filter-trigger-icon"></i>
+                    </button>
+
+                    <div
+                        class="room-filter-menu"
+                        id="roomFilterMenu"
+                        role="listbox"
+                        aria-label="Filter rooms by availability"
+                    >
+
+                        <button
+                            type="button"
+                            class="room-filter-option is-selected"
+                            data-value="all"
+                            role="option"
+                            aria-selected="true"
+                        >
+                            <span>All Room Statuses</span>
+                            <i class="fa-solid fa-check room-filter-option-check"></i>
+                        </button>
+
+                        <button
+                            type="button"
+                            class="room-filter-option"
+                            data-value="available"
+                            role="option"
+                            aria-selected="false"
+                        >
+                            <span>Available</span>
+                            <i class="fa-solid fa-check room-filter-option-check"></i>
+                        </button>
+
+                        <button
+                            type="button"
+                            class="room-filter-option"
+                            data-value="occupied"
+                            role="option"
+                            aria-selected="false"
+                        >
+                            <span>Occupied</span>
+                            <i class="fa-solid fa-check room-filter-option-check"></i>
+                        </button>
+
+                        <button
+                            type="button"
+                            class="room-filter-option"
+                            data-value="reserved"
+                            role="option"
+                            aria-selected="false"
+                        >
+                            <span>Reserved</span>
+                            <i class="fa-solid fa-check room-filter-option-check"></i>
+                        </button>
+
+                        <button
+                            type="button"
+                            class="room-filter-option"
+                            data-value="pending"
+                            role="option"
+                            aria-selected="false"
+                        >
+                            <span>Temporary Hold</span>
+                            <i class="fa-solid fa-check room-filter-option-check"></i>
+                        </button>
+
+                        <button
+                            type="button"
+                            class="room-filter-option"
+                            data-value="maintenance"
+                            role="option"
+                            aria-selected="false"
+                        >
+                            <span>Under Maintenance</span>
+                            <i class="fa-solid fa-check room-filter-option-check"></i>
+                        </button>
+
+                        <button
+                            type="button"
+                            class="room-filter-option"
+                            data-value="unavailable"
+                            role="option"
+                            aria-selected="false"
+                        >
+                            <span>Admin Unavailable</span>
+                            <i class="fa-solid fa-check room-filter-option-check"></i>
+                        </button>
+
+                    </div>
+
+                </div>
 
                 <div class="rooms-count" id="roomsCount">
                     <?= (int)$totalRooms ?> Rooms
@@ -1428,30 +1886,32 @@ $availabilityPercentage = $totalRooms > 0
                 <?php foreach ($rooms as $room): ?>
 
                     <?php
-                        $availability = $room['availability'];
 
-                        $statusLabels = [
-                            'available' => 'Available',
-                            'occupied' => 'Occupied',
-                            'reserved' => 'Reserved',
-                            'pending' => 'Temporary Hold',
-                            'maintenance' => 'Under Maintenance',
-                            'unavailable' => 'Unavailable'
-                        ];
+                    $availability = $room['availability'];
 
-                        $statusLabel = $statusLabels[$availability] ?? 'Unavailable';
+                    $statusLabels = [
+                        'available' => 'Available',
+                        'occupied' => 'Occupied',
+                        'reserved' => 'Reserved',
+                        'pending' => 'Temporary Hold',
+                        'maintenance' => 'Under Maintenance',
+                        'unavailable' => 'Unavailable'
+                    ];
 
-                        if ($availability === 'unavailable') {
-                            $statusLabel = $room['room_status'] !== ''
-                                ? ucwords(str_replace('_', ' ', $room['room_status']))
-                                : 'Unavailable';
-                        }
+                    $statusLabel = $statusLabels[$availability] ?? 'Unavailable';
 
-                        $imageUrl = hotelLuxAvailabilityImage($room['image'] ?? '');
+                    if ($availability === 'unavailable') {
+                        $statusLabel = $room['room_status'] !== ''
+                            ? ucwords(str_replace('_', ' ', $room['room_status']))
+                            : 'Unavailable';
+                    }
 
-                        $searchText = strtolower(
-                            ($room['name'] ?? '') . ' ' . $room['id']
-                        );
+                    $imageUrl = hotelLuxAvailabilityImage($room['image'] ?? '');
+
+                    $searchText = strtolower(
+                        ($room['name'] ?? '') . ' ' . $room['id']
+                    );
+
                     ?>
 
                     <article
@@ -1459,8 +1919,6 @@ $availabilityPercentage = $totalRooms > 0
                         data-status="<?= hotelLuxAvailabilityEscape($availability) ?>"
                         data-search="<?= hotelLuxAvailabilityEscape($searchText) ?>"
                     >
-
-                        <!-- ROOM IMAGE -->
 
                         <div class="room-card-image">
 
@@ -1496,8 +1954,6 @@ $availabilityPercentage = $totalRooms > 0
 
                         </div>
 
-                        <!-- ROOM DETAILS -->
-
                         <div class="room-card-content">
 
                             <div class="room-card-top">
@@ -1523,8 +1979,6 @@ $availabilityPercentage = $totalRooms > 0
                                 <small>/ night</small>
                             </div>
 
-                            <!-- MAINTENANCE INFORMATION -->
-
                             <?php if ($availability === 'maintenance'): ?>
 
                                 <div class="booking-info-maintenance">
@@ -1541,8 +1995,6 @@ $availabilityPercentage = $totalRooms > 0
                                     </div>
 
                                 </div>
-
-                            <!-- BOOKING INFORMATION -->
 
                             <?php elseif (
                                 in_array(
@@ -1617,8 +2069,6 @@ $availabilityPercentage = $totalRooms > 0
 
                                 </div>
 
-                            <!-- ADMIN RESTRICTION -->
-
                             <?php elseif ($availability === 'unavailable'): ?>
 
                                 <div class="booking-info-warning">
@@ -1637,8 +2087,6 @@ $availabilityPercentage = $totalRooms > 0
                                     </div>
 
                                 </div>
-
-                            <!-- AVAILABLE -->
 
                             <?php else: ?>
 
@@ -1677,8 +2125,6 @@ $availabilityPercentage = $totalRooms > 0
                     Try changing your search term or availability filter.
                 </div>
             </div>
-
-            <!-- STATUS LEGEND -->
 
             <div class="availability-legend">
 
@@ -1750,7 +2196,329 @@ $availabilityPercentage = $totalRooms > 0
 
 </div>
 
+<!-- FLATPICKR JAVASCRIPT -->
+
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
 <script>
+
+/* =========================================
+   HOTEL LUX - RESPONSIVE CALENDAR
+========================================= */
+
+(function () {
+
+    'use strict';
+
+    const dateInput = document.getElementById('date');
+    const dateForm = document.getElementById('availabilityDateForm');
+
+    if (!dateInput || !dateForm) {
+        return;
+    }
+
+    if (typeof flatpickr === 'undefined') {
+        console.error('Flatpickr could not be loaded.');
+        return;
+    }
+
+    /*
+     * Keep original GET date format:
+     * YYYY-MM-DD
+     */
+
+    const picker = flatpickr(dateInput, {
+
+        dateFormat: 'Y-m-d',
+
+        altInput: true,
+
+        altFormat: 'd M Y',
+
+        altInputClass: 'availability-date-visible',
+
+        allowInput: false,
+
+        clickOpens: true,
+
+        disableMobile: true,
+
+        appendTo: document.body,
+
+        monthSelectorType: 'static',
+
+        animate: false,
+
+        position: 'auto',
+
+        onOpen: function (selectedDates, dateString, instance) {
+
+            positionCalendar(instance);
+
+        },
+
+        onMonthChange: function (selectedDates, dateString, instance) {
+
+            positionCalendar(instance);
+
+        },
+
+        onYearChange: function (selectedDates, dateString, instance) {
+
+            positionCalendar(instance);
+
+        },
+
+        onChange: function (selectedDates, dateString, instance) {
+
+            if (selectedDates.length > 0) {
+
+                /*
+                 * Keep GET date in YYYY-MM-DD format.
+                 */
+
+                dateInput.value = instance.formatDate(
+                    selectedDates[0],
+                    'Y-m-d'
+                );
+
+            }
+
+        },
+
+        onReady: function (selectedDates, dateString, instance) {
+
+            if (instance.altInput) {
+
+                instance.altInput.setAttribute(
+                    'placeholder',
+                    'Select date'
+                );
+
+                instance.altInput.setAttribute(
+                    'readonly',
+                    'readonly'
+                );
+
+                instance.altInput.setAttribute(
+                    'aria-label',
+                    'Select availability date'
+                );
+
+            }
+
+        }
+
+    });
+
+    /*
+     * Calendar positioning:
+     *
+     * Desktop:
+     * Open near input, above or below depending on space.
+     *
+     * Mobile:
+     * Keep calendar centered inside visible viewport.
+     */
+
+    function positionCalendar(instance) {
+
+        if (!instance || !instance.isOpen) {
+            return;
+        }
+
+        const calendar = instance.calendar;
+
+        if (!calendar) {
+            return;
+        }
+
+        const isMobile = window.matchMedia(
+            '(max-width: 600px)'
+        ).matches;
+
+        calendar.style.position = 'fixed';
+        calendar.style.zIndex = '999999';
+        calendar.style.margin = '0';
+
+        if (isMobile) {
+
+            /*
+             * Center calendar on mobile.
+             */
+
+            calendar.style.top = '50%';
+            calendar.style.left = '50%';
+            calendar.style.right = 'auto';
+            calendar.style.bottom = 'auto';
+            calendar.style.transform = 'translate(-50%, -50%)';
+
+            calendar.style.width =
+                'min(320px, calc(100vw - 20px))';
+
+            calendar.style.maxWidth =
+                'calc(100vw - 20px)';
+
+            return;
+        }
+
+        /*
+         * Desktop positioning.
+         */
+
+        calendar.style.transform = 'none';
+
+        calendar.style.width = '';
+
+        calendar.style.maxWidth = '';
+
+        const input = instance.altInput || dateInput;
+
+        const rect = input.getBoundingClientRect();
+
+        const viewportWidth = document.documentElement.clientWidth;
+
+        const viewportHeight = window.innerHeight;
+
+        const margin = 10;
+
+        const calendarWidth = Math.min(
+            calendar.offsetWidth || 307,
+            viewportWidth - margin * 2
+        );
+
+        const calendarHeight = calendar.offsetHeight || 300;
+
+        let left = rect.left;
+
+        if (left + calendarWidth > viewportWidth - margin) {
+
+            left = viewportWidth - calendarWidth - margin;
+
+        }
+
+        left = Math.max(margin, left);
+
+        const spaceBelow = viewportHeight - rect.bottom - margin;
+
+        const spaceAbove = rect.top - margin;
+
+        let top;
+
+        if (
+            spaceBelow >= calendarHeight ||
+            spaceBelow >= spaceAbove
+        ) {
+
+            top = rect.bottom + 6;
+
+        } else {
+
+            top = rect.top - calendarHeight - 6;
+
+        }
+
+        top = Math.max(
+            margin,
+            Math.min(
+                top,
+                viewportHeight - calendarHeight - margin
+            )
+        );
+
+        calendar.style.left = left + 'px';
+
+        calendar.style.top = top + 'px';
+
+        calendar.style.right = 'auto';
+
+        calendar.style.bottom = 'auto';
+
+    }
+
+    /*
+     * Reposition when viewport changes.
+     */
+
+    window.addEventListener('resize', function () {
+
+        if (picker.isOpen) {
+
+            requestAnimationFrame(function () {
+
+                positionCalendar(picker);
+
+            });
+
+        }
+
+    });
+
+    window.addEventListener('orientationchange', function () {
+
+        if (picker.isOpen) {
+
+            setTimeout(function () {
+
+                positionCalendar(picker);
+
+            }, 150);
+
+        }
+
+    });
+
+    /*
+     * Reposition after calendar month navigation.
+     */
+
+    if (picker.calendarContainer) {
+
+        picker.calendarContainer.addEventListener(
+            'click',
+            function () {
+
+                requestAnimationFrame(function () {
+
+                    positionCalendar(picker);
+
+                });
+
+            }
+        );
+
+    }
+
+    /*
+     * Validate and submit the date form.
+     */
+
+    dateForm.addEventListener('submit', function (event) {
+
+        const selectedDate = dateInput.value.trim();
+
+        const validDatePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+        if (!validDatePattern.test(selectedDate)) {
+
+            event.preventDefault();
+
+            alert('Please select a valid availability date.');
+
+            picker.open();
+
+            return;
+        }
+
+    });
+
+})();
+
+
+/* =========================================
+   ROOM SEARCH AND FILTER
+========================================= */
+
 document.addEventListener('DOMContentLoaded', function () {
 
     const searchInput = document.getElementById('roomSearch');
@@ -1811,12 +2579,411 @@ document.addEventListener('DOMContentLoaded', function () {
                 visible === 0 && roomCards.length > 0
             );
         }
+
     }
 
     searchInput.addEventListener('input', filterRooms);
+
     statusFilter.addEventListener('change', filterRooms);
 
+
+    /* =========================================
+       CUSTOM RESPONSIVE STATUS DROPDOWN
+    ========================================= */
+
+    const customDropdown = document.getElementById('roomFilterCustom');
+
+    const dropdownTrigger = document.getElementById('roomFilterTrigger');
+
+    const dropdownMenu = document.getElementById('roomFilterMenu');
+
+    const dropdownLabel = document.getElementById('roomFilterLabel');
+
+    if (
+        !customDropdown ||
+        !dropdownTrigger ||
+        !dropdownMenu ||
+        !dropdownLabel
+    ) {
+        return;
+    }
+
+    const dropdownOptions = Array.from(
+        dropdownMenu.querySelectorAll('.room-filter-option')
+    );
+
+    let dropdownOpen = false;
+
+    /*
+     * Synchronize custom dropdown with native select.
+     */
+
+    function syncDropdown() {
+
+        const selectedValue = statusFilter.value;
+
+        const selectedOption = dropdownOptions.find(function (option) {
+
+            return option.dataset.value === selectedValue;
+
+        });
+
+        if (selectedOption) {
+
+            dropdownLabel.textContent =
+                selectedOption.querySelector('span').textContent.trim();
+
+        }
+
+        dropdownOptions.forEach(function (option) {
+
+            const isSelected = option.dataset.value === selectedValue;
+
+            option.classList.toggle('is-selected', isSelected);
+
+            option.setAttribute(
+                'aria-selected',
+                isSelected ? 'true' : 'false'
+            );
+
+        });
+
+    }
+
+    /*
+     * Calculate dropdown position.
+     */
+
+    function positionDropdown() {
+
+        if (!dropdownOpen) {
+            return;
+        }
+
+        const rect = dropdownTrigger.getBoundingClientRect();
+
+        const viewportWidth = document.documentElement.clientWidth;
+
+        const viewportHeight = window.innerHeight;
+
+        const spacing = 6;
+
+        const edgeSpacing = 8;
+
+        dropdownMenu.style.display = 'block';
+
+        dropdownMenu.style.visibility = 'hidden';
+
+        const availableWidth = Math.max(
+            120,
+            Math.min(rect.width, viewportWidth - edgeSpacing * 2)
+        );
+
+        dropdownMenu.style.width = availableWidth + 'px';
+
+        const menuHeight = dropdownMenu.offsetHeight;
+
+        const spaceBelow = viewportHeight - rect.bottom - edgeSpacing;
+
+        const spaceAbove = rect.top - edgeSpacing;
+
+        let top;
+
+        if (
+            menuHeight <= spaceBelow ||
+            spaceBelow >= spaceAbove
+        ) {
+
+            top = rect.bottom + spacing;
+
+            if (top + menuHeight > viewportHeight - edgeSpacing) {
+
+                top = Math.max(
+                    edgeSpacing,
+                    viewportHeight - menuHeight - edgeSpacing
+                );
+
+            }
+
+        } else {
+
+            top = rect.top - menuHeight - spacing;
+
+            if (top < edgeSpacing) {
+                top = edgeSpacing;
+            }
+
+        }
+
+        let left = rect.left;
+
+        if (left + availableWidth > viewportWidth - edgeSpacing) {
+
+            left = viewportWidth - availableWidth - edgeSpacing;
+
+        }
+
+        left = Math.max(edgeSpacing, left);
+
+        dropdownMenu.style.top = top + 'px';
+
+        dropdownMenu.style.left = left + 'px';
+
+        dropdownMenu.style.visibility = 'visible';
+
+    }
+
+    /*
+     * Open dropdown.
+     */
+
+    function openDropdown() {
+
+        if (dropdownOpen) {
+
+            positionDropdown();
+
+            return;
+        }
+
+        dropdownOpen = true;
+
+        customDropdown.classList.add('is-open');
+
+        dropdownMenu.classList.add('is-visible');
+
+        dropdownTrigger.setAttribute('aria-expanded', 'true');
+
+        positionDropdown();
+
+    }
+
+    /*
+     * Close dropdown.
+     */
+
+    function closeDropdown() {
+
+        if (!dropdownOpen) {
+            return;
+        }
+
+        dropdownOpen = false;
+
+        customDropdown.classList.remove('is-open');
+
+        dropdownMenu.classList.remove('is-visible');
+
+        dropdownMenu.style.display = 'none';
+
+        dropdownMenu.style.visibility = '';
+
+        dropdownMenu.style.top = '';
+
+        dropdownMenu.style.left = '';
+
+        dropdownMenu.style.width = '';
+
+        dropdownTrigger.setAttribute('aria-expanded', 'false');
+
+    }
+
+    /*
+     * Trigger click.
+     */
+
+    dropdownTrigger.addEventListener('click', function (event) {
+
+        event.preventDefault();
+
+        event.stopPropagation();
+
+        if (dropdownOpen) {
+
+            closeDropdown();
+
+        } else {
+
+            openDropdown();
+
+        }
+
+    });
+
+    /*
+     * Select dropdown option.
+     */
+
+    dropdownOptions.forEach(function (option) {
+
+        option.addEventListener('click', function (event) {
+
+            event.preventDefault();
+
+            const selectedValue = option.dataset.value;
+
+            statusFilter.value = selectedValue;
+
+            syncDropdown();
+
+            closeDropdown();
+
+            statusFilter.dispatchEvent(
+                new Event('change', { bubbles: true })
+            );
+
+        });
+
+    });
+
+    /*
+     * Close when clicking outside.
+     */
+
+    document.addEventListener('pointerdown', function (event) {
+
+        if (!dropdownOpen) {
+            return;
+        }
+
+        if (
+            !customDropdown.contains(event.target) &&
+            !dropdownMenu.contains(event.target)
+        ) {
+
+            closeDropdown();
+
+        }
+
+    });
+
+    /*
+     * Keyboard accessibility.
+     */
+
+    dropdownTrigger.addEventListener('keydown', function (event) {
+
+        if (
+            event.key === 'ArrowDown' ||
+            event.key === 'Enter' ||
+            event.key === ' '
+        ) {
+
+            event.preventDefault();
+
+            if (!dropdownOpen) {
+
+                openDropdown();
+
+            } else if (dropdownOptions[0]) {
+
+                dropdownOptions[0].focus();
+
+            }
+
+        }
+
+        if (event.key === 'Escape') {
+
+            closeDropdown();
+
+        }
+
+    });
+
+    dropdownOptions.forEach(function (option, index) {
+
+        option.addEventListener('keydown', function (event) {
+
+            if (event.key === 'Escape') {
+
+                event.preventDefault();
+
+                closeDropdown();
+
+                dropdownTrigger.focus();
+
+            } else if (event.key === 'ArrowDown') {
+
+                event.preventDefault();
+
+                const nextOption = dropdownOptions[index + 1];
+
+                if (nextOption) {
+                    nextOption.focus();
+                }
+
+            } else if (event.key === 'ArrowUp') {
+
+                event.preventDefault();
+
+                const previousOption = dropdownOptions[index - 1];
+
+                if (previousOption) {
+
+                    previousOption.focus();
+
+                } else {
+
+                    dropdownTrigger.focus();
+
+                }
+
+            } else if (
+                event.key === 'Enter' ||
+                event.key === ' '
+            ) {
+
+                event.preventDefault();
+
+                option.click();
+
+            }
+
+        });
+
+    });
+
+    /*
+     * Reposition during scrolling and resizing.
+     */
+
+    window.addEventListener('resize', function () {
+
+        if (dropdownOpen) {
+
+            positionDropdown();
+
+        }
+
+    });
+
+    window.addEventListener('scroll', function () {
+
+        if (dropdownOpen) {
+
+            positionDropdown();
+
+        }
+
+    }, true);
+
+    /*
+     * Sync if native select changes elsewhere.
+     */
+
+    statusFilter.addEventListener('change', syncDropdown);
+
+    /*
+     * Initial state.
+     */
+
+    syncDropdown();
+
+    filterRooms();
+
 });
+
 </script>
 
 <?php include __DIR__ . '/../../includes/footer.php'; ?>

@@ -1,4 +1,3 @@
-
 <?php
 /* =========================================================
    HOTEL LUX - EDIT EXPENSE
@@ -168,14 +167,14 @@ if (
 ========================================================= */
 
 $form = [
-    'expense_date'  => $expense['expense_date'],
-    'category'      => $expense['category'],
-    'title'         => $expense['title'],
-    'description'   => $expense['description'] ?? '',
-    'amount'        => $expense['amount'],
-    'payment_method'=> $expense['payment_method'],
-    'reference_no'  => $expense['reference_no'] ?? '',
-    'status'        => $expense['status']
+    'expense_date'   => $expense['expense_date'],
+    'category'       => $expense['category'],
+    'title'          => $expense['title'],
+    'description'    => $expense['description'] ?? '',
+    'amount'         => $expense['amount'],
+    'payment_method' => $expense['payment_method'],
+    'reference_no'   => $expense['reference_no'] ?? '',
+    'status'         => $expense['status']
 ];
 
 $errors = [];
@@ -196,15 +195,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Your session has expired. Please refresh the page and try again.';
     }
 
-    /* Collect form values */
-    $form['expense_date'] = trim($_POST['expense_date'] ?? '');
-    $form['category'] = trim($_POST['category'] ?? '');
-    $form['title'] = trim($_POST['title'] ?? '');
-    $form['description'] = trim($_POST['description'] ?? '');
-    $form['amount'] = trim($_POST['amount'] ?? '');
-    $form['payment_method'] = trim($_POST['payment_method'] ?? '');
-    $form['reference_no'] = trim($_POST['reference_no'] ?? '');
-    $form['status'] = trim($_POST['status'] ?? '');
+    /* Collect form values safely */
+    $postFields = [
+        'expense_date',
+        'category',
+        'title',
+        'description',
+        'amount',
+        'payment_method',
+        'reference_no',
+        'status'
+    ];
+
+    foreach ($postFields as $field) {
+        if (isset($_POST[$field]) && !is_array($_POST[$field])) {
+            $form[$field] = trim((string)$_POST[$field]);
+        }
+    }
 
     /* Date validation */
     $dateObject = DateTime::createFromFormat(
@@ -238,6 +245,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     /* Amount validation */
     if (
+        $form['amount'] === '' ||
         !is_numeric($form['amount']) ||
         (float)$form['amount'] <= 0 ||
         (float)$form['amount'] > 99999999.99
@@ -323,7 +331,17 @@ $pageTitle = 'Edit Expense';
 require_once __DIR__ . '/../../includes/header.php';
 ?>
 
+<!-- FLATPICKR -->
+<link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css"
+>
+
 <style>
+/* =========================================================
+   HOTEL LUX - EDIT EXPENSE
+========================================================= */
+
 .expense-edit-page {
     max-width: 1180px;
     margin: 0 auto;
@@ -331,7 +349,9 @@ require_once __DIR__ . '/../../includes/header.php';
     color: #25243a;
 }
 
-.expense-edit-page * {
+.expense-edit-page *,
+.expense-edit-page *::before,
+.expense-edit-page *::after {
     box-sizing: border-box;
 }
 
@@ -362,6 +382,7 @@ require_once __DIR__ . '/../../includes/header.php';
     text-decoration: none;
     font-size: 19px;
     transition: .2s;
+    flex-shrink: 0;
 }
 
 .expense-back-link:hover {
@@ -409,6 +430,8 @@ require_once __DIR__ . '/../../includes/header.php';
 
 .expense-form-card {
     padding: 26px;
+    min-width: 0;
+    overflow: visible;
 }
 
 .expense-card-title {
@@ -434,10 +457,12 @@ require_once __DIR__ . '/../../includes/header.php';
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 19px;
+    align-items: start;
 }
 
 .expense-field {
     min-width: 0;
+    position: relative;
 }
 
 .expense-field.full-width {
@@ -469,7 +494,7 @@ require_once __DIR__ . '/../../includes/header.php';
     font-family: inherit;
     font-size: 13px;
     outline: none;
-    transition: .2s;
+    transition: border-color .2s, box-shadow .2s;
 }
 
 .expense-field textarea {
@@ -479,7 +504,6 @@ require_once __DIR__ . '/../../includes/header.php';
 }
 
 .expense-field input:focus,
-.expense-field select:focus,
 .expense-field textarea:focus {
     border-color: #8878dc;
     box-shadow: 0 0 0 3px rgba(105, 87, 200, .10);
@@ -497,6 +521,305 @@ require_once __DIR__ . '/../../includes/header.php';
     font-size: 11px;
 }
 
+/* =========================================================
+   CUSTOM SELECT DROPDOWN
+========================================================= */
+
+.expense-custom-select {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+.expense-custom-select select.expense-native-select {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+.expense-select-trigger {
+    width: 100%;
+    min-height: 46px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 14px;
+    border: 1px solid #e7e6ed;
+    border-radius: 9px;
+    background: #fff;
+    color: #343247;
+    font-family: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .2s, box-shadow .2s, background .2s;
+}
+
+.expense-select-trigger:hover {
+    border-color: #c9c2ec;
+}
+
+.expense-select-trigger:focus-visible,
+.expense-custom-select.is-open .expense-select-trigger {
+    outline: none;
+    border-color: #8878dc;
+    box-shadow: 0 0 0 3px rgba(105, 87, 200, .10);
+}
+
+.expense-select-trigger .expense-select-value {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.expense-select-trigger .expense-select-value.is-placeholder {
+    color: #a4a2b0;
+}
+
+.expense-select-chevron {
+    flex-shrink: 0;
+    color: #858197;
+    font-size: 12px;
+    transition: transform .2s;
+}
+
+.expense-custom-select.is-open .expense-select-chevron {
+    transform: rotate(180deg);
+}
+
+.expense-select-menu {
+    position: absolute;
+    top: calc(100% + 7px);
+    left: 0;
+    width: 100%;
+    min-width: 100%;
+    max-height: 270px;
+    display: none;
+    flex-direction: column;
+    background: #fff;
+    border: 1px solid #e7e3f4;
+    border-radius: 11px;
+    box-shadow: 0 12px 32px rgba(35, 30, 70, .16);
+    z-index: 1000;
+    overflow: hidden;
+}
+
+.expense-custom-select.is-open .expense-select-menu {
+    display: flex;
+}
+
+.expense-custom-select.dropdown-up .expense-select-menu {
+    top: auto;
+    bottom: calc(100% + 7px);
+}
+
+.expense-select-search-wrap {
+    position: relative;
+    padding: 10px;
+    border-bottom: 1px solid #f0eef6;
+    background: #fff;
+    flex-shrink: 0;
+}
+
+.expense-select-search-icon {
+    position: absolute;
+    top: 50%;
+    left: 22px;
+    transform: translateY(-50%);
+    color: #9994b0;
+    font-size: 12px;
+    pointer-events: none;
+}
+
+.expense-select-search {
+    width: 100%;
+    min-height: 38px !important;
+    padding: 8px 10px 8px 31px !important;
+    border: 1px solid #e9e6f1 !important;
+    border-radius: 7px !important;
+    background: #faf9fd !important;
+    color: #343247 !important;
+    font-family: inherit;
+    font-size: 12px !important;
+    outline: none;
+}
+
+.expense-select-search:focus {
+    border-color: #8878dc !important;
+    box-shadow: 0 0 0 2px rgba(105, 87, 200, .08) !important;
+}
+
+.expense-select-options {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 5px;
+    scrollbar-width: thin;
+    scrollbar-color: #d7d2eb transparent;
+}
+
+.expense-select-option {
+    width: 100%;
+    min-height: 39px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 11px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #4c495e;
+    font-family: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+}
+
+.expense-select-option:hover,
+.expense-select-option.is-highlighted {
+    background: #f4f1ff;
+    color: #5e4bb9;
+}
+
+.expense-select-option.is-selected {
+    background: #efecff;
+    color: #5d4ab8;
+    font-weight: 700;
+}
+
+.expense-select-option[hidden] {
+    display: none !important;
+}
+
+.expense-select-option i {
+    flex-shrink: 0;
+    font-size: 11px;
+}
+
+.expense-select-empty {
+    padding: 15px 10px;
+    color: #9995a7;
+    font-size: 12px;
+    text-align: center;
+}
+
+.expense-select-overlay {
+    display: none;
+}
+
+/* Keep dropdown above adjacent fields */
+.expense-field.dropdown-active {
+    z-index: 1002;
+}
+
+.expense-form-grid {
+    overflow: visible;
+}
+
+/* =========================================================
+   DATE PICKER
+========================================================= */
+
+.expense-date-wrap {
+    position: relative;
+}
+
+.expense-date-wrap input {
+    padding-right: 42px;
+    cursor: pointer;
+    background: #fff;
+}
+
+.expense-date-wrap::after {
+    content: "\f073";
+    font-family: "Font Awesome 6 Free";
+    font-weight: 400;
+    position: absolute;
+    top: 50%;
+    right: 14px;
+    transform: translateY(-50%);
+    color: #7566cc;
+    pointer-events: none;
+    font-size: 13px;
+}
+
+/* Flatpickr */
+
+.flatpickr-calendar {
+    z-index: 999999 !important;
+    border: 1px solid #e8e5f5 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 12px 35px rgba(31, 41, 65, .16) !important;
+    font-family: inherit !important;
+    overflow: hidden;
+}
+
+.flatpickr-calendar.open {
+    z-index: 999999 !important;
+}
+
+.flatpickr-months {
+    padding-top: 5px;
+}
+
+.flatpickr-current-month {
+    font-size: 14px !important;
+    font-weight: 750 !important;
+}
+
+.flatpickr-weekdays {
+    background: #f8f7ff;
+}
+
+span.flatpickr-weekday {
+    background: #f8f7ff !important;
+    color: #7c719f !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+}
+
+.flatpickr-day {
+    border-radius: 7px !important;
+    font-size: 11px !important;
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange {
+    background: #6957c8 !important;
+    border-color: #6957c8 !important;
+}
+
+.flatpickr-day.today {
+    border-color: #9385df !important;
+}
+
+.flatpickr-day:hover {
+    background: #f0edff !important;
+    border-color: #f0edff !important;
+}
+
+.flatpickr-months .flatpickr-prev-month:hover svg,
+.flatpickr-months .flatpickr-next-month:hover svg {
+    fill: #6957c8 !important;
+}
+
+/* =========================================================
+   ERRORS
+========================================================= */
+
 .expense-errors {
     margin-bottom: 20px;
     padding: 14px 17px;
@@ -511,6 +834,10 @@ require_once __DIR__ . '/../../includes/header.php';
     margin: 7px 0 0;
     padding-left: 19px;
 }
+
+/* =========================================================
+   FORM ACTIONS
+========================================================= */
 
 .expense-form-actions {
     display: flex;
@@ -558,6 +885,16 @@ require_once __DIR__ . '/../../includes/header.php';
     background: #5947b6;
     transform: translateY(-1px);
 }
+
+.expense-btn-save:disabled {
+    opacity: .65;
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* =========================================================
+   INFORMATION PANEL
+========================================================= */
 
 .expense-info-card {
     padding: 22px;
@@ -640,6 +977,10 @@ require_once __DIR__ . '/../../includes/header.php';
     font-weight: 800;
 }
 
+/* =========================================================
+   RESPONSIVE
+========================================================= */
+
 @media (max-width: 900px) {
     .expense-edit-layout {
         grid-template-columns: 1fr;
@@ -652,15 +993,19 @@ require_once __DIR__ . '/../../includes/header.php';
 
 @media (max-width: 600px) {
     .expense-edit-page {
-        padding-top: 15px;
+        padding: 15px 12px 30px;
     }
 
     .expense-form-card {
-        padding: 18px;
+        padding: 18px 15px;
     }
 
     .expense-page-heading h2 {
         font-size: 21px;
+    }
+
+    .expense-page-heading p {
+        font-size: 11px;
     }
 
     .expense-form-grid {
@@ -672,12 +1017,64 @@ require_once __DIR__ . '/../../includes/header.php';
         grid-column: auto;
     }
 
+    .expense-field input,
+    .expense-field textarea {
+        font-size: 13px;
+    }
+
+    .expense-select-trigger {
+        min-height: 47px;
+        font-size: 13px;
+    }
+
+    .expense-select-menu {
+        max-height: min(260px, 48vh);
+    }
+
+    .expense-select-option {
+        min-height: 43px;
+        font-size: 13px;
+    }
+
     .expense-form-actions {
         flex-direction: column-reverse;
     }
 
     .expense-btn {
         width: 100%;
+        min-height: 46px;
+    }
+
+    .expense-info-card {
+        padding: 18px;
+    }
+
+    .flatpickr-calendar {
+        width: 290px !important;
+        max-width: calc(100vw - 24px) !important;
+    }
+}
+
+@media (max-width: 360px) {
+    .expense-edit-page {
+        padding-left: 9px;
+        padding-right: 9px;
+    }
+
+    .expense-form-card {
+        padding: 15px 12px;
+    }
+
+    .expense-page-heading h2 {
+        font-size: 19px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .expense-edit-page *,
+    .expense-edit-page *::before,
+    .expense-edit-page *::after {
+        transition: none !important;
     }
 }
 </style>
@@ -715,7 +1112,7 @@ require_once __DIR__ . '/../../includes/header.php';
             </div>
 
             <?php if (!empty($errors)): ?>
-                <div class="expense-errors">
+                <div class="expense-errors" role="alert">
                     <strong>Please correct the following:</strong>
                     <ul>
                         <?php foreach ($errors as $error): ?>
@@ -725,7 +1122,12 @@ require_once __DIR__ . '/../../includes/header.php';
                 </div>
             <?php endif; ?>
 
-            <form method="POST" action="edit.php?id=<?= (int)$expenseId ?>">
+            <form
+                method="POST"
+                action="edit.php?id=<?= (int)$expenseId ?>"
+                id="expenseEditForm"
+                autocomplete="off"
+            >
 
                 <input type="hidden" name="id" value="<?= (int)$expenseId ?>">
 
@@ -737,40 +1139,93 @@ require_once __DIR__ . '/../../includes/header.php';
 
                 <div class="expense-form-grid">
 
-                    <!-- Expense Date -->
+                    <!-- EXPENSE DATE -->
                     <div class="expense-field">
-                        <label>Expense Date <span>*</span></label>
-                        <input
-                            type="date"
-                            name="expense_date"
-                            value="<?= expenseEditEscape($form['expense_date']) ?>"
-                            required
-                        >
+                        <label for="expense-date">
+                            Expense Date <span>*</span>
+                        </label>
+
+                        <div class="expense-date-wrap">
+                            <input
+                                type="text"
+                                id="expense-date"
+                                name="expense_date"
+                                value="<?= expenseEditEscape($form['expense_date']) ?>"
+                                placeholder="Select expense date"
+                                readonly
+                                inputmode="none"
+                                required
+                            >
+                        </div>
                     </div>
 
-                    <!-- Category -->
+                    <!-- CATEGORY -->
                     <div class="expense-field">
-                        <label>Expense Category <span>*</span></label>
-                        <select name="category" required>
-                            <option value="">Select Category</option>
+                        <label for="expense-category">
+                            Expense Category <span>*</span>
+                        </label>
 
-                            <?php foreach ($categories as $category): ?>
-                                <option
-                                    value="<?= expenseEditEscape($category) ?>"
-                                    <?= $form['category'] === $category ? 'selected' : '' ?>
-                                >
-                                    <?= expenseEditEscape($category) ?>
-                                </option>
-                            <?php endforeach; ?>
+                        <div class="expense-custom-select" data-select-id="expense-category">
 
-                        </select>
+                            <select
+                                class="expense-native-select"
+                                id="expense-category"
+                                name="category"
+                                required
+                                tabindex="-1"
+                                aria-hidden="true"
+                            >
+                                <option value="">Select Category</option>
+
+                                <?php foreach ($categories as $category): ?>
+                                    <option
+                                        value="<?= expenseEditEscape($category) ?>"
+                                        <?= $form['category'] === $category ? 'selected' : '' ?>
+                                    >
+                                        <?= expenseEditEscape($category) ?>
+                                    </option>
+                                <?php endforeach; ?>
+
+                            </select>
+
+                            <button
+                                type="button"
+                                class="expense-select-trigger"
+                                aria-haspopup="listbox"
+                                aria-expanded="false"
+                            >
+                                <span class="expense-select-value"></span>
+                                <i class="fa-solid fa-chevron-down expense-select-chevron"></i>
+                            </button>
+
+                            <div class="expense-select-menu">
+                                <div class="expense-select-search-wrap">
+                                    <i class="fa-solid fa-magnifying-glass expense-select-search-icon"></i>
+                                    <input
+                                        type="search"
+                                        class="expense-select-search"
+                                        placeholder="Search category..."
+                                        autocomplete="off"
+                                        aria-label="Search categories"
+                                    >
+                                </div>
+
+                                <div class="expense-select-options" role="listbox"></div>
+
+                            </div>
+
+                        </div>
                     </div>
 
-                    <!-- Title -->
+                    <!-- TITLE -->
                     <div class="expense-field full-width">
-                        <label>Expense Title <span>*</span></label>
+                        <label for="expense-title">
+                            Expense Title <span>*</span>
+                        </label>
+
                         <input
                             type="text"
+                            id="expense-title"
                             name="title"
                             maxlength="200"
                             placeholder="e.g. Monthly Electricity Bill"
@@ -779,11 +1234,15 @@ require_once __DIR__ . '/../../includes/header.php';
                         >
                     </div>
 
-                    <!-- Amount -->
+                    <!-- AMOUNT -->
                     <div class="expense-field">
-                        <label>Amount (INR) <span>*</span></label>
+                        <label for="expense-amount">
+                            Amount (INR) <span>*</span>
+                        </label>
+
                         <input
                             type="number"
+                            id="expense-amount"
                             name="amount"
                             min="0.01"
                             max="99999999.99"
@@ -792,32 +1251,76 @@ require_once __DIR__ . '/../../includes/header.php';
                             value="<?= expenseEditEscape($form['amount']) ?>"
                             required
                         >
+
                         <small>Enter the amount in Indian Rupees (₹).</small>
                     </div>
 
-                    <!-- Payment Method -->
+                    <!-- PAYMENT METHOD -->
                     <div class="expense-field">
-                        <label>Payment Method <span>*</span></label>
-                        <select name="payment_method" required>
-                            <option value="">Select Payment Method</option>
+                        <label for="expense-payment-method">
+                            Payment Method <span>*</span>
+                        </label>
 
-                            <?php foreach ($paymentMethods as $key => $label): ?>
-                                <option
-                                    value="<?= expenseEditEscape($key) ?>"
-                                    <?= $form['payment_method'] === $key ? 'selected' : '' ?>
-                                >
-                                    <?= expenseEditEscape($label) ?>
-                                </option>
-                            <?php endforeach; ?>
+                        <div class="expense-custom-select" data-select-id="expense-payment-method">
 
-                        </select>
+                            <select
+                                class="expense-native-select"
+                                id="expense-payment-method"
+                                name="payment_method"
+                                required
+                                tabindex="-1"
+                                aria-hidden="true"
+                            >
+                                <option value="">Select Payment Method</option>
+
+                                <?php foreach ($paymentMethods as $key => $label): ?>
+                                    <option
+                                        value="<?= expenseEditEscape($key) ?>"
+                                        <?= $form['payment_method'] === $key ? 'selected' : '' ?>
+                                    >
+                                        <?= expenseEditEscape($label) ?>
+                                    </option>
+                                <?php endforeach; ?>
+
+                            </select>
+
+                            <button
+                                type="button"
+                                class="expense-select-trigger"
+                                aria-haspopup="listbox"
+                                aria-expanded="false"
+                            >
+                                <span class="expense-select-value"></span>
+                                <i class="fa-solid fa-chevron-down expense-select-chevron"></i>
+                            </button>
+
+                            <div class="expense-select-menu">
+                                <div class="expense-select-search-wrap">
+                                    <i class="fa-solid fa-magnifying-glass expense-select-search-icon"></i>
+                                    <input
+                                        type="search"
+                                        class="expense-select-search"
+                                        placeholder="Search payment method..."
+                                        autocomplete="off"
+                                        aria-label="Search payment methods"
+                                    >
+                                </div>
+
+                                <div class="expense-select-options" role="listbox"></div>
+                            </div>
+
+                        </div>
                     </div>
 
-                    <!-- Reference -->
+                    <!-- REFERENCE -->
                     <div class="expense-field">
-                        <label>Reference Number</label>
+                        <label for="expense-reference">
+                            Reference Number
+                        </label>
+
                         <input
                             type="text"
+                            id="expense-reference"
                             name="reference_no"
                             maxlength="100"
                             placeholder="e.g. ELEC-DEC-2026"
@@ -825,30 +1328,76 @@ require_once __DIR__ . '/../../includes/header.php';
                         >
                     </div>
 
-                    <!-- Status -->
+                    <!-- STATUS -->
                     <div class="expense-field">
-                        <label>Payment Status <span>*</span></label>
-                        <select name="status" required>
-                            <?php foreach ($statuses as $key => $label): ?>
-                                <option
-                                    value="<?= expenseEditEscape($key) ?>"
-                                    <?= $form['status'] === $key ? 'selected' : '' ?>
-                                >
-                                    <?= expenseEditEscape($label) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
+                        <label for="expense-status">
+                            Payment Status <span>*</span>
+                        </label>
+
+                        <div class="expense-custom-select" data-select-id="expense-status">
+
+                            <select
+                                class="expense-native-select"
+                                id="expense-status"
+                                name="status"
+                                required
+                                tabindex="-1"
+                                aria-hidden="true"
+                            >
+                                <?php foreach ($statuses as $key => $label): ?>
+                                    <option
+                                        value="<?= expenseEditEscape($key) ?>"
+                                        <?= $form['status'] === $key ? 'selected' : '' ?>
+                                    >
+                                        <?= expenseEditEscape($label) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+
+                            <button
+                                type="button"
+                                class="expense-select-trigger"
+                                aria-haspopup="listbox"
+                                aria-expanded="false"
+                            >
+                                <span class="expense-select-value"></span>
+                                <i class="fa-solid fa-chevron-down expense-select-chevron"></i>
+                            </button>
+
+                            <div class="expense-select-menu">
+                                <div class="expense-select-search-wrap">
+                                    <i class="fa-solid fa-magnifying-glass expense-select-search-icon"></i>
+                                    <input
+                                        type="search"
+                                        class="expense-select-search"
+                                        placeholder="Search status..."
+                                        autocomplete="off"
+                                        aria-label="Search payment status"
+                                    >
+                                </div>
+
+                                <div class="expense-select-options" role="listbox"></div>
+                            </div>
+
+                        </div>
                     </div>
 
-                    <!-- Description -->
+                    <!-- DESCRIPTION -->
                     <div class="expense-field full-width">
-                        <label>Expense Description</label>
+                        <label for="expense-description">
+                            Expense Description
+                        </label>
+
                         <textarea
+                            id="expense-description"
                             name="description"
                             maxlength="5000"
                             placeholder="Write additional details about this expense..."
                         ><?= expenseEditEscape($form['description']) ?></textarea>
-                        <small>Provide details to maintain accurate hotel expense records.</small>
+
+                        <small>
+                            Provide details to maintain accurate hotel expense records.
+                        </small>
                     </div>
 
                 </div>
@@ -859,7 +1408,11 @@ require_once __DIR__ . '/../../includes/header.php';
                         Cancel
                     </a>
 
-                    <button type="submit" class="expense-btn expense-btn-save">
+                    <button
+                        type="submit"
+                        class="expense-btn expense-btn-save"
+                        id="expenseSaveButton"
+                    >
                         Save Changes &nbsp; &#8594;
                     </button>
 
@@ -869,7 +1422,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
         </div>
 
-        <!-- Information Panel -->
+        <!-- INFORMATION PANEL -->
         <aside class="expense-info-card">
 
             <div class="expense-info-icon">&#9998;</div>
@@ -917,5 +1470,431 @@ require_once __DIR__ . '/../../includes/header.php';
     </div>
 
 </div>
+
+<!-- FLATPICKR SCRIPT -->
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    /* =====================================================
+       CUSTOM DROPDOWN INITIALIZATION
+    ===================================================== */
+
+    const customSelects = Array.from(
+        document.querySelectorAll('.expense-custom-select')
+    );
+
+    function closeAllDropdowns(except = null) {
+
+        customSelects.forEach(function (wrapper) {
+
+            if (wrapper === except) {
+                return;
+            }
+
+            wrapper.classList.remove('is-open', 'dropdown-up');
+
+            const trigger = wrapper.querySelector('.expense-select-trigger');
+            const search = wrapper.querySelector('.expense-select-search');
+            const field = wrapper.closest('.expense-field');
+
+            if (trigger) {
+                trigger.setAttribute('aria-expanded', 'false');
+            }
+
+            if (field) {
+                field.classList.remove('dropdown-active');
+            }
+
+            if (search) {
+                search.value = '';
+                filterDropdownOptions(wrapper, '');
+            }
+
+        });
+    }
+
+    function filterDropdownOptions(wrapper, searchTerm) {
+
+        const options = wrapper.querySelectorAll('.expense-select-option');
+        const emptyMessage = wrapper.querySelector('.expense-select-empty');
+
+        const normalizedSearch = searchTerm.toLowerCase().trim();
+        let visibleCount = 0;
+
+        options.forEach(function (option) {
+
+            const text = option.textContent.toLowerCase();
+            const matches = text.includes(normalizedSearch);
+
+            option.hidden = !matches;
+
+            if (matches) {
+                visibleCount++;
+            }
+
+        });
+
+        if (emptyMessage) {
+            emptyMessage.hidden = visibleCount > 0;
+        }
+    }
+
+    function refreshDropdown(wrapper) {
+
+        const select = wrapper.querySelector('.expense-native-select');
+        const trigger = wrapper.querySelector('.expense-select-trigger');
+        const valueDisplay = wrapper.querySelector('.expense-select-value');
+        const optionsContainer = wrapper.querySelector('.expense-select-options');
+        const searchInput = wrapper.querySelector('.expense-select-search');
+
+        if (!select || !trigger || !valueDisplay || !optionsContainer) {
+            return;
+        }
+
+        optionsContainer.innerHTML = '';
+
+        Array.from(select.options).forEach(function (option) {
+
+            if (option.value === '') {
+                return;
+            }
+
+            const button = document.createElement('button');
+
+            button.type = 'button';
+            button.className = 'expense-select-option';
+            button.setAttribute('role', 'option');
+            button.dataset.value = option.value;
+            button.textContent = option.textContent.trim();
+
+            if (option.selected) {
+                button.classList.add('is-selected');
+                button.setAttribute('aria-selected', 'true');
+            } else {
+                button.setAttribute('aria-selected', 'false');
+            }
+
+            button.addEventListener('click', function () {
+                selectDropdownOption(wrapper, option.value);
+            });
+
+            optionsContainer.appendChild(button);
+
+        });
+
+        let emptyMessage = wrapper.querySelector('.expense-select-empty');
+
+        if (!emptyMessage) {
+            emptyMessage = document.createElement('div');
+            emptyMessage.className = 'expense-select-empty';
+            emptyMessage.textContent = 'No matching options found.';
+            emptyMessage.hidden = true;
+            optionsContainer.appendChild(emptyMessage);
+        }
+
+        const selectedOption = select.options[select.selectedIndex];
+
+        if (selectedOption && selectedOption.value !== '') {
+            valueDisplay.textContent = selectedOption.textContent.trim();
+            valueDisplay.classList.remove('is-placeholder');
+        } else {
+            valueDisplay.textContent = 'Select an option';
+            valueDisplay.classList.add('is-placeholder');
+        }
+
+        if (searchInput) {
+            searchInput.value = '';
+            filterDropdownOptions(wrapper, '');
+        }
+    }
+
+    function selectDropdownOption(wrapper, value) {
+
+        const select = wrapper.querySelector('.expense-native-select');
+
+        if (!select) {
+            return;
+        }
+
+        select.value = value;
+
+        select.dispatchEvent(
+            new Event('change', { bubbles: true })
+        );
+
+        refreshDropdown(wrapper);
+        closeAllDropdowns();
+
+        const trigger = wrapper.querySelector('.expense-select-trigger');
+
+        if (trigger) {
+            trigger.focus();
+        }
+    }
+
+    function positionDropdown(wrapper) {
+
+        const menu = wrapper.querySelector('.expense-select-menu');
+        const trigger = wrapper.querySelector('.expense-select-trigger');
+
+        if (!menu || !trigger) {
+            return;
+        }
+
+        wrapper.classList.remove('dropdown-up');
+
+        const rect = trigger.getBoundingClientRect();
+        const viewportHeight = window.innerHeight;
+
+        const spaceBelow = viewportHeight - rect.bottom;
+        const spaceAbove = rect.top;
+
+        const estimatedMenuHeight = Math.min(
+            menu.scrollHeight || 260,
+            window.innerWidth <= 600 ? window.innerHeight * 0.48 : 270
+        );
+
+        if (
+            spaceBelow < estimatedMenuHeight &&
+            spaceAbove > spaceBelow
+        ) {
+            wrapper.classList.add('dropdown-up');
+        }
+    }
+
+    function openDropdown(wrapper) {
+
+        closeAllDropdowns(wrapper);
+
+        wrapper.classList.add('is-open');
+
+        const trigger = wrapper.querySelector('.expense-select-trigger');
+        const search = wrapper.querySelector('.expense-select-search');
+        const field = wrapper.closest('.expense-field');
+
+        if (trigger) {
+            trigger.setAttribute('aria-expanded', 'true');
+        }
+
+        if (field) {
+            field.classList.add('dropdown-active');
+        }
+
+        positionDropdown(wrapper);
+
+        if (search) {
+            search.value = '';
+            filterDropdownOptions(wrapper, '');
+
+            setTimeout(function () {
+                search.focus({ preventScroll: true });
+            }, 50);
+        }
+    }
+
+    customSelects.forEach(function (wrapper) {
+
+        const select = wrapper.querySelector('.expense-native-select');
+        const trigger = wrapper.querySelector('.expense-select-trigger');
+        const search = wrapper.querySelector('.expense-select-search');
+
+        if (!select || !trigger) {
+            return;
+        }
+
+        refreshDropdown(wrapper);
+
+        trigger.addEventListener('click', function () {
+
+            if (wrapper.classList.contains('is-open')) {
+                closeAllDropdowns();
+            } else {
+                openDropdown(wrapper);
+            }
+
+        });
+
+        if (search) {
+
+            search.addEventListener('input', function () {
+                filterDropdownOptions(wrapper, search.value);
+            });
+
+            search.addEventListener('keydown', function (event) {
+
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    closeAllDropdowns();
+                    trigger.focus();
+                }
+
+                if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+
+                    const firstVisible = wrapper.querySelector(
+                        '.expense-select-option:not([hidden])'
+                    );
+
+                    if (firstVisible) {
+                        firstVisible.focus();
+                    }
+                }
+
+            });
+        }
+
+        select.addEventListener('change', function () {
+            refreshDropdown(wrapper);
+        });
+
+        wrapper.addEventListener('keydown', function (event) {
+
+            if (event.key === 'Escape') {
+                closeAllDropdowns();
+                trigger.focus();
+            }
+
+        });
+
+    });
+
+    /* Keyboard navigation inside dropdown options */
+    document.addEventListener('keydown', function (event) {
+
+        const activeWrapper = document.querySelector(
+            '.expense-custom-select.is-open'
+        );
+
+        if (!activeWrapper) {
+            return;
+        }
+
+        const visibleOptions = Array.from(
+            activeWrapper.querySelectorAll(
+                '.expense-select-option:not([hidden])'
+            )
+        );
+
+        const currentIndex = visibleOptions.indexOf(document.activeElement);
+
+        if (event.key === 'ArrowDown') {
+            event.preventDefault();
+
+            const nextIndex = Math.min(
+                currentIndex + 1,
+                visibleOptions.length - 1
+            );
+
+            if (visibleOptions[nextIndex]) {
+                visibleOptions[nextIndex].focus();
+            }
+        }
+
+        if (event.key === 'ArrowUp') {
+            event.preventDefault();
+
+            if (currentIndex > 0 && visibleOptions[currentIndex - 1]) {
+                visibleOptions[currentIndex - 1].focus();
+            } else {
+                activeWrapper.querySelector('.expense-select-search').focus();
+            }
+        }
+
+        if (event.key === 'Enter' && currentIndex >= 0) {
+            event.preventDefault();
+            visibleOptions[currentIndex].click();
+        }
+
+    });
+
+    /* Close dropdown on outside click */
+    document.addEventListener('click', function (event) {
+
+        if (!event.target.closest('.expense-custom-select')) {
+            closeAllDropdowns();
+        }
+
+    });
+
+    /* Close and reposition on viewport changes */
+    window.addEventListener('resize', function () {
+        closeAllDropdowns();
+    });
+
+    window.addEventListener('scroll', function () {
+        closeAllDropdowns();
+    }, true);
+
+    /* =====================================================
+       FLATPICKR DATE PICKER
+    ===================================================== */
+
+    const dateInput = document.getElementById('expense-date');
+
+    if (dateInput && typeof flatpickr !== 'undefined') {
+
+        flatpickr(dateInput, {
+            dateFormat: 'Y-m-d',
+            defaultDate: dateInput.value || 'today',
+            allowInput: false,
+            disableMobile: true,
+            clickOpens: true,
+            position: 'auto',
+            monthSelectorType: 'dropdown',
+            animate: true,
+            appendTo: document.body,
+            locale: {
+                firstDayOfWeek: 1
+            },
+            onReady: function (selectedDates, dateStr, instance) {
+                instance.calendarContainer.setAttribute(
+                    'aria-label',
+                    'Expense date calendar'
+                );
+            }
+        });
+
+    } else if (dateInput) {
+
+        /* Fallback when Flatpickr CDN is unavailable */
+        dateInput.type = 'date';
+        dateInput.removeAttribute('readonly');
+        dateInput.removeAttribute('inputmode');
+
+    }
+
+    /* =====================================================
+       PREVENT DOUBLE SUBMISSION
+    ===================================================== */
+
+    const expenseForm = document.getElementById('expenseEditForm');
+    const saveButton = document.getElementById('expenseSaveButton');
+
+    if (expenseForm && saveButton) {
+
+        expenseForm.addEventListener('submit', function (event) {
+
+            if (!expenseForm.checkValidity()) {
+                return;
+            }
+
+            if (saveButton.disabled) {
+                event.preventDefault();
+                return;
+            }
+
+            saveButton.disabled = true;
+
+            saveButton.innerHTML =
+                'Saving Changes...';
+
+        });
+
+    }
+
+});
+</script>
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>
