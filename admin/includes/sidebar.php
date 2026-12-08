@@ -1,108 +1,24 @@
 <?php
 
 /* =========================================================
-   HOTEL LUX - PREMIUM ADMIN SIDEBAR V3
+   HOTEL LUX - PREMIUM ADMIN SIDEBAR
+   CENTRAL RBAC INTEGRATION
 ========================================================= */
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+/*
+ * Ensure central authentication and permissions
+ * are available even if this file is included directly.
+ */
+require_once __DIR__ . '/auth_check.php';
+
 $currentPage = basename($_SERVER['PHP_SELF']);
 $currentPath = str_replace('\\', '/', $_SERVER['PHP_SELF']);
 
 $adminRole = $_SESSION['admin_role'] ?? 'admin';
-
-/* =========================================================
-   ROLE-BASED SIDEBAR PERMISSIONS
-========================================================= */
-
-$sidebarPermissions = [
-
-    'admin' => [
-        'dashboard',
-        'rooms',
-        'availability',
-        'bookings',
-        'calendar',
-        'customers',
-        'maintenance',
-        'contact_messages',
-        'expenses',
-        'expense_reports',
-        'revenue',
-        'staff'
-    ],
-
-    'manager' => [
-        'dashboard',
-        'rooms',
-        'availability',
-        'bookings',
-        'calendar',
-        'customers',
-        'maintenance',
-        'contact_messages',
-        'expenses',
-        'expense_reports',
-        'revenue'
-    ],
-
-    'receptionist' => [
-        'dashboard',
-        'availability',
-        'bookings',
-        'calendar',
-        'customers',
-        'maintenance',
-        'contact_messages'
-    ],
-
-    'housekeeping' => [
-        'dashboard',
-        'availability',
-        'maintenance'
-    ],
-
-    'accountant' => [
-        'dashboard',
-        'expenses',
-        'expense_reports',
-        'revenue'
-    ]
-
-];
-
-$allowedMenuItems = $sidebarPermissions[$adminRole] ?? [];
-
-/* =========================================================
-   HELPER FUNCTIONS
-========================================================= */
-
-if (!function_exists('sidebarCanAccess')) {
-
-    function sidebarCanAccess($permission)
-    {
-        global $allowedMenuItems;
-
-        return in_array($permission, $allowedMenuItems, true);
-    }
-
-}
-
-if (!function_exists('sidebarIsActive')) {
-
-    function sidebarIsActive($path, $currentPath)
-    {
-        return strpos($currentPath, $path) === 0;
-    }
-
-}
-
-/* =========================================================
-   STAFF INFORMATION
-========================================================= */
-
 $adminName = $_SESSION['admin_name'] ?? 'Administrator';
 
 $adminRoleLabel = $_SESSION['admin_role_label']
@@ -112,6 +28,42 @@ $staffId = $_SESSION['admin_staff_id'] ?? '';
 
 $adminInitial = strtoupper(
     substr(trim($adminName), 0, 1)
+);
+
+/* CENTRAL PERMISSION HELPER */
+
+if (!function_exists('sidebarCanAccess')) {
+
+    function sidebarCanAccess($permission)
+    {
+        return function_exists('hotelLuxCanAccess')
+            && hotelLuxCanAccess($permission);
+    }
+}
+
+/* ACTIVE PAGE HELPER */
+
+if (!function_exists('sidebarIsActive')) {
+
+    function sidebarIsActive($path, $currentPath)
+    {
+        return strpos($currentPath, $path) !== false;
+    }
+}
+
+/* RESTAURANT SECTION VISIBILITY */
+
+$showRestaurant =
+    sidebarCanAccess('restaurant_dashboard') ||
+    sidebarCanAccess('restaurant_tables') ||
+    sidebarCanAccess('restaurant_menu') ||
+    sidebarCanAccess('restaurant_orders') ||
+    sidebarCanAccess('restaurant_kitchen') ||
+    sidebarCanAccess('restaurant_payments') ||
+    sidebarCanAccess('restaurant_reports');
+
+$restaurantActive = (
+    strpos($currentPath, '/restaurant/') !== false
 );
 
 ?>
@@ -137,8 +89,9 @@ $adminInitial = strtoupper(
     </div>
 
 
-    <!-- NAVIGATION CONTENT -->
+    <!-- NAVIGATION -->
     <div class="sidebar-content">
+
 
         <!-- OVERVIEW -->
         <?php if (sidebarCanAccess('dashboard')): ?>
@@ -209,7 +162,6 @@ $adminInitial = strtoupper(
                         href="/hotel-booking/admin/modules/rooms/list.php"
                         class="nav-link <?= $roomsActive ? 'active' : '' ?>"
                     >
-
                         <span class="nav-icon">
                             <i class="fa-solid fa-bed"></i>
                         </span>
@@ -219,7 +171,6 @@ $adminInitial = strtoupper(
                         <?php if ($roomsActive): ?>
                             <span class="active-indicator"></span>
                         <?php endif; ?>
-
                     </a>
 
                 <?php endif; ?>
@@ -238,7 +189,6 @@ $adminInitial = strtoupper(
                         href="/hotel-booking/admin/modules/rooms/availability.php"
                         class="nav-link <?= $availabilityActive ? 'active' : '' ?>"
                     >
-
                         <span class="nav-icon">
                             <i class="fa-solid fa-calendar-check"></i>
                         </span>
@@ -248,7 +198,6 @@ $adminInitial = strtoupper(
                         <?php if ($availabilityActive): ?>
                             <span class="active-indicator"></span>
                         <?php endif; ?>
-
                     </a>
 
                 <?php endif; ?>
@@ -268,7 +217,6 @@ $adminInitial = strtoupper(
                         href="/hotel-booking/admin/modules/bookings/list.php"
                         class="nav-link <?= $bookingsActive ? 'active' : '' ?>"
                     >
-
                         <span class="nav-icon">
                             <i class="fa-solid fa-book-open"></i>
                         </span>
@@ -278,7 +226,6 @@ $adminInitial = strtoupper(
                         <?php if ($bookingsActive): ?>
                             <span class="active-indicator"></span>
                         <?php endif; ?>
-
                     </a>
 
                 <?php endif; ?>
@@ -297,7 +244,6 @@ $adminInitial = strtoupper(
                         href="/hotel-booking/admin/modules/bookings/calendar.php"
                         class="nav-link <?= $calendarActive ? 'active' : '' ?>"
                     >
-
                         <span class="nav-icon">
                             <i class="fa-solid fa-calendar-days"></i>
                         </span>
@@ -307,7 +253,6 @@ $adminInitial = strtoupper(
                         <?php if ($calendarActive): ?>
                             <span class="active-indicator"></span>
                         <?php endif; ?>
-
                     </a>
 
                 <?php endif; ?>
@@ -326,7 +271,6 @@ $adminInitial = strtoupper(
                         href="/hotel-booking/admin/modules/users/list.php"
                         class="nav-link <?= $customersActive ? 'active' : '' ?>"
                     >
-
                         <span class="nav-icon">
                             <i class="fa-solid fa-users"></i>
                         </span>
@@ -336,7 +280,6 @@ $adminInitial = strtoupper(
                         <?php if ($customersActive): ?>
                             <span class="active-indicator"></span>
                         <?php endif; ?>
-
                     </a>
 
                 <?php endif; ?>
@@ -370,7 +313,6 @@ $adminInitial = strtoupper(
                         href="<?= htmlspecialchars($maintenanceUrl, ENT_QUOTES, 'UTF-8') ?>"
                         class="nav-link <?= $maintenanceActive ? 'active' : '' ?>"
                     >
-
                         <span class="nav-icon">
                             <i class="fa-solid fa-screwdriver-wrench"></i>
                         </span>
@@ -382,7 +324,6 @@ $adminInitial = strtoupper(
                         <?php if ($maintenanceActive): ?>
                             <span class="active-indicator"></span>
                         <?php endif; ?>
-
                     </a>
 
 
@@ -402,7 +343,6 @@ $adminInitial = strtoupper(
                             href="/hotel-booking/admin/modules/maintenance/history.php"
                             class="nav-link <?= $maintenanceHistoryActive ? 'active' : '' ?>"
                         >
-
                             <span class="nav-icon">
                                 <i class="fa-solid fa-clock-rotate-left"></i>
                             </span>
@@ -412,7 +352,6 @@ $adminInitial = strtoupper(
                             <?php if ($maintenanceHistoryActive): ?>
                                 <span class="active-indicator"></span>
                             <?php endif; ?>
-
                         </a>
 
                     <?php endif; ?>
@@ -429,7 +368,6 @@ $adminInitial = strtoupper(
                         href="/hotel-booking/admin/modules/guest-services/index.php"
                         class="nav-link <?= $guestServicesActive ? 'active' : '' ?>"
                     >
-
                         <span class="nav-icon">
                             <i class="fa-solid fa-bell-concierge"></i>
                         </span>
@@ -439,7 +377,179 @@ $adminInitial = strtoupper(
                         <?php if ($guestServicesActive): ?>
                             <span class="active-indicator"></span>
                         <?php endif; ?>
+                    </a>
 
+                <?php endif; ?>
+
+            </nav>
+
+        <?php endif; ?>
+
+
+        <!-- RESTAURANT MANAGEMENT -->
+        <?php if ($showRestaurant): ?>
+
+            <div class="nav-section-label">RESTAURANT MANAGEMENT</div>
+
+            <nav class="nav-menu">
+
+                <!-- TABLE AND QR MANAGEMENT -->
+                <?php if (sidebarCanAccess('restaurant_tables')): ?>
+
+                    <?php
+                    $restaurantTablesActive = (
+                        strpos($currentPath, '/restaurant/admin/tables.php') !== false
+                    );
+                    ?>
+
+                    <a
+                        href="/hotel-booking/restaurant/admin/tables.php"
+                        class="nav-link <?= $restaurantTablesActive ? 'active' : '' ?>"
+                    >
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-qrcode"></i>
+                        </span>
+
+                        <span class="nav-label">Tables & QR Management</span>
+
+                        <?php if ($restaurantTablesActive): ?>
+                            <span class="active-indicator"></span>
+                        <?php endif; ?>
+                    </a>
+
+                <?php endif; ?>
+
+
+                <!-- RESTAURANT MENU -->
+                <?php if (sidebarCanAccess('restaurant_menu')): ?>
+
+                    <?php
+                    $restaurantMenuActive = (
+                        strpos($currentPath, '/restaurant/admin/menu.php') !== false
+                    );
+                    ?>
+
+                    <a
+                        href="/hotel-booking/restaurant/admin/menu.php"
+                        class="nav-link <?= $restaurantMenuActive ? 'active' : '' ?>"
+                    >
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-utensils"></i>
+                        </span>
+
+                        <span class="nav-label">Menu Management</span>
+
+                        <?php if ($restaurantMenuActive): ?>
+                            <span class="active-indicator"></span>
+                        <?php endif; ?>
+                    </a>
+
+                <?php endif; ?>
+
+
+                <!-- RESTAURANT ORDERS -->
+                <?php if (sidebarCanAccess('restaurant_orders')): ?>
+
+                    <?php
+                    $restaurantOrdersActive = (
+                        strpos($currentPath, '/restaurant/admin/orders.php') !== false
+                    );
+                    ?>
+
+                    <a
+                        href="/hotel-booking/restaurant/admin/orders.php"
+                        class="nav-link <?= $restaurantOrdersActive ? 'active' : '' ?>"
+                    >
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-clipboard-list"></i>
+                        </span>
+
+                        <span class="nav-label">Restaurant Orders</span>
+
+                        <?php if ($restaurantOrdersActive): ?>
+                            <span class="active-indicator"></span>
+                        <?php endif; ?>
+                    </a>
+
+                <?php endif; ?>
+
+
+                <!-- KITCHEN DISPLAY -->
+                <?php if (sidebarCanAccess('restaurant_kitchen')): ?>
+
+                    <?php
+                    $restaurantKitchenActive = (
+                        strpos($currentPath, '/restaurant/kitchen/') !== false
+                    );
+                    ?>
+
+                    <a
+                        href="/hotel-booking/restaurant/kitchen/index.php"
+                        class="nav-link <?= $restaurantKitchenActive ? 'active' : '' ?>"
+                    >
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-fire-burner"></i>
+                        </span>
+
+                        <span class="nav-label">Kitchen Display</span>
+
+                        <?php if ($restaurantKitchenActive): ?>
+                            <span class="active-indicator"></span>
+                        <?php endif; ?>
+                    </a>
+
+                <?php endif; ?>
+
+
+                <!-- RESTAURANT PAYMENTS -->
+                <?php if (sidebarCanAccess('restaurant_payments')): ?>
+
+                    <?php
+                    $restaurantPaymentsActive = (
+                        strpos($currentPath, '/restaurant/admin/payments.php') !== false
+                    );
+                    ?>
+
+                    <a
+                        href="/hotel-booking/restaurant/admin/payments.php"
+                        class="nav-link <?= $restaurantPaymentsActive ? 'active' : '' ?>"
+                    >
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-money-bill-transfer"></i>
+                        </span>
+
+                        <span class="nav-label">Restaurant Payments</span>
+
+                        <?php if ($restaurantPaymentsActive): ?>
+                            <span class="active-indicator"></span>
+                        <?php endif; ?>
+                    </a>
+
+                <?php endif; ?>
+
+
+                <!-- RESTAURANT REPORTS -->
+                <?php if (sidebarCanAccess('restaurant_reports')): ?>
+
+                    <?php
+                    $restaurantReportsActive = (
+                        strpos($currentPath, '/restaurant/admin/reports.php') !== false
+                    );
+                    ?>
+
+                    <a
+                        href="/hotel-booking/restaurant/admin/reports.php"
+                        class="nav-link <?= $restaurantReportsActive ? 'active' : '' ?>"
+                    >
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-chart-column"></i>
+                        </span>
+
+                        <span class="nav-label">Restaurant Reports</span>
+
+                        <?php if ($restaurantReportsActive): ?>
+                            <span class="active-indicator"></span>
+                        <?php endif; ?>
                     </a>
 
                 <?php endif; ?>
@@ -466,7 +576,6 @@ $adminInitial = strtoupper(
                     href="/hotel-booking/admin/modules/contact-messages/index.php"
                     class="nav-link <?= $contactMessagesActive ? 'active' : '' ?>"
                 >
-
                     <span class="nav-icon">
                         <i class="fa-solid fa-envelope-open-text"></i>
                     </span>
@@ -476,7 +585,6 @@ $adminInitial = strtoupper(
                     <?php if ($contactMessagesActive): ?>
                         <span class="active-indicator"></span>
                     <?php endif; ?>
-
                 </a>
 
             </nav>
@@ -514,7 +622,6 @@ $adminInitial = strtoupper(
                         href="/hotel-booking/admin/modules/expenses/index.php"
                         class="nav-link <?= $expensesActive ? 'active' : '' ?>"
                     >
-
                         <span class="nav-icon">
                             <i class="fa-solid fa-receipt"></i>
                         </span>
@@ -524,7 +631,6 @@ $adminInitial = strtoupper(
                         <?php if ($expensesActive): ?>
                             <span class="active-indicator"></span>
                         <?php endif; ?>
-
                     </a>
 
                 <?php endif; ?>
@@ -544,7 +650,6 @@ $adminInitial = strtoupper(
                         href="/hotel-booking/admin/modules/expenses/reports.php"
                         class="nav-link <?= $expenseReportsActive ? 'active' : '' ?>"
                     >
-
                         <span class="nav-icon">
                             <i class="fa-solid fa-chart-pie"></i>
                         </span>
@@ -554,13 +659,12 @@ $adminInitial = strtoupper(
                         <?php if ($expenseReportsActive): ?>
                             <span class="active-indicator"></span>
                         <?php endif; ?>
-
                     </a>
 
                 <?php endif; ?>
 
 
-                <!-- REVENUE REPORTS -->
+                <!-- HOTEL REVENUE REPORTS -->
                 <?php if (sidebarCanAccess('revenue')): ?>
 
                     <?php
@@ -573,7 +677,6 @@ $adminInitial = strtoupper(
                         href="/hotel-booking/admin/modules/reports/revenue.php"
                         class="nav-link <?= $revenueActive ? 'active' : '' ?>"
                     >
-
                         <span class="nav-icon">
                             <i class="fa-solid fa-chart-line"></i>
                         </span>
@@ -583,7 +686,6 @@ $adminInitial = strtoupper(
                         <?php if ($revenueActive): ?>
                             <span class="active-indicator"></span>
                         <?php endif; ?>
-
                     </a>
 
                 <?php endif; ?>
@@ -610,7 +712,6 @@ $adminInitial = strtoupper(
                     href="/hotel-booking/admin/modules/staff/list.php"
                     class="nav-link <?= $staffActive ? 'active' : '' ?>"
                 >
-
                     <span class="nav-icon">
                         <i class="fa-solid fa-user-shield"></i>
                     </span>
@@ -620,7 +721,6 @@ $adminInitial = strtoupper(
                     <?php if ($staffActive): ?>
                         <span class="active-indicator"></span>
                     <?php endif; ?>
-
                 </a>
 
             </nav>
@@ -651,11 +751,9 @@ $adminInitial = strtoupper(
                 </span>
 
                 <?php if (!empty($staffId)): ?>
-
                     <span class="staff-id">
                         ID: <?= htmlspecialchars($staffId, ENT_QUOTES, 'UTF-8') ?>
                     </span>
-
                 <?php endif; ?>
 
             </div>
@@ -672,7 +770,7 @@ $adminInitial = strtoupper(
 
             <span>System Online</span>
 
-            <span class="footer-version">v1.1</span>
+            <span class="footer-version">v1.2</span>
 
         </div>
 
@@ -683,13 +781,11 @@ $adminInitial = strtoupper(
             class="logout-link"
             onclick="return confirm('Are you sure you want to logout?')"
         >
-
             <span class="nav-icon">
                 <i class="fa-solid fa-arrow-right-from-bracket"></i>
             </span>
 
             <span class="nav-label">Sign Out</span>
-
         </a>
 
     </div>
@@ -700,7 +796,7 @@ $adminInitial = strtoupper(
 <style>
 
 /* =========================================================
-   HOTEL LUX - PREMIUM SIDEBAR V3
+   HOTEL LUX - PREMIUM SIDEBAR
 ========================================================= */
 
 .sidebar,
@@ -709,15 +805,9 @@ $adminInitial = strtoupper(
 }
 
 .sidebar {
-    --sidebar-bg: #101525;
     --sidebar-border: rgba(255,255,255,.075);
-    --sidebar-muted: #8792aa;
-    --sidebar-text: #dce2f0;
-    --sidebar-purple: #a99af8;
-    --sidebar-purple-bright: #c1b5ff;
 
     width: 260px;
-
     height: 100vh;
     height: 100dvh;
 
@@ -753,32 +843,23 @@ $adminInitial = strtoupper(
 
     z-index: 1000;
 
-    /* Independent sidebar scrolling */
     overflow-y: auto;
     overflow-x: hidden;
 
-    overscroll-behavior-y: contain;
-    overscroll-behavior-x: none;
-
+    overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
 
     scrollbar-width: thin;
     scrollbar-color: rgba(255,255,255,.14) transparent;
-
-    transition: transform .3s ease;
 }
 
 
-/* =========================================================
-   BRAND
-========================================================= */
+/* BRAND */
 
 .sidebar-brand {
     flex-shrink: 0;
-
     padding: 25px 8px 23px;
     margin-bottom: 24px;
-
     border-bottom: 1px solid var(--sidebar-border);
 }
 
@@ -786,7 +867,6 @@ $adminInitial = strtoupper(
     display: flex;
     align-items: center;
     gap: 12px;
-
     text-decoration: none;
     color: #fff;
 }
@@ -800,12 +880,7 @@ $adminInitial = strtoupper(
     align-items: center;
     justify-content: center;
 
-    background: linear-gradient(
-        145deg,
-        #927df0,
-        #624bc3
-    );
-
+    background: linear-gradient(145deg, #927df0, #624bc3);
     color: #fff;
 
     border: 1px solid rgba(255,255,255,.2);
@@ -813,19 +888,13 @@ $adminInitial = strtoupper(
 
     font-size: 17px;
 
-    box-shadow:
-        0 8px 22px rgba(103,79,199,.3),
-        inset 0 1px 0 rgba(255,255,255,.2);
+    box-shadow: 0 8px 22px rgba(103,79,199,.3);
 
-    transition: transform .25s ease, box-shadow .25s ease;
+    transition: transform .25s ease;
 }
 
 .brand-link:hover .brand-icon {
     transform: translateY(-2px) rotate(-3deg);
-
-    box-shadow:
-        0 11px 27px rgba(103,79,199,.4),
-        inset 0 1px 0 rgba(255,255,255,.2);
 }
 
 .brand-text {
@@ -836,7 +905,6 @@ $adminInitial = strtoupper(
 
 .brand-name {
     color: #fff;
-
     font-size: 21px;
     font-weight: 850;
     letter-spacing: -.8px;
@@ -845,28 +913,19 @@ $adminInitial = strtoupper(
 
 .brand-subtitle {
     color: #929db3;
-
     font-size: 8px;
     font-weight: 750;
     letter-spacing: 1.15px;
 }
 
 
-/* =========================================================
-   MAIN CONTENT
-========================================================= */
+/* CONTENT */
 
 .sidebar-content {
     flex: 1 0 auto;
     min-height: 0;
-
     padding-bottom: 20px;
 }
-
-
-/* =========================================================
-   SECTION LABELS
-========================================================= */
 
 .nav-section-label {
     display: flex;
@@ -887,11 +946,6 @@ $adminInitial = strtoupper(
     margin-top: 0;
 }
 
-
-/* =========================================================
-   NAVIGATION GROUP
-========================================================= */
-
 .nav-menu {
     display: flex;
     flex-direction: column;
@@ -899,9 +953,7 @@ $adminInitial = strtoupper(
 }
 
 
-/* =========================================================
-   NAVIGATION LINKS
-========================================================= */
+/* LINKS */
 
 .nav-link {
     position: relative;
@@ -916,7 +968,6 @@ $adminInitial = strtoupper(
     padding: 10px 12px;
 
     color: #aab5c9;
-
     text-decoration: none;
 
     border: 1px solid transparent;
@@ -930,12 +981,8 @@ $adminInitial = strtoupper(
         background .22s ease,
         color .22s ease,
         border-color .22s ease,
-        transform .22s ease,
-        box-shadow .22s ease;
+        transform .22s ease;
 }
-
-
-/* ICON */
 
 .nav-icon {
     width: 21px;
@@ -946,7 +993,6 @@ $adminInitial = strtoupper(
     justify-content: center;
 
     color: #8592aa;
-
     font-size: 14px;
 
     transition: color .22s ease, transform .22s ease;
@@ -957,18 +1003,10 @@ $adminInitial = strtoupper(
     line-height: 1.45;
 }
 
-
-/* =========================================================
-   HOVER
-========================================================= */
-
 .nav-link:hover {
     background: rgba(255,255,255,.055);
-
     border-color: rgba(255,255,255,.055);
-
     color: #fff;
-
     transform: translateX(2px);
 }
 
@@ -978,9 +1016,7 @@ $adminInitial = strtoupper(
 }
 
 
-/* =========================================================
-   ACTIVE PAGE
-========================================================= */
+/* ACTIVE LINK */
 
 .nav-link.active {
     background: linear-gradient(
@@ -990,9 +1026,7 @@ $adminInitial = strtoupper(
     );
 
     border-color: rgba(169,154,248,.19);
-
     color: #fff;
-
     font-weight: 700;
 
     box-shadow:
@@ -1004,32 +1038,19 @@ $adminInitial = strtoupper(
     content: '';
 
     position: absolute;
-
     left: -1px;
     top: 9px;
     bottom: 9px;
 
     width: 3px;
 
-    background: linear-gradient(
-        180deg,
-        #c2b5ff,
-        #8268e6
-    );
-
+    background: linear-gradient(180deg, #c2b5ff, #8268e6);
     border-radius: 0 5px 5px 0;
-
-    box-shadow: 0 0 10px rgba(169,154,248,.35);
 }
 
 .nav-link.active .nav-icon {
     color: #c0b3ff;
 }
-
-
-/* =========================================================
-   ACTIVE PAGE PURPLE DOT
-========================================================= */
 
 .active-indicator {
     display: block;
@@ -1041,34 +1062,13 @@ $adminInitial = strtoupper(
     flex: 0 0 6px;
 
     border-radius: 50%;
-
     background: #c0b3ff;
 
-    box-shadow:
-        0 0 6px rgba(192,179,255,.9),
-        0 0 13px rgba(169,154,248,.5);
-
-    animation: activeDotGlow 2.4s ease-in-out infinite;
-}
-
-@keyframes activeDotGlow {
-
-    0%, 100% {
-        opacity: 1;
-        transform: scale(1);
-    }
-
-    50% {
-        opacity: .72;
-        transform: scale(.86);
-    }
-
+    box-shadow: 0 0 8px rgba(192,179,255,.7);
 }
 
 
-/* =========================================================
-   FOOTER
-========================================================= */
+/* FOOTER */
 
 .sidebar-footer {
     flex-shrink: 0;
@@ -1080,9 +1080,7 @@ $adminInitial = strtoupper(
 }
 
 
-/* =========================================================
-   STAFF PROFILE CARD
-========================================================= */
+/* STAFF PROFILE */
 
 .sidebar-staff-info {
     position: relative;
@@ -1092,7 +1090,6 @@ $adminInitial = strtoupper(
     gap: 10px;
 
     padding: 12px 10px;
-
     margin-bottom: 17px;
 
     background: linear-gradient(
@@ -1103,15 +1100,6 @@ $adminInitial = strtoupper(
 
     border: 1px solid rgba(255,255,255,.075);
     border-radius: 12px;
-
-    transition:
-        background .2s ease,
-        border-color .2s ease;
-}
-
-.sidebar-staff-info:hover {
-    background: rgba(255,255,255,.065);
-    border-color: rgba(169,154,248,.18);
 }
 
 .staff-avatar {
@@ -1123,12 +1111,7 @@ $adminInitial = strtoupper(
     align-items: center;
     justify-content: center;
 
-    background: linear-gradient(
-        145deg,
-        #8974e5,
-        #5140a5
-    );
-
+    background: linear-gradient(145deg, #8974e5, #5140a5);
     color: #fff;
 
     border: 1px solid rgba(255,255,255,.14);
@@ -1136,8 +1119,6 @@ $adminInitial = strtoupper(
 
     font-size: 14px;
     font-weight: 800;
-
-    box-shadow: 0 5px 14px rgba(83,63,166,.24);
 }
 
 .staff-details {
@@ -1151,7 +1132,6 @@ $adminInitial = strtoupper(
 
 .staff-name {
     color: #f2f4fa;
-
     font-size: 11px;
     font-weight: 750;
 
@@ -1162,21 +1142,18 @@ $adminInitial = strtoupper(
 
 .staff-role {
     color: #b8aaff;
-
     font-size: 10px;
     font-weight: 650;
 }
 
 .staff-id {
     color: #8490a7;
-
     font-size: 9px;
     letter-spacing: .45px;
 }
 
 .profile-status {
     position: absolute;
-
     right: 10px;
     top: 12px;
 
@@ -1184,17 +1161,12 @@ $adminInitial = strtoupper(
     height: 7px;
 
     background: #39ce96;
-
     border: 1px solid #182335;
     border-radius: 50%;
-
-    box-shadow: 0 0 8px rgba(57,206,150,.35);
 }
 
 
-/* =========================================================
-   SYSTEM STATUS
-========================================================= */
+/* SYSTEM STATUS */
 
 .sidebar-footer-info {
     display: flex;
@@ -1202,11 +1174,9 @@ $adminInitial = strtoupper(
     gap: 8px;
 
     padding: 0 11px;
-
     margin-bottom: 13px;
 
     color: #9aa6bb;
-
     font-size: 10px;
     font-weight: 600;
 }
@@ -1217,25 +1187,18 @@ $adminInitial = strtoupper(
     min-width: 7px;
 
     border-radius: 50%;
-
     background: #39ce96;
-
-    box-shadow: 0 0 9px rgba(57,206,150,.45);
 }
 
 .footer-version {
     margin-left: auto;
-
     color: #78859b;
-
     font-size: 9px;
     font-weight: 650;
 }
 
 
-/* =========================================================
-   LOGOUT
-========================================================= */
+/* LOGOUT */
 
 .logout-link {
     display: flex;
@@ -1243,11 +1206,9 @@ $adminInitial = strtoupper(
     gap: 12px;
 
     min-height: 44px;
-
     padding: 10px 12px;
 
     color: #d99ba3;
-
     text-decoration: none;
 
     border: 1px solid transparent;
@@ -1256,10 +1217,7 @@ $adminInitial = strtoupper(
     font-size: 12px;
     font-weight: 650;
 
-    transition:
-        background .22s ease,
-        color .22s ease,
-        border-color .22s ease;
+    transition: background .22s ease, color .22s ease;
 }
 
 .logout-link .nav-icon {
@@ -1268,9 +1226,7 @@ $adminInitial = strtoupper(
 
 .logout-link:hover {
     background: rgba(220,80,90,.11);
-
     border-color: rgba(220,80,90,.13);
-
     color: #ffb5bc;
 }
 
@@ -1279,9 +1235,7 @@ $adminInitial = strtoupper(
 }
 
 
-/* =========================================================
-   SCROLLBAR
-========================================================= */
+/* SCROLLBAR */
 
 .sidebar::-webkit-scrollbar {
     width: 4px;
@@ -1296,35 +1250,25 @@ $adminInitial = strtoupper(
     border-radius: 10px;
 }
 
-.sidebar::-webkit-scrollbar-thumb:hover {
-    background: rgba(255,255,255,.25);
-}
 
-
-/* =========================================================
-   MOBILE RESPONSIVE
-========================================================= */
+/* MOBILE */
 
 @media (max-width: 768px) {
 
     .sidebar {
         width: 260px;
-
-        transform: translateX(-100%);
-
+        left: -260px;
+        transition: left .25s ease;
         box-shadow: 12px 0 35px rgba(0,0,0,.28);
     }
 
     .sidebar.active {
-        transform: translateX(0);
+        left: 0;
     }
-
 }
 
 
-/* =========================================================
-   REDUCED MOTION
-========================================================= */
+/* REDUCED MOTION */
 
 @media (prefers-reduced-motion: reduce) {
 
@@ -1335,7 +1279,6 @@ $adminInitial = strtoupper(
         transition: none !important;
         animation: none !important;
     }
-
 }
 
 </style>
@@ -1344,7 +1287,7 @@ $adminInitial = strtoupper(
 <script>
 
 /* =========================================================
-   HOTEL LUX - SIDEBAR SCROLL MANAGEMENT
+   SIDEBAR SCROLL POSITION
 ========================================================= */
 
 (function () {
@@ -1357,29 +1300,14 @@ $adminInitial = strtoupper(
 
     const STORAGE_KEY = 'hotellux_admin_sidebar_scroll';
 
-    /*
-     * Restore the previous sidebar scroll position
-     * after the new page has loaded.
-     */
-
     const savedPosition = sessionStorage.getItem(STORAGE_KEY);
 
     if (savedPosition !== null) {
 
         requestAnimationFrame(function () {
-
             sidebar.scrollTop = parseInt(savedPosition, 10) || 0;
-
         });
-
     }
-
-
-    /*
-     * Save sidebar position continuously.
-     * This preserves the position when navigating
-     * to another admin module.
-     */
 
     sidebar.addEventListener('scroll', function () {
 
@@ -1391,10 +1319,6 @@ $adminInitial = strtoupper(
     }, { passive: true });
 
 
-    /*
-     * Save the latest position before navigation.
-     */
-
     sidebar.addEventListener('click', function (event) {
 
         const link = event.target.closest('a');
@@ -1403,14 +1327,9 @@ $adminInitial = strtoupper(
             return;
         }
 
-        /*
-         * Clear saved position on logout.
-         */
-
         if (link.href.includes('/logout.php')) {
 
             sessionStorage.removeItem(STORAGE_KEY);
-
             return;
         }
 
