@@ -18,15 +18,6 @@
         menuSelector: '.menu-item',
         addButtonClass: 'hl-add-cart',
         maxQuantity: 20,
-
-        /*
-         * Checkout path relative to the current HotelLux installation.
-         * Example:
-         *   /hotel-booking/restaurant/checkout.php
-         *   /restaurant/checkout.php
-         *
-         * Leave null to detect the installation path automatically.
-         */
         checkoutPath: null
     };
 
@@ -133,21 +124,9 @@
     function getCheckoutUrl() {
         const url = new URL(window.location.href);
 
-        /*
-         * Explicit path takes priority when configured.
-         */
         if (CONFIG.checkoutPath) {
             url.pathname = CONFIG.checkoutPath;
         } else {
-            /*
-             * Automatically detect the current installation directory.
-             *
-             * If this script is running from:
-             * /hotel-booking/restaurant/menu.php
-             *
-             * checkout becomes:
-             * /hotel-booking/restaurant/checkout.php
-             */
             const currentPath = window.location.pathname;
             const restaurantIndex = currentPath.indexOf('/restaurant/');
 
@@ -168,6 +147,67 @@
 
         return url.toString();
     }
+
+    /*
+    |--------------------------------------------------------------------------
+    | AUTOMATIC CART CLEAR AFTER SUCCESSFUL ORDER
+    |--------------------------------------------------------------------------
+    */
+
+    function clearCartAfterSuccessfulOrder() {
+        try {
+            // Clear only the current QR token's cart.
+            localStorage.removeItem(STORAGE_KEY);
+
+            // Clear the in-memory cart.
+            cart = [];
+
+            // Refresh the cart interface.
+            renderCart();
+
+            console.log(
+                'HotelLux Cart: Cleared after successful order.'
+            );
+
+            return true;
+        } catch (error) {
+            console.error(
+                'HotelLux Cart: Automatic clearing failed.',
+                error
+            );
+
+            return false;
+        }
+    }
+
+    /*
+     * Listen for a one-time success event.
+     * This event must be dispatched only by a verified order confirmation.
+     */
+    window.addEventListener(
+        'hotellux:order-success',
+        function () {
+            clearCartAfterSuccessfulOrder();
+        }
+    );
+
+    /*
+     * Also support a direct storage-clearing event from the confirmation
+     * page. The token must match the current page's QR token.
+     */
+    window.addEventListener(
+        'hotellux:clear-cart',
+        function (event) {
+            const confirmedToken = event.detail?.token;
+
+            if (
+                typeof confirmedToken === 'string' &&
+                confirmedToken.toLowerCase() === tableToken.toLowerCase()
+            ) {
+                clearCartAfterSuccessfulOrder();
+            }
+        }
+    );
 
     /*
     |--------------------------------------------------------------------------
@@ -296,8 +336,6 @@
                 --hl-border: #eae3d9;
             }
 
-            /* Add to Cart button */
-
             .hl-add-cart {
                 display: flex !important;
                 align-items: center;
@@ -331,8 +369,6 @@
                 outline: 2px solid var(--hl-gold);
                 outline-offset: 3px;
             }
-
-            /* Floating cart */
 
             .hl-cart-floating {
                 position: fixed;
@@ -405,8 +441,6 @@
                 font-weight: 800;
             }
 
-            /* Overlay */
-
             .hl-cart-overlay {
                 position: fixed;
                 inset: 0;
@@ -423,8 +457,6 @@
                 opacity: 1;
                 visibility: visible;
             }
-
-            /* Drawer */
 
             .hl-cart-drawer {
                 position: fixed;
@@ -446,8 +478,6 @@
             .hl-cart-drawer.active {
                 transform: translateX(0);
             }
-
-            /* Header */
 
             .hl-cart-header {
                 position: relative;
@@ -512,8 +542,6 @@
                 background: rgba(255,255,255,.17);
             }
 
-            /* Body */
-
             .hl-cart-body {
                 flex: 1;
                 min-height: 0;
@@ -563,8 +591,6 @@
                 text-decoration: underline;
             }
 
-            /* Empty cart */
-
             .hl-cart-empty {
                 display: flex;
                 flex-direction: column;
@@ -608,8 +634,6 @@
                 font-size: 11px;
                 line-height: 1.8;
             }
-
-            /* Cart items */
 
             .hl-cart-item {
                 display: flex;
@@ -713,8 +737,6 @@
                 white-space: nowrap;
             }
 
-            /* Footer */
-
             .hl-cart-footer {
                 flex-shrink: 0;
                 padding: 20px 24px calc(20px + env(safe-area-inset-bottom));
@@ -808,14 +830,10 @@
                 color: var(--hl-gold);
             }
 
-            /* Page scroll lock */
-
             body.hl-cart-open {
                 overflow: hidden !important;
                 touch-action: none;
             }
-
-            /* Mobile bottom sheet */
 
             @media (max-width: 600px) {
                 .hl-cart-floating {
@@ -888,8 +906,6 @@
                     min-height: 260px;
                 }
             }
-
-            /* Small phones */
 
             @media (max-width: 360px) {
                 .hl-cart-floating {
@@ -1299,10 +1315,6 @@
                 addItem(id, name, price);
             });
 
-            /*
-             * Prefer a designated action area if the menu markup has one.
-             * Otherwise append to the card as before.
-             */
             const actionContainer = card.querySelector(
                 '.menu-item-actions, .menu-card-actions, [data-menu-actions]'
             );
@@ -1325,16 +1337,6 @@
 
     function requestCheckout() {
         if (!cart.length) return;
-
-        /*
-         * Browser-stored prices are display-only.
-         * The server must independently validate:
-         * - QR token and active table
-         * - Menu item IDs
-         * - Current database prices
-         * - Item availability
-         * - Quantity limits
-         */
 
         document.dispatchEvent(
             new CustomEvent('hotellux:checkout-request', {

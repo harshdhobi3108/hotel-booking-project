@@ -15,6 +15,7 @@ declare(strict_types=1);
 | - Individual order tracking links
 | - Strict table-token and session validation
 | - Table-wise order isolation
+| - One-time cart clearing after successful order confirmation
 | - Responsive premium customer layout
 |--------------------------------------------------------------------------
 */
@@ -78,9 +79,6 @@ function getOrderStatusClass(string $status): string
 |--------------------------------------------------------------------------
 | VALIDATE CUSTOMER TABLE SESSION
 |--------------------------------------------------------------------------
-| A customer can have a valid table session without having placed
-| an order. Therefore, an order ID is NOT required at this stage.
-|--------------------------------------------------------------------------
 */
 
 $tableToken = (string)(
@@ -122,8 +120,6 @@ if (
 |--------------------------------------------------------------------------
 | VERIFY TABLE SESSION AGAINST DATABASE
 |--------------------------------------------------------------------------
-| Prevents an old or invalid session from accessing table orders.
-|--------------------------------------------------------------------------
 */
 
 $tableStatement = $conn->prepare("
@@ -155,7 +151,19 @@ $tableStatement->bind_param(
     $tableToken
 );
 
-$tableStatement->execute();
+if (!$tableStatement->execute()) {
+
+    error_log(
+        'HotelLux table verification execution error: ' .
+        $tableStatement->error
+    );
+
+    $tableStatement->close();
+
+    http_response_code(500);
+
+    exit('Unable to verify your restaurant table. Please try again.');
+}
 
 $tableResult = $tableStatement->get_result();
 
@@ -174,7 +182,8 @@ if (
         $_SESSION['restaurant_customer_order_ids'],
         $_SESSION['restaurant_customer_table_token'],
         $_SESSION['restaurant_customer_table_id'],
-        $_SESSION['restaurant_customer_table_number']
+        $_SESSION['restaurant_customer_table_number'],
+        $_SESSION['restaurant_cart_clear_after_order']
     );
 
     http_response_code(403);
@@ -247,9 +256,6 @@ $activeCustomerNav = 'order';
 /*
 |--------------------------------------------------------------------------
 | NEW CUSTOMER - NO ORDERS YET
-|--------------------------------------------------------------------------
-| A newly scanned QR code should show an empty state, not an
-| expired-session error.
 |--------------------------------------------------------------------------
 */
 
@@ -574,13 +580,6 @@ if (empty($sessionOrderIds)) {
 |--------------------------------------------------------------------------
 | FETCH ORDERS BELONGING TO THIS EXACT TABLE SESSION
 |--------------------------------------------------------------------------
-| Order IDs alone are never sufficient.
-| Every order must match:
-| - Session order ID
-| - Session table ID
-| - Verified database table ID
-| - Exact QR token
-|--------------------------------------------------------------------------
 */
 
 $orders = [];
@@ -677,6 +676,41 @@ if (
 }
 
 $order = $orders[$latestOrderId];
+
+/*
+|--------------------------------------------------------------------------
+| ONE-TIME CART CLEAR SIGNAL
+|--------------------------------------------------------------------------
+| This signal is created by place_order.php only after a successful
+| database transaction commit.
+|
+| The order ID and QR token must both match the current confirmation.
+| The signal is consumed only once.
+|--------------------------------------------------------------------------
+*/
+
+$clearCartAfterOrder = false;
+
+$pendingCartClear = $_SESSION['restaurant_cart_clear_after_order'] ?? null;
+
+if (
+    is_array($pendingCartClear) &&
+    isset(
+        $pendingCartClear['order_id'],
+        $pendingCartClear['table_token']
+    ) &&
+    (int)$pendingCartClear['order_id'] === $latestOrderId &&
+    is_string($pendingCartClear['table_token']) &&
+    hash_equals($tableToken, $pendingCartClear['table_token'])
+) {
+    $clearCartAfterOrder = true;
+
+    /*
+     * Consume the signal.
+     * Refreshing this confirmation page cannot clear a future cart.
+     */
+    unset($_SESSION['restaurant_cart_clear_after_order']);
+}
 
 /*
 |--------------------------------------------------------------------------
@@ -2121,6 +2155,65 @@ $tableNumber = (string)$order['table_number'];
 $activeCustomerNav = 'order';
 require_once __DIR__ . '/includes/customer-bottom-nav.php';
 ?>
+
+<!--
+|--------------------------------------------------------------------------
+| CLEAR CART AFTER SUCCESSFUL ORDER CONFIRMATION
+|--------------------------------------------------------------------------
+| This JavaScript is rendered only when:
+| 1. The order exists in the verified table session.
+| 2. The order ID matches the one-time session signal.
+| 3. The QR token matches the current table session.
+|
+| The signal has already been consumed above, so refreshing this page
+| will not clear a new cart.
+|--------------------------------------------------------------------------
+-->
+
+<?php if ($clearCartAfterOrder): ?>
+
+<script>
+(function () {
+    'use strict';
+
+    /*
+     * Must match customer-cart.js:
+     * hotellux_restaurant_cart_ + QR table token
+     */
+    const cartKey = 'hotellux_restaurant_cart_' +
+        <?= json_encode(
+            $tableToken,
+            JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+        ) ?>;
+
+    try {
+
+        localStorage.removeItem(cartKey);
+
+        /*
+         * Notify any active cart UI that the cart has been cleared.
+         */
+        window.dispatchEvent(
+            new CustomEvent('hotellux:cart-cleared', {
+                detail: {
+                    reason: 'order-placed'
+                }
+            })
+        );
+
+    } catch (error) {
+
+        console.error(
+            'HotelLux: Unable to clear the restaurant cart.',
+            error
+        );
+
+    }
+
+})();
+</script>
+
+<?php endif; ?>
 
 </body>
 </html>

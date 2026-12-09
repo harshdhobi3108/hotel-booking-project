@@ -6,7 +6,6 @@ declare(strict_types=1);
 | HOTEL LUX - CUSTOMER CHECKOUT
 |--------------------------------------------------------------------------
 | File: restaurant/checkout.php
-| Uses shared customer header, footer and bottom navigation.
 |--------------------------------------------------------------------------
 */
 
@@ -18,12 +17,6 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
 
-/*
-|--------------------------------------------------------------------------
-| HELPER
-|--------------------------------------------------------------------------
-*/
-
 function checkoutEscape($value): string
 {
     return htmlspecialchars(
@@ -33,12 +26,7 @@ function checkoutEscape($value): string
     );
 }
 
-/*
-|--------------------------------------------------------------------------
-| QR TOKEN VALIDATION
-|--------------------------------------------------------------------------
-*/
-
+/* QR token validation */
 $pageError = '';
 $table = null;
 
@@ -53,12 +41,7 @@ if (
     $pageError = 'Invalid QR code. Please scan your restaurant table QR code again.';
 } else {
     $stmt = $conn->prepare("
-        SELECT
-            id,
-            table_number,
-            table_name,
-            capacity,
-            status
+        SELECT id, table_number, table_name, capacity, status
         FROM restaurant_tables
         WHERE qr_token = ?
         LIMIT 1
@@ -93,12 +76,7 @@ if (
     }
 }
 
-/*
-|--------------------------------------------------------------------------
-| SESSION CSRF TOKEN
-|--------------------------------------------------------------------------
-*/
-
+/* CSRF token */
 if ($pageError === '') {
     if (
         empty($_SESSION['restaurant_checkout_csrf']) ||
@@ -108,12 +86,7 @@ if ($pageError === '') {
     }
 }
 
-/*
-|--------------------------------------------------------------------------
-| PAGE CONFIGURATION
-|--------------------------------------------------------------------------
-*/
-
+/* Page configuration */
 $restaurantName = defined('RESTAURANT_NAME')
     ? RESTAURANT_NAME
     : 'HotelLux Restaurant';
@@ -131,30 +104,20 @@ if ($table) {
 $menuUrl = $baseUrl . '/menu.php?token=' . urlencode($token);
 $csrfToken = $_SESSION['restaurant_checkout_csrf'] ?? '';
 
-/*
-|--------------------------------------------------------------------------
-| SHARED CUSTOMER LAYOUT CONFIGURATION
-|--------------------------------------------------------------------------
-*/
-
 $customerPageTitle = 'Complete Your Order';
 $customerPageSubtitle = 'Review your dishes and confirm your dining information.';
 $tableNumber = $table ? (string)$table['table_number'] : '';
-
 $customerFooterText = 'Thank you for choosing HotelLux. We look forward to serving you again.';
 $activeCustomerNav = 'checkout';
 
+/* Customer login */
+$isLoggedIn = (int)($_SESSION['user_id'] ?? 0) > 0;
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0, viewport-fit=cover"
-    >
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#2b1d35">
     <meta name="robots" content="noindex, nofollow">
 
@@ -162,745 +125,684 @@ $activeCustomerNav = 'checkout';
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-    <link
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap"
-        rel="stylesheet"
-    >
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
 
     <style>
         :root {
-            --plum: #30213b;
-            --plum-dark: #24172f;
-            --plum-light: #493653;
-            --gold: #b8945b;
-            --gold-dark: #967344;
-            --gold-soft: #e7d6b9;
-            --cream: #f7f3ec;
-            --surface: #fffefa;
-            --surface-warm: #fbf8f2;
-            --text: #302b32;
-            --muted: #827b78;
-            --border: #eae3d9;
-            --green: #25815a;
-            --red: #bd4d4d;
-            --shadow-card: 0 5px 22px rgba(47, 34, 44, .055);
-            --radius-card: 16px;
+            --plum:#30213b;
+            --plum-dark:#24172f;
+            --plum-light:#493653;
+            --gold:#b8945b;
+            --gold-dark:#967344;
+            --gold-soft:#e7d6b9;
+            --cream:#f7f3ec;
+            --surface:#fffefa;
+            --surface-warm:#fbf8f2;
+            --text:#302b32;
+            --muted:#827b78;
+            --border:#eae3d9;
+            --green:#25815a;
+            --red:#bd4d4d;
+            --shadow-card:0 5px 22px rgba(47,34,44,.055);
+            --radius-card:16px;
         }
 
-        * {
-            box-sizing: border-box;
-        }
+        * { box-sizing:border-box; }
 
         html {
-            scroll-behavior: smooth;
-            -webkit-text-size-adjust: 100%;
+            scroll-behavior:smooth;
+            -webkit-text-size-adjust:100%;
         }
 
         body {
-            margin: 0;
-            min-height: 100vh;
-            background: var(--cream);
-            color: var(--text);
-            font-family: 'DM Sans', sans-serif;
-            -webkit-font-smoothing: antialiased;
-            overflow-x: hidden;
+            margin:0;
+            min-height:100vh;
+            background:var(--cream);
+            color:var(--text);
+            font-family:'DM Sans',sans-serif;
+            -webkit-font-smoothing:antialiased;
+            overflow-x:hidden;
         }
 
-        button,
-        input,
-        textarea,
-        select {
-            font: inherit;
-        }
+        button,input,textarea,select { font:inherit; }
+        button { -webkit-tap-highlight-color:transparent; }
+        a { color:inherit;text-decoration:none; }
 
-        button {
-            -webkit-tap-highlight-color: transparent;
-        }
-
-        a {
-            color: inherit;
-            text-decoration: none;
-        }
+        [hidden] { display:none !important; }
 
         .page-container {
-            width: 100%;
-            max-width: 1050px;
-            margin: 0 auto;
-            padding: 0 22px;
+            width:100%;
+            max-width:1050px;
+            margin:0 auto;
+            padding:0 22px;
         }
 
-        .intro-section {
-            padding: 35px 0 25px;
-        }
+        .intro-section { padding:35px 0 25px; }
 
         .intro-eyebrow {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            color: var(--gold-dark);
-            font-size: 10px;
-            font-weight: 800;
-            letter-spacing: 2.1px;
-            text-transform: uppercase;
+            display:flex;
+            align-items:center;
+            gap:10px;
+            color:var(--gold-dark);
+            font-size:10px;
+            font-weight:800;
+            letter-spacing:2.1px;
+            text-transform:uppercase;
         }
 
         .intro-eyebrow::before {
-            content: "";
-            width: 26px;
-            height: 1px;
-            background: var(--gold);
+            content:"";
+            width:26px;
+            height:1px;
+            background:var(--gold);
         }
 
         .intro-section h1 {
-            margin: 11px 0 0;
-            color: var(--plum);
-            font-family: 'Playfair Display', serif;
-            font-size: clamp(30px, 5vw, 42px);
-            font-weight: 600;
-            line-height: 1.12;
+            margin:11px 0 0;
+            color:var(--plum);
+            font-family:'Playfair Display',serif;
+            font-size:clamp(30px,5vw,42px);
+            font-weight:600;
+            line-height:1.12;
         }
 
         .intro-section p {
-            max-width: 570px;
-            margin: 12px 0 0;
-            color: var(--muted);
-            font-size: 13px;
-            line-height: 1.8;
+            max-width:570px;
+            margin:12px 0 0;
+            color:var(--muted);
+            font-size:13px;
+            line-height:1.8;
         }
 
         .checkout-layout {
-            display: grid;
-            grid-template-columns: minmax(0, 1.4fr) minmax(290px, .85fr);
-            align-items: start;
-            gap: 24px;
-            padding-bottom: 45px;
+            display:grid;
+            grid-template-columns:minmax(0,1.4fr) minmax(290px,.85fr);
+            align-items:start;
+            gap:24px;
+            padding-bottom:45px;
         }
 
         .checkout-main {
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-            min-width: 0;
+            display:flex;
+            flex-direction:column;
+            gap:20px;
+            min-width:0;
         }
 
         .checkout-card {
-            padding: 25px;
-            border: 1px solid var(--border);
-            border-radius: var(--radius-card);
-            background: var(--surface);
-            box-shadow: var(--shadow-card);
+            padding:25px;
+            border:1px solid var(--border);
+            border-radius:var(--radius-card);
+            background:var(--surface);
+            box-shadow:var(--shadow-card);
         }
 
         .section-heading {
-            display: flex;
-            align-items: center;
-            gap: 13px;
-            margin-bottom: 22px;
+            display:flex;
+            align-items:center;
+            gap:13px;
+            margin-bottom:22px;
         }
 
         .section-icon {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 42px;
-            height: 42px;
-            flex-shrink: 0;
-            border: 1px solid #e9ddca;
-            border-radius: 11px;
-            background: #f6f0e6;
-            color: var(--gold-dark);
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            width:42px;
+            height:42px;
+            flex-shrink:0;
+            border:1px solid #e9ddca;
+            border-radius:11px;
+            background:#f6f0e6;
+            color:var(--gold-dark);
         }
 
-        .section-icon svg {
-            width: 19px;
-            height: 19px;
-        }
+        .section-icon svg { width:19px;height:19px; }
 
         .section-heading h2 {
-            margin: 0;
-            color: var(--plum);
-            font-family: 'Playfair Display', serif;
-            font-size: 23px;
-            font-weight: 600;
+            margin:0;
+            color:var(--plum);
+            font-family:'Playfair Display',serif;
+            font-size:23px;
+            font-weight:600;
         }
 
         .section-heading p {
-            margin: 5px 0 0;
-            color: var(--muted);
-            font-size: 10px;
+            margin:5px 0 0;
+            color:var(--muted);
+            font-size:10px;
         }
 
-        .form-group {
-            margin-bottom: 19px;
-        }
-
-        .form-group:last-child {
-            margin-bottom: 0;
-        }
+        .form-group { margin-bottom:19px; }
+        .form-group:last-child { margin-bottom:0; }
 
         .form-label {
-            display: block;
-            margin-bottom: 8px;
-            color: #514950;
-            font-size: 11px;
-            font-weight: 700;
+            display:block;
+            margin-bottom:8px;
+            color:#514950;
+            font-size:11px;
+            font-weight:700;
         }
 
-        .required {
-            color: var(--red);
-        }
+        .required { color:var(--red); }
 
         .form-control {
-            display: block;
-            width: 100%;
-            min-height: 49px;
-            padding: 13px 14px;
-            border: 1px solid #e5ddd2;
-            border-radius: 8px;
-            outline: none;
-            background: var(--surface-warm);
-            color: var(--text);
-            font-size: 12px;
-            transition: border-color .2s, box-shadow .2s, background .2s;
+            display:block;
+            width:100%;
+            min-height:49px;
+            padding:13px 14px;
+            border:1px solid #e5ddd2;
+            border-radius:8px;
+            outline:none;
+            background:var(--surface-warm);
+            color:var(--text);
+            font-size:12px;
+            transition:border-color .2s,box-shadow .2s,background .2s;
         }
 
-        .form-control::placeholder {
-            color: #aaa198;
-        }
+        .form-control::placeholder { color:#aaa198; }
 
         .form-control:focus {
-            border-color: var(--gold);
-            background: white;
-            box-shadow: 0 0 0 3px rgba(184, 148, 91, .12);
+            border-color:var(--gold);
+            background:white;
+            box-shadow:0 0 0 3px rgba(184,148,91,.12);
         }
 
         textarea.form-control {
-            min-height: 105px;
-            resize: vertical;
-            line-height: 1.7;
+            min-height:105px;
+            resize:vertical;
+            line-height:1.7;
         }
 
         .form-hint {
-            margin-top: 7px;
-            color: #968c82;
-            font-size: 10px;
-            line-height: 1.6;
+            margin-top:7px;
+            color:#968c82;
+            font-size:10px;
+            line-height:1.6;
         }
 
         .form-row {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 14px;
+            display:grid;
+            grid-template-columns:repeat(2,minmax(0,1fr));
+            gap:14px;
         }
 
         .customer-type-options {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 12px;
+            display:grid;
+            grid-template-columns:repeat(2,minmax(0,1fr));
+            gap:12px;
         }
 
         .choice-card {
-            display: flex;
-            align-items: flex-start;
-            gap: 11px;
-            min-width: 0;
-            padding: 15px;
-            border: 1px solid #e7dfd4;
-            border-radius: 10px;
-            background: var(--surface-warm);
-            cursor: pointer;
-            transition: border-color .2s, background .2s, box-shadow .2s;
+            display:flex;
+            align-items:flex-start;
+            gap:11px;
+            min-width:0;
+            padding:15px;
+            border:1px solid #e7dfd4;
+            border-radius:10px;
+            background:var(--surface-warm);
+            cursor:pointer;
+            transition:border-color .2s,background .2s,box-shadow .2s;
         }
 
         .choice-card:has(input:checked) {
-            border-color: var(--gold);
-            background: #fbf7ef;
-            box-shadow: 0 0 0 2px rgba(184, 148, 91, .10);
+            border-color:var(--gold);
+            background:#fbf7ef;
+            box-shadow:0 0 0 2px rgba(184,148,91,.10);
         }
 
         .choice-card input {
-            width: 16px;
-            height: 16px;
-            margin: 2px 0 0;
-            flex-shrink: 0;
-            accent-color: var(--plum);
+            width:16px;
+            height:16px;
+            margin:2px 0 0;
+            flex-shrink:0;
+            accent-color:var(--plum);
         }
 
-        .choice-copy {
-            min-width: 0;
-        }
+        .choice-copy { min-width:0; }
 
         .choice-copy strong {
-            display: block;
-            color: var(--plum);
-            font-size: 12px;
-            font-weight: 800;
+            display:block;
+            color:var(--plum);
+            font-size:12px;
+            font-weight:800;
         }
 
         .choice-copy small {
-            display: block;
-            margin-top: 5px;
-            color: var(--muted);
-            font-size: 10px;
-            line-height: 1.5;
+            display:block;
+            margin-top:5px;
+            color:var(--muted);
+            font-size:10px;
+            line-height:1.5;
         }
 
         .payment-options {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 10px;
+            display:grid;
+            grid-template-columns:repeat(3,minmax(0,1fr));
+            gap:10px;
         }
 
         .payment-option {
-            position: relative;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 9px;
-            min-height: 91px;
-            padding: 12px 7px;
-            border: 1px solid #e7dfd4;
-            border-radius: 10px;
-            background: var(--surface-warm);
-            text-align: center;
-            cursor: pointer;
-            transition: border-color .2s, background .2s;
+            position:relative;
+            display:flex;
+            flex-direction:column;
+            align-items:center;
+            justify-content:center;
+            gap:9px;
+            min-height:91px;
+            padding:12px 7px;
+            border:1px solid #e7dfd4;
+            border-radius:10px;
+            background:var(--surface-warm);
+            text-align:center;
+            cursor:pointer;
+            transition:border-color .2s,background .2s;
         }
 
         .payment-option:has(input:checked) {
-            border-color: var(--gold);
-            background: #fbf7ef;
-            box-shadow: 0 0 0 2px rgba(184, 148, 91, .10);
+            border-color:var(--gold);
+            background:#fbf7ef;
+            box-shadow:0 0 0 2px rgba(184,148,91,.10);
         }
 
         .payment-option input {
-            position: absolute;
-            top: 9px;
-            right: 9px;
-            width: 14px;
-            height: 14px;
-            accent-color: var(--plum);
+            position:absolute;
+            top:9px;
+            right:9px;
+            width:14px;
+            height:14px;
+            accent-color:var(--plum);
         }
 
         .payment-icon {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 32px;
-            height: 32px;
-            border-radius: 9px;
-            background: #f0e8dc;
-            color: var(--plum);
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            width:32px;
+            height:32px;
+            border-radius:9px;
+            background:#f0e8dc;
+            color:var(--plum);
         }
 
-        .payment-icon svg {
-            width: 18px;
-            height: 18px;
-        }
+        .payment-icon svg { width:18px;height:18px; }
 
         .payment-option strong {
-            color: var(--plum);
-            font-size: 11px;
-            font-weight: 800;
+            color:var(--plum);
+            font-size:11px;
+            font-weight:800;
+        }
+
+        .payment-help {
+            margin-top:15px;
+            padding:13px 14px;
+            border:1px solid #eae3d9;
+            border-radius:8px;
+            background:#fbf8f2;
+            color:#766e67;
+            font-size:10px;
+            line-height:1.7;
+        }
+
+        .payment-help strong {
+            display:block;
+            margin-bottom:4px;
+            color:var(--plum);
+            font-size:11px;
         }
 
         .room-charge-notice {
-            margin-top: 15px;
-            padding: 13px;
-            border: 1px solid #eadfcd;
-            border-radius: 8px;
-            background: #faf5eb;
-            color: #76664e;
-            font-size: 10px;
-            line-height: 1.7;
+            margin-top:15px;
+            padding:13px;
+            border:1px solid #eadfcd;
+            border-radius:8px;
+            background:#faf5eb;
+            color:#76664e;
+            font-size:10px;
+            line-height:1.7;
         }
 
         .room-charge-notice strong {
-            display: block;
-            margin-bottom: 4px;
-            color: var(--plum);
-            font-size: 11px;
+            display:block;
+            margin-bottom:4px;
+            color:var(--plum);
+            font-size:11px;
+        }
+
+        .login-notice {
+            margin-top:12px;
+            padding:12px 13px;
+            border:1px solid #eadfcd;
+            border-radius:8px;
+            background:#faf5eb;
+            color:#76664e;
+            font-size:10px;
+            line-height:1.7;
         }
 
         .summary-card {
-            position: sticky;
-            top: 20px;
-            overflow: hidden;
-            border: 1px solid var(--border);
-            border-radius: var(--radius-card);
-            background: var(--surface);
-            box-shadow: var(--shadow-card);
+            position:sticky;
+            top:20px;
+            overflow:hidden;
+            border:1px solid var(--border);
+            border-radius:var(--radius-card);
+            background:var(--surface);
+            box-shadow:var(--shadow-card);
         }
 
         .summary-header {
-            padding: 21px 22px;
-            background:
-                radial-gradient(ellipse at 100% 0%, rgba(184, 148, 91, .18), transparent 60%),
-                linear-gradient(125deg, #24172f, #30213b);
-            color: white;
+            padding:21px 22px;
+            background:radial-gradient(ellipse at 100% 0%,rgba(184,148,91,.18),transparent 60%),linear-gradient(125deg,#24172f,#30213b);
+            color:white;
         }
 
         .summary-header small {
-            display: block;
-            color: var(--gold-soft);
-            font-size: 9px;
-            font-weight: 800;
-            letter-spacing: 1.8px;
-            text-transform: uppercase;
+            display:block;
+            color:var(--gold-soft);
+            font-size:9px;
+            font-weight:800;
+            letter-spacing:1.8px;
+            text-transform:uppercase;
         }
 
         .summary-header h2 {
-            margin: 7px 0 0;
-            color: white;
-            font-family: 'Playfair Display', serif;
-            font-size: 25px;
-            font-weight: 600;
+            margin:7px 0 0;
+            color:white;
+            font-family:'Playfair Display',serif;
+            font-size:25px;
+            font-weight:600;
         }
 
-        .summary-body {
-            padding: 21px;
-        }
+        .summary-body { padding:21px; }
 
         .table-summary {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            margin-bottom: 17px;
-            padding: 12px 13px;
-            border: 1px solid #eee5d8;
-            border-radius: 8px;
-            background: var(--surface-warm);
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            gap:10px;
+            margin-bottom:17px;
+            padding:12px 13px;
+            border:1px solid #eee5d8;
+            border-radius:8px;
+            background:var(--surface-warm);
         }
 
         .table-summary span {
-            color: var(--muted);
-            font-size: 10px;
+            color:var(--muted);
+            font-size:10px;
         }
 
         .table-summary strong {
-            color: var(--plum);
-            font-size: 11px;
+            color:var(--plum);
+            font-size:11px;
         }
 
         .cart-empty {
-            padding: 24px 12px;
-            border: 1px dashed #ded3c5;
-            border-radius: 9px;
-            color: var(--muted);
-            font-size: 11px;
-            line-height: 1.7;
-            text-align: center;
+            padding:24px 12px;
+            border:1px dashed #ded3c5;
+            border-radius:9px;
+            color:var(--muted);
+            font-size:11px;
+            line-height:1.7;
+            text-align:center;
         }
 
         .cart-empty strong {
-            display: block;
-            margin-bottom: 5px;
-            color: var(--plum);
-            font-size: 13px;
+            display:block;
+            margin-bottom:5px;
+            color:var(--plum);
+            font-size:13px;
         }
 
         .cart-items {
-            display: flex;
-            flex-direction: column;
-            gap: 13px;
-            margin-bottom: 18px;
+            display:flex;
+            flex-direction:column;
+            gap:13px;
+            margin-bottom:18px;
         }
 
         .cart-item {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 10px;
-            padding-bottom: 13px;
-            border-bottom: 1px solid #f0eae1;
+            display:flex;
+            align-items:flex-start;
+            justify-content:space-between;
+            gap:10px;
+            padding-bottom:13px;
+            border-bottom:1px solid #f0eae1;
         }
 
-        .cart-item-info {
-            min-width: 0;
-        }
+        .cart-item-info { min-width:0; }
 
         .cart-item-info strong {
-            display: block;
-            color: var(--plum);
-            font-size: 11px;
-            line-height: 1.5;
-            overflow-wrap: anywhere;
+            display:block;
+            color:var(--plum);
+            font-size:11px;
+            line-height:1.5;
+            overflow-wrap:anywhere;
         }
 
         .cart-item-info small {
-            display: block;
-            margin-top: 4px;
-            color: var(--muted);
-            font-size: 10px;
+            display:block;
+            margin-top:4px;
+            color:var(--muted);
+            font-size:10px;
         }
 
         .cart-item-price {
-            flex-shrink: 0;
-            color: var(--plum);
-            font-size: 11px;
-            font-weight: 800;
-            white-space: nowrap;
+            flex-shrink:0;
+            color:var(--plum);
+            font-size:11px;
+            font-weight:800;
+            white-space:nowrap;
         }
 
         .summary-divider {
-            height: 1px;
-            margin: 16px 0;
-            background: #eee7de;
+            height:1px;
+            margin:16px 0;
+            background:#eee7de;
         }
 
         .summary-line {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            margin-bottom: 12px;
-            color: #77706a;
-            font-size: 11px;
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            gap:10px;
+            margin-bottom:12px;
+            color:#77706a;
+            font-size:11px;
         }
 
         .summary-line strong {
-            color: var(--text);
-            font-weight: 700;
+            color:var(--text);
+            font-weight:700;
         }
 
         .summary-total {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            margin-top: 16px;
-            padding-top: 17px;
-            border-top: 1px solid #e9dfd2;
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            gap:10px;
+            margin-top:16px;
+            padding-top:17px;
+            border-top:1px solid #e9dfd2;
         }
 
         .summary-total span {
-            color: var(--plum);
-            font-size: 12px;
-            font-weight: 800;
+            color:var(--plum);
+            font-size:12px;
+            font-weight:800;
         }
 
         .summary-total strong {
-            color: var(--plum);
-            font-size: 23px;
-            font-weight: 800;
+            color:var(--plum);
+            font-size:23px;
+            font-weight:800;
         }
 
         .summary-note {
-            margin-top: 15px;
-            color: #93897e;
-            font-size: 9px;
-            line-height: 1.7;
+            margin-top:15px;
+            color:#93897e;
+            font-size:9px;
+            line-height:1.7;
         }
 
         .place-order-button {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 100%;
-            min-height: 53px;
-            margin-top: 19px;
-            padding: 13px 16px;
-            border: 1px solid var(--plum);
-            border-radius: 8px;
-            background: var(--plum);
-            color: white;
-            font-size: 11px;
-            font-weight: 800;
-            letter-spacing: .8px;
-            cursor: pointer;
-            transition: background .2s, transform .2s;
-            touch-action: manipulation;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            width:100%;
+            min-height:53px;
+            margin-top:19px;
+            padding:13px 16px;
+            border:1px solid var(--plum);
+            border-radius:8px;
+            background:var(--plum);
+            color:white;
+            font-size:11px;
+            font-weight:800;
+            letter-spacing:.8px;
+            cursor:pointer;
+            transition:background .2s,transform .2s;
+            touch-action:manipulation;
         }
 
         .place-order-button:hover {
-            border-color: var(--plum-light);
-            background: var(--plum-light);
+            border-color:var(--plum-light);
+            background:var(--plum-light);
         }
 
-        .place-order-button:active {
-            transform: scale(.985);
-        }
+        .place-order-button:active { transform:scale(.985); }
 
         .place-order-button:disabled {
-            opacity: .55;
-            cursor: not-allowed;
+            opacity:.55;
+            cursor:not-allowed;
         }
 
         .secure-note {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 7px;
-            margin-top: 13px;
-            color: #92887e;
-            font-size: 9px;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            gap:7px;
+            margin-top:13px;
+            color:#92887e;
+            font-size:9px;
         }
 
         .secure-note svg {
-            width: 13px;
-            height: 13px;
-            color: var(--green);
+            width:13px;
+            height:13px;
+            color:var(--green);
         }
 
         .back-menu {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            margin-top: 5px;
-            color: var(--gold-dark);
-            font-size: 11px;
-            font-weight: 800;
+            display:inline-flex;
+            align-items:center;
+            gap:8px;
+            margin-top:5px;
+            color:var(--gold-dark);
+            font-size:11px;
+            font-weight:800;
         }
 
-        .back-menu:hover {
-            color: var(--plum);
-        }
-
-        .back-menu svg {
-            width: 15px;
-            height: 15px;
-        }
+        .back-menu:hover { color:var(--plum); }
+        .back-menu svg { width:15px;height:15px; }
 
         .error-page {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 100vh;
-            min-height: 100dvh;
-            padding: 24px;
-            background: var(--cream);
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            min-height:100vh;
+            min-height:100dvh;
+            padding:24px;
+            background:var(--cream);
         }
 
         .error-card {
-            width: 100%;
-            max-width: 420px;
-            padding: 38px 26px;
-            border: 1px solid var(--border);
-            border-radius: 17px;
-            background: var(--surface);
-            box-shadow: var(--shadow-card);
-            text-align: center;
+            width:100%;
+            max-width:420px;
+            padding:38px 26px;
+            border:1px solid var(--border);
+            border-radius:17px;
+            background:var(--surface);
+            box-shadow:var(--shadow-card);
+            text-align:center;
         }
 
         .error-brand {
-            color: var(--plum);
-            font-family: 'Playfair Display', serif;
-            font-size: 29px;
+            color:var(--plum);
+            font-family:'Playfair Display',serif;
+            font-size:29px;
         }
 
         .error-card h1 {
-            margin: 24px 0 10px;
-            color: var(--plum);
-            font-family: 'Playfair Display', serif;
-            font-size: 25px;
-            font-weight: 600;
+            margin:24px 0 10px;
+            color:var(--plum);
+            font-family:'Playfair Display',serif;
+            font-size:25px;
+            font-weight:600;
         }
 
         .error-card p {
-            color: var(--muted);
-            font-size: 13px;
-            line-height: 1.8;
+            color:var(--muted);
+            font-size:13px;
+            line-height:1.8;
         }
 
-        @media (max-width: 760px) {
-            .page-container {
-                padding: 0 16px;
-            }
-
-            .intro-section {
-                padding: 29px 0 22px;
-            }
-
-            .intro-section h1 {
-                font-size: 34px;
-            }
-
-            .intro-section p {
-                font-size: 12px;
-            }
+        @media(max-width:760px) {
+            .page-container { padding:0 16px; }
+            .intro-section { padding:29px 0 22px; }
+            .intro-section h1 { font-size:34px; }
+            .intro-section p { font-size:12px; }
 
             .checkout-layout {
-                grid-template-columns: minmax(0, 1fr);
-                gap: 19px;
-                padding-bottom: 30px;
+                grid-template-columns:minmax(0,1fr);
+                gap:19px;
+                padding-bottom:30px;
             }
 
-            .checkout-main {
-                gap: 17px;
-            }
+            .checkout-main { gap:17px; }
 
             .checkout-card {
-                padding: 20px 17px;
-                border-radius: 14px;
+                padding:20px 17px;
+                border-radius:14px;
             }
 
-            .section-heading {
-                margin-bottom: 19px;
-            }
-
-            .section-heading h2 {
-                font-size: 21px;
-            }
-
-            .summary-card {
-                position: static;
-            }
-
-            .summary-header {
-                padding: 19px;
-            }
-
-            .summary-body {
-                padding: 18px;
-            }
+            .section-heading { margin-bottom:19px; }
+            .section-heading h2 { font-size:21px; }
+            .summary-card { position:static; }
+            .summary-header { padding:19px; }
+            .summary-body { padding:18px; }
         }
 
-        @media (max-width: 380px) {
-            .page-container {
-                padding: 0 12px;
-            }
-
-            .intro-section h1 {
-                font-size: 30px;
-            }
-
-            .checkout-card {
-                padding: 17px 14px;
-            }
+        @media(max-width:380px) {
+            .page-container { padding:0 12px; }
+            .intro-section h1 { font-size:30px; }
+            .checkout-card { padding:17px 14px; }
 
             .customer-type-options {
-                grid-template-columns: minmax(0, 1fr);
+                grid-template-columns:minmax(0,1fr);
             }
 
-            .payment-options {
-                gap: 7px;
-            }
+            .payment-options { gap:7px; }
 
             .payment-option {
-                min-height: 85px;
-                padding: 10px 5px;
+                min-height:85px;
+                padding:10px 5px;
             }
 
-            .payment-option strong {
-                font-size: 10px;
-            }
+            .payment-option strong { font-size:10px; }
 
             .form-row {
-                grid-template-columns: minmax(0, 1fr);
-                gap: 0;
+                grid-template-columns:minmax(0,1fr);
+                gap:0;
             }
         }
 
-        @media (prefers-reduced-motion: reduce) {
-            *,
-            *::before,
-            *::after {
-                scroll-behavior: auto !important;
-                animation-duration: .01ms !important;
-                transition-duration: .01ms !important;
+        @media(prefers-reduced-motion:reduce) {
+            *,*::before,*::after {
+                scroll-behavior:auto!important;
+                animation-duration:.01ms!important;
+                transition-duration:.01ms!important;
             }
         }
     </style>
@@ -913,11 +815,8 @@ $activeCustomerNav = 'checkout';
     <main class="error-page">
         <div class="error-card">
             <div class="error-brand">HotelLux</div>
-
             <h1>Unable to Open Checkout</h1>
-
             <p><?= checkoutEscape($pageError) ?></p>
-
             <p>Please contact our restaurant staff for assistance.</p>
         </div>
     </main>
@@ -930,9 +829,7 @@ $activeCustomerNav = 'checkout';
 
         <section class="intro-section">
             <div class="intro-eyebrow">Almost there</div>
-
             <h1>Complete Your Order</h1>
-
             <p>
                 Just a few details before our kitchen starts preparing
                 your selected dishes. Please review your order and
@@ -946,24 +843,9 @@ $activeCustomerNav = 'checkout';
             method="POST"
             autocomplete="on"
         >
-            <input
-                type="hidden"
-                name="csrf_token"
-                value="<?= checkoutEscape($csrfToken) ?>"
-            >
-
-            <input
-                type="hidden"
-                name="table_token"
-                value="<?= checkoutEscape($token) ?>"
-            >
-
-            <input
-                type="hidden"
-                name="cart_items"
-                id="cartItemsInput"
-                value=""
-            >
+            <input type="hidden" name="csrf_token" value="<?= checkoutEscape($csrfToken) ?>">
+            <input type="hidden" name="table_token" value="<?= checkoutEscape($token) ?>">
+            <input type="hidden" name="cart_items" id="cartItemsInput" value="">
 
             <div class="checkout-layout">
 
@@ -992,6 +874,7 @@ $activeCustomerNav = 'checkout';
                             </label>
 
                             <div class="customer-type-options">
+
                                 <label class="choice-card">
                                     <input
                                         type="radio"
@@ -1000,7 +883,6 @@ $activeCustomerNav = 'checkout';
                                         checked
                                         required
                                     >
-
                                     <span class="choice-copy">
                                         <strong>Walk-in Guest</strong>
                                         <small>Dining at the restaurant</small>
@@ -1014,16 +896,23 @@ $activeCustomerNav = 'checkout';
                                         value="HOTEL_GUEST"
                                         required
                                     >
-
                                     <span class="choice-copy">
                                         <strong>Hotel Guest</strong>
                                         <small>Currently staying at HotelLux</small>
                                     </span>
                                 </label>
+
+                            </div>
+
+                            <div class="login-notice" id="hotelLoginNotice" hidden>
+                                Please log in to your HotelLux customer account to place
+                                an order as a Hotel Guest. Your active hotel booking
+                                will be verified when you submit the order.
                             </div>
                         </div>
 
                         <div class="form-row">
+
                             <div class="form-group">
                                 <label class="form-label" for="customerName">
                                     Full Name <span class="required">*</span>
@@ -1058,6 +947,7 @@ $activeCustomerNav = 'checkout';
                                     required
                                 >
                             </div>
+
                         </div>
 
                         <div class="form-group">
@@ -1074,10 +964,10 @@ $activeCustomerNav = 'checkout';
                             ></textarea>
 
                             <div class="form-hint">
-                                Please mention any important food preferences
-                                or preparation requests.
+                                Please mention any important food preferences or preparation requests.
                             </div>
                         </div>
+
                     </section>
 
                     <!-- PAYMENT METHOD -->
@@ -1099,6 +989,7 @@ $activeCustomerNav = 'checkout';
 
                         <div class="payment-options">
 
+                            <!-- CASH -->
                             <label class="payment-option">
                                 <input
                                     type="radio"
@@ -1119,6 +1010,7 @@ $activeCustomerNav = 'checkout';
                                 <strong>Cash</strong>
                             </label>
 
+                            <!-- UPI -->
                             <label class="payment-option">
                                 <input
                                     type="radio"
@@ -1136,6 +1028,7 @@ $activeCustomerNav = 'checkout';
                                 <strong>UPI</strong>
                             </label>
 
+                            <!-- CARD -->
                             <label class="payment-option">
                                 <input
                                     type="radio"
@@ -1154,14 +1047,47 @@ $activeCustomerNav = 'checkout';
                                 <strong>Card</strong>
                             </label>
 
+                            <!-- ROOM CHARGE -->
+                            <label
+                                class="payment-option"
+                                id="roomChargeOption"
+                                hidden
+                            >
+                                <input
+                                    type="radio"
+                                    name="payment_mode"
+                                    value="room_charge"
+                                    id="roomChargeRadio"
+                                >
+
+                                <span class="payment-icon">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                                        <path d="M3 21V8l9-5 9 5v13"/>
+                                        <path d="M7 21v-7h10v7M9 10h.01M15 10h.01"/>
+                                    </svg>
+                                </span>
+
+                                <strong>Room Charge</strong>
+                            </label>
+
                         </div>
 
-                        <div class="room-charge-notice">
-                            <strong>Hotel Room Payment</strong>
-                            Room-charge payment will be available after your hotel
-                            booking and room eligibility are securely verified
-                            by the system.
+                        <div class="payment-help" id="paymentHelp">
+                            <strong id="paymentHelpTitle">Cash Payment</strong>
+                            <span id="paymentHelpText">
+                                Pay cash directly to our restaurant staff. Your payment
+                                will be marked as paid after staff confirms collection.
+                            </span>
                         </div>
+
+                        <div class="room-charge-notice" id="roomChargeNotice" hidden>
+                            <strong>Hotel Room Payment</strong>
+                            Your restaurant order will be added to your active hotel
+                            booking. The amount remains pending until it is collected
+                            with your hotel bill at checkout. Your booking is verified
+                            securely when you submit the order.
+                        </div>
+
                     </section>
 
                     <a href="<?= checkoutEscape($menuUrl) ?>" class="back-menu">
@@ -1218,9 +1144,8 @@ $activeCustomerNav = 'checkout';
                         </div>
 
                         <p class="summary-note">
-                            Final taxes and charges, if applicable, will be
-                            calculated and confirmed by the server when your
-                            order is submitted.
+                            Final taxes and charges, if applicable, will be calculated
+                            and confirmed by the server when your order is submitted.
                         </p>
 
                         <button
@@ -1246,25 +1171,41 @@ $activeCustomerNav = 'checkout';
 
             </div>
         </form>
+
     </main>
 
     <?php require_once __DIR__ . '/includes/customer-footer.php'; ?>
-
     <?php require_once __DIR__ . '/includes/customer-bottom-nav.php'; ?>
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+
             const token = <?= json_encode($token) ?>;
+            const isLoggedIn = <?= $isLoggedIn ? 'true' : 'false' ?>;
+
             const cartStorageKey = 'hotellux_restaurant_cart_' + token;
 
             const cartItemsContainer = document.getElementById('cartItems');
             const cartEmpty = document.getElementById('cartEmpty');
             const cartItemsInput = document.getElementById('cartItemsInput');
+
             const itemCountElement = document.getElementById('summaryItemCount');
             const subtotalElement = document.getElementById('summarySubtotal');
             const totalElement = document.getElementById('summaryTotal');
+
             const submitButton = document.getElementById('placeOrderButton');
             const checkoutForm = document.getElementById('restaurantCheckoutForm');
+
+            const roomChargeOption = document.getElementById('roomChargeOption');
+            const roomChargeRadio = document.getElementById('roomChargeRadio');
+            const roomChargeNotice = document.getElementById('roomChargeNotice');
+
+            const hotelLoginNotice = document.getElementById('hotelLoginNotice');
+
+            const paymentHelpTitle = document.getElementById('paymentHelpTitle');
+            const paymentHelpText = document.getElementById('paymentHelpText');
+
+            let isSubmitting = false;
 
             function escapeHtml(value) {
                 return String(value ?? '').replace(/[&<>"']/g, function (character) {
@@ -1286,17 +1227,14 @@ $activeCustomerNav = 'checkout';
                 try {
                     const stored = localStorage.getItem(cartStorageKey);
 
-                    if (!stored) {
-                        return [];
-                    }
+                    if (!stored) return [];
 
                     const parsed = JSON.parse(stored);
 
-                    if (!Array.isArray(parsed)) {
-                        return [];
-                    }
+                    if (!Array.isArray(parsed)) return [];
 
                     return parsed.map(function (item) {
+
                         const id = Number(item.id ?? item.item_id);
                         const quantity = Number(item.quantity);
                         const name = String(item.name ?? item.item_name ?? '');
@@ -1314,13 +1252,10 @@ $activeCustomerNav = 'checkout';
                             return null;
                         }
 
-                        return {
-                            id: id,
-                            name: name,
-                            price: price,
-                            quantity: quantity
-                        };
+                        return { id, name, price, quantity };
+
                     }).filter(Boolean);
+
                 } catch (error) {
                     console.error('HotelLux checkout: Unable to read cart.', error);
                     return [];
@@ -1328,15 +1263,18 @@ $activeCustomerNav = 'checkout';
             }
 
             function renderCart() {
+
                 const cart = getCart();
 
                 cartItemsContainer.innerHTML = '';
 
                 let subtotal = 0;
                 let totalQuantity = 0;
+
                 const validItems = [];
 
                 cart.forEach(function (item) {
+
                     const lineTotal = item.price * item.quantity;
 
                     subtotal += lineTotal;
@@ -1369,25 +1307,177 @@ $activeCustomerNav = 'checkout';
                 itemCountElement.textContent = String(totalQuantity);
                 subtotalElement.textContent = formatPrice(subtotal);
                 totalElement.textContent = formatPrice(subtotal);
+
                 cartItemsInput.value = JSON.stringify(validItems);
 
-                submitButton.disabled = !hasItems;
+                submitButton.disabled = !hasItems || isSubmitting;
             }
 
+            function getSelectedCustomerType() {
+                return checkoutForm.querySelector(
+                    'input[name="customer_type"]:checked'
+                )?.value || 'WALK_IN';
+            }
+
+            function getSelectedPaymentMode() {
+                return checkoutForm.querySelector(
+                    'input[name="payment_mode"]:checked'
+                )?.value || 'cash';
+            }
+
+            function updatePaymentHelp() {
+
+                const paymentMode = getSelectedPaymentMode();
+                const customerType = getSelectedCustomerType();
+
+                const messages = {
+                    cash: {
+                        title: 'Cash Payment',
+                        text: 'Pay cash directly to our restaurant staff. Your payment will be marked as paid after staff confirms collection.'
+                    },
+                    upi: {
+                        title: 'UPI Payment via Razorpay',
+                        text: 'After placing your order, you will be redirected to the secure Razorpay payment process. Your payment will be confirmed after server-side verification.'
+                    },
+                    card: {
+                        title: 'Card Payment via Razorpay',
+                        text: 'After placing your order, you can securely complete your card payment through Razorpay. Your payment will be confirmed after server-side verification.'
+                    },
+                    room_charge: {
+                        title: 'Hotel Room Charge',
+                        text: 'Your restaurant order will be linked to your active hotel booking. The amount will be collected with your hotel bill at checkout.'
+                    }
+                };
+
+                const selected = messages[paymentMode] || messages.cash;
+
+                paymentHelpTitle.textContent = selected.title;
+                paymentHelpText.textContent = selected.text;
+
+                if (customerType === 'WALK_IN' && paymentMode === 'room_charge') {
+                    paymentHelpTitle.textContent = 'Room Charge Unavailable';
+                    paymentHelpText.textContent = 'Room Charge is only available for eligible Hotel Guests.';
+                }
+            }
+
+            function updateCustomerTypeUI() {
+
+                const customerType = getSelectedCustomerType();
+                const isHotelGuest = customerType === 'HOTEL_GUEST';
+
+                /*
+                 * Room Charge is displayed only for a logged-in Hotel Guest.
+                 * Backend must independently verify active booking eligibility.
+                 */
+                const canUseRoomCharge = isHotelGuest && isLoggedIn;
+
+                roomChargeOption.hidden = !canUseRoomCharge;
+                roomChargeRadio.disabled = !canUseRoomCharge;
+
+                roomChargeNotice.hidden = !canUseRoomCharge;
+
+                hotelLoginNotice.hidden = !isHotelGuest || isLoggedIn;
+
+                if (!canUseRoomCharge && roomChargeRadio.checked) {
+
+                    roomChargeRadio.checked = false;
+
+                    const cashRadio = checkoutForm.querySelector(
+                        'input[name="payment_mode"][value="cash"]'
+                    );
+
+                    if (cashRadio) {
+                        cashRadio.checked = true;
+                    }
+                }
+
+                updatePaymentHelp();
+            }
+
+            /* Customer type changes */
+            checkoutForm.querySelectorAll(
+                'input[name="customer_type"]'
+            ).forEach(function (radio) {
+
+                radio.addEventListener('change', function () {
+                    updateCustomerTypeUI();
+                });
+
+            });
+
+            /* Payment method changes */
+            checkoutForm.querySelectorAll(
+                'input[name="payment_mode"]'
+            ).forEach(function (radio) {
+
+                radio.addEventListener('change', updatePaymentHelp);
+
+            });
+
+            /* Initial render */
+            updateCustomerTypeUI();
+            updatePaymentHelp();
             renderCart();
 
+            /* Cart synchronization */
             window.addEventListener('storage', function (event) {
+
                 if (event.key === cartStorageKey || event.key === null) {
                     renderCart();
                 }
+
             });
 
+            /* Secure checkout form validation */
             checkoutForm.addEventListener('submit', function (event) {
+
+                if (isSubmitting) {
+                    event.preventDefault();
+                    return;
+                }
+
                 const cart = getCart();
 
                 if (cart.length === 0) {
                     event.preventDefault();
                     alert('Your cart is empty. Please select dishes from the menu.');
+                    return;
+                }
+
+                const customerType = getSelectedCustomerType();
+                const paymentMode = getSelectedPaymentMode();
+
+                /*
+                 * Current place_order.php requires login for HOTEL_GUEST.
+                 * Do not allow unauthenticated Hotel Guest submission.
+                 */
+                if (customerType === 'HOTEL_GUEST' && !isLoggedIn) {
+                    event.preventDefault();
+
+                    alert(
+                        'Please log in to your HotelLux customer account before placing an order as a Hotel Guest.'
+                    );
+
+                    return;
+                }
+
+                /* Room Charge eligibility */
+                if (paymentMode === 'room_charge') {
+
+                    if (!isLoggedIn || customerType !== 'HOTEL_GUEST') {
+                        event.preventDefault();
+
+                        alert(
+                            'Room Charge is available only for logged-in Hotel Guests.'
+                        );
+
+                        return;
+                    }
+                }
+
+                if (!checkoutForm.checkValidity()) {
+                    event.preventDefault();
+                    checkoutForm.reportValidity();
                     return;
                 }
 
@@ -1400,15 +1490,13 @@ $activeCustomerNav = 'checkout';
                     })
                 );
 
-                if (!checkoutForm.checkValidity()) {
-                    event.preventDefault();
-                    checkoutForm.reportValidity();
-                    return;
-                }
+                isSubmitting = true;
 
                 submitButton.disabled = true;
                 submitButton.textContent = 'SUBMITTING ORDER...';
+
             });
+
         });
     </script>
 
