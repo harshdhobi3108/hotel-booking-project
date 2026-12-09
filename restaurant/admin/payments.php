@@ -8,9 +8,12 @@ declare(strict_types=1);
 | File: restaurant/admin/payments.php
 |
 | Features:
-| - Record restaurant payments
-| - Cash / UPI / Card / Room Charge / Other
-| - Paid / Pending / Failed / Refunded
+| - Cash / Card / Room Charge / Other manual payments
+| - Razorpay single-use UPI QR generation
+| - Direct QR generation from outstanding orders
+| - Active QR display and Test Payment simulator
+| - Exact outstanding balance collection
+| - Webhook-controlled real UPI payment confirmation
 | - Partial payment support
 | - Outstanding balance validation
 | - Automatic order payment-status synchronization
@@ -34,6 +37,7 @@ if (!defined('HOTELLUX_RESTAURANT_ACCESS')) {
 
 require_once __DIR__ . '/../config/restaurant_config.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/razorpay_qr.php';
 
 if (!isset($conn) || !($conn instanceof mysqli)) {
     http_response_code(500);
@@ -96,10 +100,8 @@ function rpGetFlash(): ?array
     return is_array($flash) ? $flash : null;
 }
 
-function rpGetOrderPaymentStatus(
-    mysqli $conn,
-    int $orderId
-): void {
+function rpGetOrderPaymentStatus(mysqli $conn, int $orderId): void
+{
     $stmt = $conn->prepare("
         SELECT total_amount
         FROM restaurant_orders
@@ -157,6 +159,18 @@ function rpGetAdminId(): int
     return (int)($_SESSION['admin_id'] ?? 0);
 }
 
+function rpTestPaymentUrl(int $qrRowId): string
+{
+    return 'simulate_qr_payment.php?qr_row_id=' . $qrRowId;
+}
+
+/* =========================================================
+   RAZORPAY TEST MODE CHECK
+========================================================= */
+
+$razorpayKeyId = rpqEnv('RAZORPAY_KEY_ID');
+$isRazorpayTestMode = str_starts_with($razorpayKeyId, 'rzp_test_');
+
 /* =========================================================
    CSRF
 ========================================================= */
@@ -185,9 +199,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
 
     try {
+
         /*
         |--------------------------------------------------------------------------
-        | RECORD PAYMENT
+        | CREATE RAZORPAY UPI QR
+        |--------------------------------------------------------------------------
+        */
+
+        if ($action === 'create_qr') {
+            $orderId = (int)($_POST['order_id'] ?? 0);
+
+            if ($orderId <= 0) {
+                throw new RuntimeException('Please select a valid restaurant order.');
+            }
+
+            $qr = rpqCreateForOrder(
+                $conn,
+                $orderId,
+                rpGetAdminId()
+            );
+
+            if (!is_array($qr) || empty($qr['qr_row_id'])) {
+                throw new RuntimeException(
+                    'QR generation did not return a valid local QR record.'
+                );
+            }
+
+            $_SESSION['restaurant_payment_qr_display'] = [
+                'qr_row_id' => (int)$qr['qr_row_id'],
+                'order_id' => $orderId
+            ];
+
+            rpFlash(
+                'success',
+                'UPI QR generated successfully. Ask the customer to scan and pay before it expires.'
+            );
+
+            rpRedirect();
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | RECORD MANUAL PAYMENT
+        |--------------------------------------------------------------------------
+        | UPI is intentionally excluded.
+        | UPI must use Razorpay QR.
         |--------------------------------------------------------------------------
         */
 
@@ -198,11 +254,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $method = (string)($_POST['payment_method'] ?? '');
             $status = (string)($_POST['payment_status'] ?? 'paid');
 
-            $reference = trim((string)($_POST['transaction_reference'] ?? ''));
+            $reference = trim(
+                (string)($_POST['transaction_reference'] ?? '')
+            );
 
             $allowedMethods = [
                 'cash',
-                'upi',
                 'card',
                 'room_charge',
                 'other'
@@ -219,25 +276,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             if ($amount <= 0) {
-                throw new RuntimeException('Payment amount must be greater than zero.');
+                throw new RuntimeException(
+                    'Payment amount must be greater than zero.'
+                );
             }
 
             if (!in_array($method, $allowedMethods, true)) {
-                throw new RuntimeException('Invalid payment method.');
+                throw new RuntimeException(
+                    'Invalid payment method. UPI payments must use Generate UPI QR.'
+                );
             }
 
             if (!in_array($status, $allowedStatuses, true)) {
                 throw new RuntimeException('Invalid payment status.');
             }
 
-            if (strlen($reference) > 255) {
-                throw new RuntimeException('Transaction reference is too long.');
+            if (strlen($reference) > 150) {
+                throw new RuntimeException(
+                    'Transaction reference cannot exceed 150 characters.'
+                );
             }
 
             $conn->begin_transaction();
 
             $stmt = $conn->prepare("
-                SELECT id, total_amount
+                SELECT id, total_amount, order_status
                 FROM restaurant_orders
                 WHERE id = ?
                 FOR UPDATE
@@ -250,7 +313,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->close();
 
             if (!$order) {
-                throw new RuntimeException('Selected restaurant order does not exist.');
+                throw new RuntimeException(
+                    'Selected restaurant order does not exist.'
+                );
+            }
+
+            if ($order['order_status'] === 'cancelled') {
+                throw new RuntimeException(
+                    'Payment cannot be recorded for a cancelled order.'
+                );
             }
 
             $stmt = $conn->prepare("
@@ -268,11 +339,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $orderTotal = (float)$order['total_amount'];
             $alreadyPaid = (float)($paymentSummary['paid_amount'] ?? 0);
-            $outstanding = max(0, $orderTotal - $alreadyPaid);
+            $outstanding = max(
+                0,
+                round($orderTotal - $alreadyPaid, 2)
+            );
 
-            if ($status === 'paid' && $amount > $outstanding + 0.001) {
+            if ($outstanding <= 0) {
                 throw new RuntimeException(
-                    'Payment exceeds the outstanding balance of ' .
+                    'This order has no outstanding balance.'
+                );
+            }
+
+            if ($amount > $outstanding + 0.001) {
+                throw new RuntimeException(
+                    'Payment amount cannot exceed the outstanding balance of ' .
                     rpMoney($outstanding) . '.'
                 );
             }
@@ -308,17 +388,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $conn->commit();
 
-            rpFlash(
-                'success',
-                'Payment record created successfully.'
-            );
-
+            rpFlash('success', 'Payment record created successfully.');
             rpRedirect();
         }
 
         /*
         |--------------------------------------------------------------------------
-        | UPDATE PAYMENT STATUS
+        | UPDATE MANUAL PAYMENT STATUS
+        |--------------------------------------------------------------------------
+        | UPI and QR payments cannot be manually updated.
         |--------------------------------------------------------------------------
         */
 
@@ -343,9 +421,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $conn->begin_transaction();
 
             $stmt = $conn->prepare("
-                SELECT id, restaurant_order_id, amount, payment_status
-                FROM restaurant_payments
-                WHERE id = ?
+                SELECT
+                    p.id,
+                    p.restaurant_order_id,
+                    p.amount,
+                    p.payment_status,
+                    p.payment_method,
+                    q.id AS qr_row_id
+
+                FROM restaurant_payments p
+
+                LEFT JOIN restaurant_payment_qr q
+                    ON q.restaurant_payment_id = p.id
+
+                WHERE p.id = ?
                 FOR UPDATE
             ");
 
@@ -362,13 +451,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $orderId = (int)$payment['restaurant_order_id'];
             $oldStatus = (string)$payment['payment_status'];
             $amount = (float)$payment['amount'];
+            $method = (string)$payment['payment_method'];
+
+            if ($method === 'upi' || !empty($payment['qr_row_id'])) {
+                throw new RuntimeException(
+                    'UPI/QR payment status is controlled by Razorpay webhook and cannot be changed manually.'
+                );
+            }
 
             if ($oldStatus === 'refunded') {
-                throw new RuntimeException('A refunded payment cannot be changed.');
+                throw new RuntimeException(
+                    'A refunded payment cannot be changed.'
+                );
             }
 
             if ($oldStatus === $newStatus) {
-                throw new RuntimeException('Payment already has this status.');
+                throw new RuntimeException(
+                    'Payment already has this status.'
+                );
             }
 
             $stmt = $conn->prepare("
@@ -385,7 +485,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->close();
 
             if (!$order) {
-                throw new RuntimeException('Related restaurant order not found.');
+                throw new RuntimeException(
+                    'Related restaurant order not found.'
+                );
             }
 
             if ($newStatus === 'paid') {
@@ -404,9 +506,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->close();
 
                 $alreadyPaid = (float)($summary['paid_amount'] ?? 0);
+
                 $outstanding = max(
                     0,
-                    (float)$order['total_amount'] - $alreadyPaid
+                    round((float)$order['total_amount'] - $alreadyPaid, 2)
                 );
 
                 if ($amount > $outstanding + 0.001) {
@@ -439,7 +542,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             };
 
             if ($newStatus === 'refunded') {
-                $message .= ' Please ensure the actual refund has been processed separately.';
+                $message .=
+                    ' Ensure the actual refund has been processed separately.';
             }
 
             rpFlash('success', $message);
@@ -453,6 +557,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $conn->rollback();
         } catch (Throwable $ignored) {
         }
+
+        error_log('Restaurant payment admin error: ' . $e->getMessage());
 
         rpFlash('error', $e->getMessage());
         rpRedirect();
@@ -551,13 +657,32 @@ $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 $summarySql = "
     SELECT
         COUNT(*) AS total_records,
-        COALESCE(SUM(CASE WHEN p.payment_status = 'paid' THEN p.amount ELSE 0 END), 0) AS paid_amount,
-        COALESCE(SUM(CASE WHEN p.payment_status = 'pending' THEN p.amount ELSE 0 END), 0) AS pending_amount,
-        COALESCE(SUM(CASE WHEN p.payment_status = 'refunded' THEN p.amount ELSE 0 END), 0) AS refunded_amount,
-        COALESCE(SUM(CASE WHEN p.payment_status = 'failed' THEN p.amount ELSE 0 END), 0) AS failed_amount
+
+        COALESCE(
+            SUM(CASE WHEN p.payment_status = 'paid'
+                THEN p.amount ELSE 0 END), 0
+        ) AS paid_amount,
+
+        COALESCE(
+            SUM(CASE WHEN p.payment_status = 'pending'
+                THEN p.amount ELSE 0 END), 0
+        ) AS pending_amount,
+
+        COALESCE(
+            SUM(CASE WHEN p.payment_status = 'refunded'
+                THEN p.amount ELSE 0 END), 0
+        ) AS refunded_amount,
+
+        COALESCE(
+            SUM(CASE WHEN p.payment_status = 'failed'
+                THEN p.amount ELSE 0 END), 0
+        ) AS failed_amount
+
     FROM restaurant_payments p
+
     INNER JOIN restaurant_orders o
         ON o.id = p.restaurant_order_id
+
     $whereSql
 ";
 
@@ -576,9 +701,12 @@ $stmt->close();
 
 $countSql = "
     SELECT COUNT(*) AS total
+
     FROM restaurant_payments p
+
     INNER JOIN restaurant_orders o
         ON o.id = p.restaurant_order_id
+
     $whereSql
 ";
 
@@ -613,6 +741,12 @@ $listSql = "
         p.received_by_admin_id,
         p.created_at,
 
+        q.id AS qr_row_id,
+        q.qr_code_id,
+        q.status AS qr_status,
+        q.expires_at AS qr_expires_at,
+        q.image_url AS qr_image_url,
+
         o.order_number,
         o.customer_name,
         o.customer_phone,
@@ -626,12 +760,16 @@ $listSql = "
     INNER JOIN restaurant_orders o
         ON o.id = p.restaurant_order_id
 
+    LEFT JOIN restaurant_payment_qr q
+        ON q.restaurant_payment_id = p.id
+
     LEFT JOIN restaurant_tables t
         ON t.id = o.table_id
 
     $whereSql
 
     ORDER BY p.created_at DESC, p.id DESC
+
     LIMIT ? OFFSET ?
 ";
 
@@ -656,7 +794,7 @@ while ($row = $result->fetch_assoc()) {
 $stmt->close();
 
 /* =========================================================
-   ORDERS AVAILABLE FOR PAYMENT
+   ORDERS AVAILABLE FOR PAYMENT + ACTIVE QR
 ========================================================= */
 
 $ordersResult = $conn->query("
@@ -672,11 +810,29 @@ $ordersResult = $conn->query("
             FROM restaurant_payments p
             WHERE p.restaurant_order_id = o.id
               AND p.payment_status = 'paid'
-        ), 0) AS paid_amount
+        ), 0) AS paid_amount,
+
+        q.id AS active_qr_row_id,
+        q.qr_code_id AS active_qr_code_id,
+        q.image_url AS active_qr_image_url,
+        q.status AS active_qr_status,
+        q.expires_at AS active_qr_expires_at
 
     FROM restaurant_orders o
 
+    LEFT JOIN restaurant_payment_qr q
+        ON q.id = (
+            SELECT q2.id
+            FROM restaurant_payment_qr q2
+            WHERE q2.restaurant_order_id = o.id
+              AND q2.status IN ('active', 'creating')
+              AND q2.expires_at > NOW()
+            ORDER BY q2.id DESC
+            LIMIT 1
+        )
+
     WHERE o.payment_status IN ('unpaid', 'partially_paid')
+      AND o.order_status != 'cancelled'
 
     ORDER BY o.created_at DESC
 ");
@@ -687,11 +843,84 @@ if ($ordersResult) {
     while ($row = $ordersResult->fetch_assoc()) {
         $row['outstanding'] = max(
             0,
-            (float)$row['total_amount'] - (float)$row['paid_amount']
+            round(
+                (float)$row['total_amount'] - (float)$row['paid_amount'],
+                2
+            )
         );
 
         if ($row['outstanding'] > 0) {
             $availableOrders[] = $row;
+        }
+    }
+}
+
+/* =========================================================
+   QR DISPLAY
+========================================================= */
+
+$qrDisplay = null;
+
+$qrRowId = 0;
+
+if (!empty($_GET['show_qr'])) {
+    $qrRowId = (int)$_GET['show_qr'];
+} elseif (!empty($_SESSION['restaurant_payment_qr_display'])) {
+    $qrSession = $_SESSION['restaurant_payment_qr_display'];
+
+    unset($_SESSION['restaurant_payment_qr_display']);
+
+    $qrRowId = (int)($qrSession['qr_row_id'] ?? 0);
+}
+
+if ($qrRowId > 0) {
+    $stmt = $conn->prepare("
+        SELECT
+            q.id,
+            q.restaurant_order_id,
+            q.qr_code_id,
+            q.image_url,
+            q.expected_amount_paise,
+            q.status,
+            q.expires_at,
+
+            p.payment_status,
+
+            o.order_number,
+            o.customer_name
+
+        FROM restaurant_payment_qr q
+
+        INNER JOIN restaurant_orders o
+            ON o.id = q.restaurant_order_id
+
+        INNER JOIN restaurant_payments p
+            ON p.id = q.restaurant_payment_id
+
+        WHERE q.id = ?
+        LIMIT 1
+    ");
+
+    $stmt->bind_param('i', $qrRowId);
+    $stmt->execute();
+
+    $qrDisplay = $stmt->get_result()->fetch_assoc() ?: null;
+    $stmt->close();
+
+    if ($qrDisplay) {
+        $qrDisplay['amount_rupees'] =
+            ((int)$qrDisplay['expected_amount_paise']) / 100;
+
+        $qrImageUrl = (string)($qrDisplay['image_url'] ?? '');
+        $qrImageParts = $qrImageUrl !== ''
+            ? parse_url($qrImageUrl)
+            : false;
+
+        if (
+            !$qrImageParts ||
+            strtolower((string)($qrImageParts['scheme'] ?? '')) !== 'https'
+        ) {
+            $qrDisplay['image_url'] = '';
         }
     }
 }
@@ -714,10 +943,6 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 ?>
 
 <style>
-/* =========================================================
-   HOTEL LUX RESTAURANT PAYMENTS
-========================================================= */
-
 :root {
     --rp-primary: #6957c8;
     --rp-primary-dark: #5141ad;
@@ -1076,7 +1301,8 @@ require_once __DIR__ . '/../../admin/includes/header.php';
     background: currentColor;
 }
 
-.rp-status.paid {
+.rp-status.paid,
+.rp-status.active {
     color: #16865b;
     background: #eaf7f0;
 }
@@ -1091,9 +1317,21 @@ require_once __DIR__ . '/../../admin/includes/header.php';
     background: #fff0f1;
 }
 
-.rp-status.refunded {
+.rp-status.refunded,
+.rp-status.expired,
+.rp-status.closed {
     color: #77758e;
     background: #f0eff5;
+}
+
+.rp-status.review {
+    color: #bd7a21;
+    background: #fff5e6;
+}
+
+.rp-status.creating {
+    color: #6957c8;
+    background: #f0edff;
 }
 
 .rp-reference {
@@ -1107,6 +1345,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
     display: flex;
     gap: 6px;
     align-items: center;
+    flex-wrap: wrap;
 }
 
 .rp-action-btn {
@@ -1114,15 +1353,42 @@ require_once __DIR__ . '/../../admin/includes/header.php';
     background: white;
     color: #65627b;
     border-radius: 6px;
-    padding: 6px 9px;
+    padding: 7px 10px;
     font-size: 10px;
     font-weight: 800;
     cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
 }
 
 .rp-action-btn:hover {
     border-color: var(--rp-primary);
     color: var(--rp-primary);
+}
+
+.rp-action-btn.primary {
+    background: var(--rp-primary);
+    border-color: var(--rp-primary);
+    color: white;
+}
+
+.rp-action-btn.primary:hover {
+    background: var(--rp-primary-dark);
+    color: white;
+}
+
+.rp-action-btn.test {
+    background: #fff7e9;
+    border-color: #f1d6a8;
+    color: #986019;
+}
+
+.rp-action-btn.test:hover {
+    background: #ffefd2;
+    color: #81500e;
 }
 
 .rp-action-btn.danger:hover {
@@ -1209,6 +1475,41 @@ require_once __DIR__ . '/../../admin/includes/header.php';
     color: #b53645;
     background: #fff0f1;
     border: 1px solid #f5d3d7;
+}
+
+/* QR DISPLAY */
+
+.rp-qr-panel {
+    padding: 22px;
+}
+
+.rp-qr-layout {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    flex-wrap: wrap;
+}
+
+.rp-qr-image {
+    width: 220px;
+    max-width: 100%;
+    padding: 12px;
+    border: 1px solid var(--rp-border);
+    border-radius: 12px;
+    background: white;
+}
+
+.rp-qr-image img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.rp-qr-amount {
+    font-size: 30px;
+    font-weight: 800;
+    color: var(--rp-primary-dark);
+    margin: 7px 0 15px;
 }
 
 /* MODAL */
@@ -1336,6 +1637,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
     display: flex;
     justify-content: flex-end;
     gap: 9px;
+    flex-wrap: wrap;
 }
 
 .rp-secondary-btn {
@@ -1349,10 +1651,21 @@ require_once __DIR__ . '/../../admin/includes/header.php';
     cursor: pointer;
 }
 
-.rp-order-option {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
+.rp-qr-note {
+    font-size: 11px;
+    color: #85849a;
+    line-height: 1.6;
+    margin-top: 10px;
+}
+
+.rp-hidden {
+    display: none !important;
+}
+
+.rp-order-balance {
+    color: var(--rp-primary-dark);
+    font-weight: 800;
+    white-space: nowrap;
 }
 
 @media (max-width: 1100px) {
@@ -1416,6 +1729,10 @@ require_once __DIR__ . '/../../admin/includes/header.php';
     .rp-modal-field.full {
         grid-column: auto;
     }
+
+    .rp-modal-footer {
+        flex-wrap: wrap;
+    }
 }
 </style>
 
@@ -1442,6 +1759,114 @@ require_once __DIR__ . '/../../admin/includes/header.php';
         <div class="rp-alert <?= rpEscape($flash['type']) ?>">
             <?= rpEscape($flash['message']) ?>
         </div>
+    <?php endif; ?>
+
+    <!-- ACTIVE / RECENT QR DISPLAY -->
+
+    <?php if ($qrDisplay): ?>
+
+        <?php
+            $displayQrIsActive =
+                $qrDisplay['status'] === 'active' &&
+                strtotime((string)$qrDisplay['expires_at']) > time() &&
+                $qrDisplay['payment_status'] === 'pending';
+        ?>
+
+        <div class="rp-panel rp-qr-panel">
+
+            <div class="rp-panel-head" style="padding:0 0 17px;">
+                <div>
+                    <h2 class="rp-panel-title">Razorpay UPI QR</h2>
+
+                    <div class="rp-panel-subtitle">
+                        <?= rpEscape(
+                            $qrDisplay['order_number'] ?:
+                            ('Order #' . $qrDisplay['restaurant_order_id'])
+                        ) ?>
+                        · <?= rpEscape(
+                            $qrDisplay['customer_name'] ?: 'Walk-in Customer'
+                        ) ?>
+                    </div>
+                </div>
+
+                <span class="rp-status <?= rpEscape($qrDisplay['status']) ?>">
+                    <?= rpEscape(
+                        ucwords(str_replace('_', ' ', $qrDisplay['status']))
+                    ) ?>
+                </span>
+            </div>
+
+            <div class="rp-qr-layout">
+
+                <?php if (
+                    $qrDisplay['image_url'] !== '' &&
+                    $displayQrIsActive
+                ): ?>
+
+                    <div class="rp-qr-image">
+                        <img
+                            src="<?= rpEscape($qrDisplay['image_url']) ?>"
+                            alt="Razorpay UPI QR Code"
+                        >
+                    </div>
+
+                <?php else: ?>
+
+                    <div style="padding:20px;border:1px solid #f5d3d7;background:#fff0f1;border-radius:10px;color:#b53645;">
+                        QR image is unavailable or this QR is no longer active.
+                        Check the transaction history before generating another QR.
+                    </div>
+
+                <?php endif; ?>
+
+                <div style="min-width:220px;">
+
+                    <div class="rp-stat-label">Exact amount to collect</div>
+
+                    <div class="rp-qr-amount">
+                        <?= rpMoney($qrDisplay['amount_rupees']) ?>
+                    </div>
+
+                    <div style="font-size:12px;color:#85849a;line-height:1.9;">
+                        <strong>QR ID:</strong>
+                        <?= rpEscape($qrDisplay['qr_code_id'] ?: '—') ?><br>
+
+                        <strong>Expires:</strong>
+                        <?= rpEscape(date(
+                            'd M Y, h:i A',
+                            strtotime($qrDisplay['expires_at'])
+                        )) ?><br>
+
+                        <strong>Status:</strong>
+                        <?= rpEscape(
+                            ucwords(str_replace('_', ' ', $qrDisplay['status']))
+                        ) ?>
+                    </div>
+
+                    <?php if ($displayQrIsActive && $isRazorpayTestMode): ?>
+                        <div style="margin-top:16px;">
+                            <a
+                                href="<?= rpEscape(
+                                    rpTestPaymentUrl((int)$qrDisplay['id'])
+                                ) ?>"
+                                class="rp-action-btn test"
+                                onclick="return confirm('Open the local Test Payment simulator for this active QR?');"
+                            >
+                                Test Payment
+                            </a>
+                        </div>
+                    <?php endif; ?>
+
+                    <p class="rp-qr-note">
+                        Real payments are confirmed only after Razorpay verifies
+                        the transaction through the configured webhook.
+                        Never mark a QR payment as paid manually.
+                    </p>
+
+                </div>
+            </div>
+        </div>
+
     <?php endif; ?>
 
     <!-- SUMMARY CARDS -->
@@ -1486,6 +1911,193 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
     </div>
 
+    <!-- OUTSTANDING ORDERS / DIRECT QR GENERATION -->
+
+    <div class="rp-panel">
+
+        <div class="rp-panel-head">
+            <div>
+                <h2 class="rp-panel-title">Outstanding Restaurant Orders</h2>
+                <div class="rp-panel-subtitle">
+                    Generate a single-use UPI QR directly for an outstanding order.
+                </div>
+            </div>
+        </div>
+
+        <div class="rp-table-wrap">
+            <table class="rp-table" style="min-width:850px;">
+
+                <thead>
+                    <tr>
+                        <th>Order</th>
+                        <th>Customer</th>
+                        <th>Order Total</th>
+                        <th>Paid</th>
+                        <th>Outstanding</th>
+                        <th>QR Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                <?php if (!$availableOrders): ?>
+
+                    <tr>
+                        <td colspan="7">
+                            <div class="rp-empty">
+                                <div class="rp-empty-icon">✓</div>
+                                <h3>No outstanding orders</h3>
+                                <p>All restaurant orders are fully paid or there are no active orders.</p>
+                            </div>
+                        </td>
+                    </tr>
+
+                <?php else: ?>
+
+                    <?php foreach ($availableOrders as $order): ?>
+
+                        <?php
+                            $hasActiveQr = !empty($order['active_qr_row_id']);
+
+                            $activeQrId = (int)($order['active_qr_row_id'] ?? 0);
+
+                            $activeQrImage = (string)($order['active_qr_image_url'] ?? '');
+                            $activeQrParts = $activeQrImage !== ''
+                                ? parse_url($activeQrImage)
+                                : false;
+
+                            if (
+                                !$activeQrParts ||
+                                strtolower((string)($activeQrParts['scheme'] ?? '')) !== 'https'
+                            ) {
+                                $activeQrImage = '';
+                            }
+                        ?>
+
+                        <tr>
+
+                            <td>
+                                <span class="rp-order-number">
+                                    <?= rpEscape(
+                                        $order['order_number'] ?:
+                                        ('Order #' . $order['id'])
+                                    ) ?>
+                                </span>
+
+                                <span class="rp-muted">
+                                    Order #<?= (int)$order['id'] ?>
+                                </span>
+                            </td>
+
+                            <td>
+                                <span class="rp-customer">
+                                    <?= rpEscape(
+                                        $order['customer_name'] ?: 'Walk-in Customer'
+                                    ) ?>
+                                </span>
+                            </td>
+
+                            <td>
+                                <?= rpMoney($order['total_amount']) ?>
+                            </td>
+
+                            <td>
+                                <?= rpMoney($order['paid_amount']) ?>
+                            </td>
+
+                            <td>
+                                <span class="rp-order-balance">
+                                    <?= rpMoney($order['outstanding']) ?>
+                                </span>
+                            </td>
+
+                            <td>
+                                <?php if ($hasActiveQr): ?>
+                                    <span class="rp-status active">Active QR</span>
+                                    <span class="rp-muted">
+                                        Expires
+                                        <?= rpEscape(date(
+                                            'h:i A',
+                                            strtotime($order['active_qr_expires_at'])
+                                        )) ?>
+                                    </span>
+                                <?php else: ?>
+                                    <span class="rp-muted">No active QR</span>
+                                <?php endif; ?>
+                            </td>
+
+                            <td>
+                                <div class="rp-actions">
+
+                                    <?php if ($hasActiveQr): ?>
+
+                                        <a
+                                            href="payments.php?show_qr=<?= $activeQrId ?>"
+                                            class="rp-action-btn"
+                                        >
+                                            View QR
+                                        </a>
+
+                                        <?php if ($isRazorpayTestMode): ?>
+                                            <a
+                                                href="<?= rpEscape(
+                                                    rpTestPaymentUrl($activeQrId)
+                                                ) ?>"
+                                                class="rp-action-btn test"
+                                                onclick="return confirm('Open the local Test Payment simulator for this active QR?');"
+                                            >
+                                                Test Payment
+                                            </a>
+                                        <?php endif; ?>
+
+                                    <?php else: ?>
+
+                                        <form method="POST" onsubmit="return confirm('Generate a single-use Razorpay UPI QR for the exact outstanding balance of this order?');">
+
+                                            <input
+                                                type="hidden"
+                                                name="csrf_token"
+                                                value="<?= rpEscape($csrfToken) ?>"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="action"
+                                                value="create_qr"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="order_id"
+                                                value="<?= (int)$order['id'] ?>"
+                                            >
+
+                                            <button
+                                                type="submit"
+                                                class="rp-action-btn primary"
+                                            >
+                                                Generate UPI QR
+                                            </button>
+
+                                        </form>
+
+                                    <?php endif; ?>
+
+                                </div>
+                            </td>
+
+                        </tr>
+
+                    <?php endforeach; ?>
+
+                <?php endif; ?>
+
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <!-- PAYMENT HISTORY -->
 
     <div class="rp-panel">
@@ -1493,6 +2105,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
         <div class="rp-panel-head">
             <div>
                 <h2 class="rp-panel-title">Payment Transactions</h2>
+
                 <div class="rp-panel-subtitle">
                     <?= number_format($totalRecords) ?> matching payment records
                 </div>
@@ -1505,6 +2118,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
             <div class="rp-field">
                 <label>Search</label>
+
                 <input
                     type="text"
                     name="search"
@@ -1516,10 +2130,15 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
             <div class="rp-field">
                 <label>Payment Status</label>
+
                 <select name="status" class="rp-select">
                     <option value="">All Statuses</option>
+
                     <?php foreach ($validStatuses as $status): ?>
-                        <option value="<?= rpEscape($status) ?>" <?= $statusFilter === $status ? 'selected' : '' ?>>
+                        <option
+                            value="<?= rpEscape($status) ?>"
+                            <?= $statusFilter === $status ? 'selected' : '' ?>
+                        >
                             <?= ucfirst($status) ?>
                         </option>
                     <?php endforeach; ?>
@@ -1528,10 +2147,15 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
             <div class="rp-field">
                 <label>Payment Method</label>
+
                 <select name="method" class="rp-select">
                     <option value="">All Methods</option>
+
                     <?php foreach ($validMethods as $method): ?>
-                        <option value="<?= rpEscape($method) ?>" <?= $methodFilter === $method ? 'selected' : '' ?>>
+                        <option
+                            value="<?= rpEscape($method) ?>"
+                            <?= $methodFilter === $method ? 'selected' : '' ?>
+                        >
                             <?= ucwords(str_replace('_', ' ', $method)) ?>
                         </option>
                     <?php endforeach; ?>
@@ -1540,6 +2164,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
             <div class="rp-field">
                 <label>From Date</label>
+
                 <input
                     type="date"
                     name="date_from"
@@ -1550,6 +2175,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
             <div class="rp-field">
                 <label>To Date</label>
+
                 <input
                     type="date"
                     name="date_to"
@@ -1567,6 +2193,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
         <!-- TABLE -->
 
         <div class="rp-table-wrap">
+
             <table class="rp-table">
 
                 <thead>
@@ -1589,11 +2216,13 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
                     <tr>
                         <td colspan="9">
+
                             <div class="rp-empty">
                                 <div class="rp-empty-icon">₹</div>
                                 <h3>No payment records found</h3>
                                 <p>Try changing your filters or record a new payment.</p>
                             </div>
+
                         </td>
                     </tr>
 
@@ -1620,22 +2249,45 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                                 'room_charge' => 'Room Charge',
                                 'other' => 'Other'
                             ];
+
+                            $isQrPayment = !empty($payment['qr_row_id']);
+                            $isUpiPayment = $paymentMethod === 'upi';
+                            $isGatewayPayment = $isQrPayment || $isUpiPayment;
+
+                            $paymentQrIsActive =
+                                $isQrPayment &&
+                                $payment['qr_status'] === 'active' &&
+                                !empty($payment['qr_expires_at']) &&
+                                strtotime((string)$payment['qr_expires_at']) > time() &&
+                                $paymentStatus === 'pending';
+
+                            $paymentQrId = (int)($payment['qr_row_id'] ?? 0);
                         ?>
 
                         <tr>
 
                             <td>
                                 <span class="rp-payment-id">
-                                    #PAY-<?= str_pad((string)$payment['payment_id'], 5, '0', STR_PAD_LEFT) ?>
+                                    #PAY-<?= str_pad(
+                                        (string)$payment['payment_id'],
+                                        5,
+                                        '0',
+                                        STR_PAD_LEFT
+                                    ) ?>
                                 </span>
                             </td>
 
                             <td>
                                 <span class="rp-order-number">
-                                    <?= rpEscape($payment['order_number'] ?: ('Order #' . $payment['restaurant_order_id'])) ?>
+                                    <?= rpEscape(
+                                        $payment['order_number'] ?:
+                                        ('Order #' . $payment['restaurant_order_id'])
+                                    ) ?>
                                 </span>
+
                                 <span class="rp-muted">
                                     Order #<?= (int)$payment['restaurant_order_id'] ?>
+
                                     <?php if (!empty($payment['table_number'])): ?>
                                         · Table <?= rpEscape($payment['table_number']) ?>
                                     <?php endif; ?>
@@ -1644,8 +2296,11 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
                             <td>
                                 <span class="rp-customer">
-                                    <?= rpEscape($payment['customer_name'] ?: 'Walk-in Customer') ?>
+                                    <?= rpEscape(
+                                        $payment['customer_name'] ?: 'Walk-in Customer'
+                                    ) ?>
                                 </span>
+
                                 <span class="rp-muted">
                                     <?= rpEscape($payment['customer_phone'] ?? '') ?>
                                 </span>
@@ -1660,39 +2315,152 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                             <td>
                                 <span class="rp-method">
                                     <?= $methodIcons[$paymentMethod] ?? '◈' ?>
-                                    <?= rpEscape($methodLabels[$paymentMethod] ?? ucfirst($paymentMethod)) ?>
+                                    <?= rpEscape(
+                                        $methodLabels[$paymentMethod] ??
+                                        ucfirst($paymentMethod)
+                                    ) ?>
                                 </span>
                             </td>
 
                             <td>
                                 <span class="rp-reference">
-                                    <?= rpEscape($payment['transaction_reference'] ?: '—') ?>
+                                    <?= rpEscape(
+                                        $payment['transaction_reference'] ?: '—'
+                                    ) ?>
                                 </span>
+
+                                <?php if ($isQrPayment): ?>
+                                    <span class="rp-muted">
+                                        QR: <?= rpEscape(
+                                            $payment['qr_code_id'] ?: '—'
+                                        ) ?>
+                                    </span>
+                                <?php endif; ?>
                             </td>
 
                             <td>
                                 <span class="rp-status <?= rpEscape($paymentStatus) ?>">
                                     <?= rpEscape($paymentStatus) ?>
                                 </span>
+
+                                <?php if ($isQrPayment && !empty($payment['qr_status'])): ?>
+                                    <span class="rp-muted">
+                                        QR <?= rpEscape($payment['qr_status']) ?>
+                                    </span>
+                                <?php endif; ?>
                             </td>
 
                             <td>
-                                <?= rpEscape(date('d M Y', strtotime($payment['created_at']))) ?>
+                                <?= rpEscape(date(
+                                    'd M Y',
+                                    strtotime($payment['created_at'])
+                                )) ?>
+
                                 <span class="rp-muted">
-                                    <?= rpEscape(date('h:i A', strtotime($payment['created_at']))) ?>
+                                    <?= rpEscape(date(
+                                        'h:i A',
+                                        strtotime($payment['created_at'])
+                                    )) ?>
                                 </span>
                             </td>
 
                             <td>
                                 <div class="rp-actions">
 
-                                    <?php if ($paymentStatus === 'pending' || $paymentStatus === 'failed'): ?>
+                                    <?php if ($isQrPayment): ?>
 
-                                        <form method="POST" onsubmit="return confirm('Mark this payment as paid?');">
-                                            <input type="hidden" name="csrf_token" value="<?= rpEscape($csrfToken) ?>">
-                                            <input type="hidden" name="action" value="update_status">
-                                            <input type="hidden" name="payment_id" value="<?= (int)$payment['payment_id'] ?>">
-                                            <input type="hidden" name="new_status" value="paid">
+                                        <a
+                                            href="payments.php?show_qr=<?= $paymentQrId ?>"
+                                            class="rp-action-btn"
+                                        >
+                                            View QR
+                                        </a>
+
+                                        <?php if (
+                                            $paymentQrIsActive &&
+                                            $isRazorpayTestMode
+                                        ): ?>
+
+                                            <a
+                                                href="<?= rpEscape(
+                                                    rpTestPaymentUrl($paymentQrId)
+                                                ) ?>"
+                                                class="rp-action-btn test"
+                                                onclick="return confirm('Open the local Test Payment simulator for this active QR?');"
+                                            >
+                                                Test Payment
+                                            </a>
+
+                                        <?php endif; ?>
+
+                                    <?php elseif (
+                                        $isUpiPayment &&
+                                        $paymentStatus === 'pending'
+                                    ): ?>
+
+                                        <form method="POST" onsubmit="return confirm('Generate a new Razorpay UPI QR for the remaining outstanding balance of this order?');">
+
+                                            <input
+                                                type="hidden"
+                                                name="csrf_token"
+                                                value="<?= rpEscape($csrfToken) ?>"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="action"
+                                                value="create_qr"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="order_id"
+                                                value="<?= (int)$payment['restaurant_order_id'] ?>"
+                                            >
+
+                                            <button
+                                                type="submit"
+                                                class="rp-action-btn primary"
+                                            >
+                                                Generate QR
+                                            </button>
+
+                                        </form>
+
+                                    <?php endif; ?>
+
+                                    <?php if (
+                                        in_array($paymentStatus, ['pending', 'failed'], true) &&
+                                        !$isGatewayPayment
+                                    ): ?>
+
+                                        <form
+                                            method="POST"
+                                            onsubmit="return confirm('Mark this manual payment as paid?');"
+                                        >
+                                            <input
+                                                type="hidden"
+                                                name="csrf_token"
+                                                value="<?= rpEscape($csrfToken) ?>"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="action"
+                                                value="update_status"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="payment_id"
+                                                value="<?= (int)$payment['payment_id'] ?>"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="new_status"
+                                                value="paid"
+                                            >
 
                                             <button type="submit" class="rp-action-btn">
                                                 Mark Paid
@@ -1701,13 +2469,38 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
                                     <?php endif; ?>
 
-                                    <?php if ($paymentStatus === 'paid'): ?>
+                                    <?php if (
+                                        $paymentStatus === 'paid' &&
+                                        !$isGatewayPayment
+                                    ): ?>
 
-                                        <form method="POST" onsubmit="return confirm('Mark this payment as refunded? Only do this after the actual refund has been processed.');">
-                                            <input type="hidden" name="csrf_token" value="<?= rpEscape($csrfToken) ?>">
-                                            <input type="hidden" name="action" value="update_status">
-                                            <input type="hidden" name="payment_id" value="<?= (int)$payment['payment_id'] ?>">
-                                            <input type="hidden" name="new_status" value="refunded">
+                                        <form
+                                            method="POST"
+                                            onsubmit="return confirm('Mark this payment as refunded? Only do this after the actual refund has been processed.');"
+                                        >
+                                            <input
+                                                type="hidden"
+                                                name="csrf_token"
+                                                value="<?= rpEscape($csrfToken) ?>"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="action"
+                                                value="update_status"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="payment_id"
+                                                value="<?= (int)$payment['payment_id'] ?>"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="new_status"
+                                                value="refunded"
+                                            >
 
                                             <button type="submit" class="rp-action-btn danger">
                                                 Refund
@@ -1716,13 +2509,38 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
                                     <?php endif; ?>
 
-                                    <?php if ($paymentStatus === 'pending'): ?>
+                                    <?php if (
+                                        $paymentStatus === 'pending' &&
+                                        !$isGatewayPayment
+                                    ): ?>
 
-                                        <form method="POST" onsubmit="return confirm('Mark this payment as failed?');">
-                                            <input type="hidden" name="csrf_token" value="<?= rpEscape($csrfToken) ?>">
-                                            <input type="hidden" name="action" value="update_status">
-                                            <input type="hidden" name="payment_id" value="<?= (int)$payment['payment_id'] ?>">
-                                            <input type="hidden" name="new_status" value="failed">
+                                        <form
+                                            method="POST"
+                                            onsubmit="return confirm('Mark this payment as failed?');"
+                                        >
+                                            <input
+                                                type="hidden"
+                                                name="csrf_token"
+                                                value="<?= rpEscape($csrfToken) ?>"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="action"
+                                                value="update_status"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="payment_id"
+                                                value="<?= (int)$payment['payment_id'] ?>"
+                                            >
+
+                                            <input
+                                                type="hidden"
+                                                name="new_status"
+                                                value="failed"
+                                            >
 
                                             <button type="submit" class="rp-action-btn danger">
                                                 Failed
@@ -1731,7 +2549,18 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
                                     <?php endif; ?>
 
-                                    <?php if ($paymentStatus === 'refunded' || $paymentStatus === 'failed'): ?>
+                                    <?php if (
+                                        $isGatewayPayment &&
+                                        $paymentStatus !== 'paid' &&
+                                        !$isQrPayment
+                                    ): ?>
+                                        <span class="rp-muted">QR not linked</span>
+                                    <?php endif; ?>
+
+                                    <?php if (
+                                        in_array($paymentStatus, ['refunded', 'failed'], true) &&
+                                        !$isGatewayPayment
+                                    ): ?>
                                         <span class="rp-muted">No actions</span>
                                     <?php endif; ?>
 
@@ -1756,8 +2585,11 @@ require_once __DIR__ . '/../../admin/includes/header.php';
             <?php
                 $queryParams = $_GET;
                 unset($queryParams['page']);
+
                 $baseQuery = http_build_query($queryParams);
-                $baseUrl = 'payments.php' . ($baseQuery ? '?' . $baseQuery . '&' : '?');
+
+                $baseUrl = 'payments.php' .
+                    ($baseQuery ? '?' . $baseQuery . '&' : '?');
             ?>
 
             <div class="rp-pagination">
@@ -1766,14 +2598,20 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                     Showing
                     <?= number_format(min($totalRecords, $offset + 1)) ?>
                     –
-                    <?= number_format(min($totalRecords, $offset + count($payments))) ?>
+                    <?= number_format(min(
+                        $totalRecords,
+                        $offset + count($payments)
+                    )) ?>
                     of <?= number_format($totalRecords) ?> records
                 </div>
 
                 <div class="rp-pagination-links">
 
                     <?php if ($page > 1): ?>
-                        <a class="rp-page-link" href="<?= rpEscape($baseUrl . 'page=' . ($page - 1)) ?>">
+                        <a
+                            class="rp-page-link"
+                            href="<?= rpEscape($baseUrl . 'page=' . ($page - 1)) ?>"
+                        >
                             ‹
                         </a>
                     <?php endif; ?>
@@ -1784,16 +2622,21 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                     ?>
 
                     <?php for ($p = $startPage; $p <= $endPage; $p++): ?>
+
                         <a
                             class="rp-page-link <?= $p === $page ? 'active' : '' ?>"
                             href="<?= rpEscape($baseUrl . 'page=' . $p) ?>"
                         >
                             <?= $p ?>
                         </a>
+
                     <?php endfor; ?>
 
                     <?php if ($page < $totalPages): ?>
-                        <a class="rp-page-link" href="<?= rpEscape($baseUrl . 'page=' . ($page + 1)) ?>">
+                        <a
+                            class="rp-page-link"
+                            href="<?= rpEscape($baseUrl . 'page=' . ($page + 1)) ?>"
+                        >
                             ›
                         </a>
                     <?php endif; ?>
@@ -1823,15 +2666,29 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                 <h2>Record Payment</h2>
             </div>
 
-            <button type="button" class="rp-modal-close" onclick="rpCloseModal()">
+            <button
+                type="button"
+                class="rp-modal-close"
+                onclick="rpCloseModal()"
+            >
                 ×
             </button>
         </div>
 
         <form method="POST" id="rpPaymentForm">
 
-            <input type="hidden" name="csrf_token" value="<?= rpEscape($csrfToken) ?>">
-            <input type="hidden" name="action" value="record_payment">
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="<?= rpEscape($csrfToken) ?>"
+            >
+
+            <input
+                type="hidden"
+                name="action"
+                id="rpFormAction"
+                value="record_payment"
+            >
 
             <div class="rp-modal-body">
 
@@ -1850,11 +2707,28 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
                             <option
                                 value="<?= (int)$order['id'] ?>"
-                                data-balance="<?= rpEscape(number_format((float)$order['outstanding'], 2, '.', '')) ?>"
+                                data-balance="<?= rpEscape(
+                                    number_format(
+                                        (float)$order['outstanding'],
+                                        2,
+                                        '.',
+                                        ''
+                                    )
+                                ) ?>"
+                                data-active-qr="<?= !empty($order['active_qr_row_id']) ? '1' : '0' ?>"
                             >
-                                <?= rpEscape($order['order_number'] ?: ('Order #' . $order['id'])) ?>
-                                — <?= rpEscape($order['customer_name'] ?: 'Walk-in') ?>
+                                <?= rpEscape(
+                                    $order['order_number'] ?:
+                                    ('Order #' . $order['id'])
+                                ) ?>
+
+                                — <?= rpEscape(
+                                    $order['customer_name'] ?: 'Walk-in'
+                                ) ?>
+
                                 — Balance <?= rpMoney($order['outstanding']) ?>
+
+                                <?= !empty($order['active_qr_row_id']) ? '(Active QR)' : '' ?>
                             </option>
 
                         <?php endforeach; ?>
@@ -1867,10 +2741,11 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                     <strong id="rpOutstanding">₹0.00</strong>
                 </div>
 
-                <div class="rp-modal-grid">
+                <div class="rp-modal-grid" id="rpManualPaymentFields">
 
                     <div class="rp-modal-field">
                         <label>Payment Amount *</label>
+
                         <input
                             type="number"
                             name="amount"
@@ -1884,18 +2759,29 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
                     <div class="rp-modal-field">
                         <label>Payment Method *</label>
-                        <select name="payment_method" required>
+
+                        <select
+                            name="payment_method"
+                            id="rpPaymentMethod"
+                            required
+                            onchange="rpPaymentMethodChanged()"
+                        >
                             <option value="cash">Cash</option>
-                            <option value="upi">UPI</option>
                             <option value="card">Card</option>
                             <option value="room_charge">Room Charge</option>
                             <option value="other">Other</option>
+                            <option value="upi">UPI — Generate QR</option>
                         </select>
                     </div>
 
                     <div class="rp-modal-field">
                         <label>Payment Status *</label>
-                        <select name="payment_status" required>
+
+                        <select
+                            name="payment_status"
+                            id="rpPaymentStatus"
+                            required
+                        >
                             <option value="paid">Paid / Received</option>
                             <option value="pending">Pending</option>
                             <option value="failed">Failed</option>
@@ -1904,31 +2790,64 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
                     <div class="rp-modal-field">
                         <label>Transaction Reference</label>
+
                         <input
                             type="text"
                             name="transaction_reference"
-                            maxlength="255"
-                            placeholder="UPI ID / transaction ID"
+                            id="rpTransactionReference"
+                            maxlength="150"
+                            placeholder="Transaction ID / reference"
                         >
                     </div>
 
                 </div>
 
-                <div style="font-size:11px;color:#85849a;line-height:1.6;">
-                    Only payments marked as Paid will reduce the outstanding order balance.
-                    For UPI and card payments, enter the transaction reference where available.
+                <div
+                    class="rp-qr-note rp-hidden"
+                    id="rpUpiMessage"
+                >
+                    UPI collection uses a Razorpay single-use QR.
+                    The QR will be generated for the exact outstanding balance.
+                    Manual UPI payment recording is disabled.
+                </div>
+
+                <div class="rp-qr-note">
+                    Cash, Card, Room Charge and Other payments can be recorded
+                    manually. UPI payments must be collected using a Razorpay
+                    single-use QR code.
                 </div>
 
             </div>
 
             <div class="rp-modal-footer">
-                <button type="button" class="rp-secondary-btn" onclick="rpCloseModal()">
+
+                <button
+                    type="button"
+                    class="rp-secondary-btn"
+                    onclick="rpCloseModal()"
+                >
                     Cancel
                 </button>
 
-                <button type="submit" class="rp-primary-btn">
+                <button
+                    type="button"
+                    class="rp-secondary-btn rp-hidden"
+                    id="rpGenerateQrButton"
+                    onclick="rpSubmitQr()"
+                    style="border-color:#6957c8;color:#6957c8;"
+                >
+                    Generate UPI QR
+                </button>
+
+                <button
+                    type="submit"
+                    class="rp-primary-btn"
+                    id="rpSavePaymentButton"
+                    onclick="rpSetManualAction()"
+                >
                     Save Payment
                 </button>
+
             </div>
 
         </form>
@@ -1946,6 +2865,81 @@ function rpOpenModal() {
 function rpCloseModal() {
     document.getElementById('rpPaymentModal').classList.remove('show');
     document.body.style.overflow = '';
+}
+
+function rpSetManualAction() {
+    document.getElementById('rpFormAction').value = 'record_payment';
+}
+
+function rpPaymentMethodChanged() {
+    const method = document.getElementById('rpPaymentMethod').value;
+
+    const manualFields = document.getElementById('rpManualPaymentFields');
+    const upiMessage = document.getElementById('rpUpiMessage');
+    const generateButton = document.getElementById('rpGenerateQrButton');
+    const saveButton = document.getElementById('rpSavePaymentButton');
+
+    const amount = document.getElementById('rpAmount');
+    const paymentStatus = document.getElementById('rpPaymentStatus');
+    const reference = document.getElementById('rpTransactionReference');
+
+    if (method === 'upi') {
+        manualFields.classList.add('rp-hidden');
+        upiMessage.classList.remove('rp-hidden');
+        generateButton.classList.remove('rp-hidden');
+        saveButton.classList.add('rp-hidden');
+
+        amount.required = false;
+        paymentStatus.required = false;
+        reference.required = false;
+
+        return;
+    }
+
+    manualFields.classList.remove('rp-hidden');
+    upiMessage.classList.add('rp-hidden');
+    generateButton.classList.add('rp-hidden');
+    saveButton.classList.remove('rp-hidden');
+
+    amount.required = true;
+    paymentStatus.required = true;
+    reference.required = false;
+
+    document.getElementById('rpFormAction').value = 'record_payment';
+}
+
+function rpSubmitQr() {
+    const form = document.getElementById('rpPaymentForm');
+    const orderSelect = document.getElementById('rpOrderSelect');
+
+    if (!orderSelect.value) {
+        alert('Please select a restaurant order first.');
+        orderSelect.focus();
+        return;
+    }
+
+    const option = orderSelect.options[orderSelect.selectedIndex];
+
+    if (option.dataset.activeQr === '1') {
+        alert(
+            'An active QR already exists for this order. Use the View QR or Test Payment button in the outstanding orders section.'
+        );
+        return;
+    }
+
+    if (!confirm(
+        'Generate a single-use Razorpay UPI QR for the exact outstanding balance of this order?'
+    )) {
+        return;
+    }
+
+    document.getElementById('rpFormAction').value = 'create_qr';
+
+    document.getElementById('rpAmount').required = false;
+    document.getElementById('rpPaymentMethod').required = false;
+    document.getElementById('rpPaymentStatus').required = false;
+
+    form.submit();
 }
 
 function rpUpdateBalance() {
@@ -1969,9 +2963,25 @@ function rpUpdateBalance() {
     });
 
     amount.max = balance.toFixed(2);
+
+    rpPaymentMethodChanged();
 }
 
 document.getElementById('rpPaymentForm').addEventListener('submit', function(event) {
+    const action = document.getElementById('rpFormAction').value;
+
+    if (action === 'create_qr') {
+        return;
+    }
+
+    const method = document.getElementById('rpPaymentMethod').value;
+
+    if (method === 'upi') {
+        event.preventDefault();
+        alert('UPI payments must use Generate UPI QR.');
+        return;
+    }
+
     const select = document.getElementById('rpOrderSelect');
     const amountInput = document.getElementById('rpAmount');
 
@@ -1985,15 +2995,13 @@ document.getElementById('rpPaymentForm').addEventListener('submit', function(eve
     const balance = parseFloat(option.dataset.balance || '0');
     const amount = parseFloat(amountInput.value || '0');
 
-    const status = this.querySelector('[name="payment_status"]').value;
-
     if (amount <= 0) {
         event.preventDefault();
         alert('Enter a valid payment amount.');
         return;
     }
 
-    if (status === 'paid' && amount > balance + 0.001) {
+    if (amount > balance + 0.001) {
         event.preventDefault();
         alert('Payment amount cannot exceed the outstanding balance.');
         return;
