@@ -14,19 +14,35 @@ $error = "";
 */
 
 $allowedRoles = [
+    // Hotel roles
     'admin',
     'manager',
     'receptionist',
     'housekeeping',
-    'accountant'
+    'accountant',
+
+    // Restaurant roles
+    'restaurant_manager',
+    'restaurant_supervisor',
+    'cashier',
+    'waiter',
+    'chef'
 ];
 
 $roleLabels = [
-    'admin'        => 'Administrator',
-    'manager'      => 'Hotel Manager',
-    'receptionist' => 'Receptionist',
-    'housekeeping' => 'Housekeeping Staff',
-    'accountant'   => 'Accountant'
+    // Hotel roles
+    'admin'                  => 'Administrator',
+    'manager'                => 'Hotel Manager',
+    'receptionist'           => 'Receptionist',
+    'housekeeping'           => 'Housekeeping Staff',
+    'accountant'             => 'Accountant',
+
+    // Restaurant roles
+    'restaurant_manager'     => 'Restaurant Manager',
+    'restaurant_supervisor'  => 'Restaurant Supervisor',
+    'cashier'                => 'Cashier',
+    'waiter'                 => 'Waiter',
+    'chef'                   => 'Chef'
 ];
 
 /*

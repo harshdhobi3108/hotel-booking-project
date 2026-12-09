@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /* =========================================================
    HOTEL LUX - CENTRAL AUTHENTICATION & RBAC
 ========================================================= */
@@ -8,30 +10,62 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-/* PREVENT PROTECTED PAGE CACHING */
+/* =========================================================
+   PREVENT PROTECTED PAGE CACHING
+========================================================= */
+
 header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
 header("Pragma: no-cache");
 header("Expires: 0");
 
-/* DATABASE */
+/* =========================================================
+   DATABASE
+========================================================= */
+
 require_once __DIR__ . "/db.php";
 
-/* ALLOWED ROLES */
+/* =========================================================
+   ALLOWED ROLES
+========================================================= */
+
 $allowedRoles = [
+
+    // Hotel roles
     'admin',
     'manager',
     'receptionist',
     'housekeeping',
-    'accountant'
+    'accountant',
+
+    // Restaurant roles
+    'restaurant_manager',
+    'restaurant_supervisor',
+    'cashier',
+    'waiter',
+    'chef'
+
 ];
 
-/* ROLE LABELS */
+/* =========================================================
+   ROLE LABELS
+========================================================= */
+
 $roleLabels = [
-    'admin'        => 'Administrator',
-    'manager'      => 'Hotel Manager',
-    'receptionist' => 'Receptionist',
-    'housekeeping' => 'Housekeeping Staff',
-    'accountant'   => 'Accountant'
+
+    // Hotel roles
+    'admin'                  => 'Administrator',
+    'manager'                => 'Hotel Manager',
+    'receptionist'           => 'Receptionist',
+    'housekeeping'           => 'Housekeeping Staff',
+    'accountant'             => 'Accountant',
+
+    // Restaurant roles
+    'restaurant_manager'    => 'Restaurant Manager',
+    'restaurant_supervisor' => 'Restaurant Supervisor',
+    'cashier'               => 'Cashier',
+    'waiter'                => 'Waiter',
+    'chef'                  => 'Chef'
+
 ];
 
 /* =========================================================
@@ -40,7 +74,10 @@ $roleLabels = [
 
 $hotelLuxPermissions = [
 
-    /* ADMIN - FULL ACCESS */
+    /* =====================================================
+       ADMIN - FULL HOTEL + RESTAURANT ACCESS
+    ====================================================== */
+
     'admin' => [
 
         'ai_assist',
@@ -74,7 +111,7 @@ $hotelLuxPermissions = [
         'checkout_clearance',
         'checkout_payment_verify',
 
-        // Restaurant Management
+        // Restaurant management
         'restaurant',
         'restaurant_dashboard',
         'restaurant_tables',
@@ -83,9 +120,13 @@ $hotelLuxPermissions = [
         'restaurant_kitchen',
         'restaurant_payments',
         'restaurant_reports'
+
     ],
 
-    /* MANAGER - HOTEL + RESTAURANT OPERATIONS */
+    /* =====================================================
+       HOTEL MANAGER - HOTEL + RESTAURANT OPERATIONS
+    ====================================================== */
+
     'manager' => [
 
         'ai_assist',
@@ -118,7 +159,7 @@ $hotelLuxPermissions = [
         'checkout_clearance',
         'checkout_payment_verify',
 
-        // Restaurant Management
+        // Restaurant management
         'restaurant',
         'restaurant_dashboard',
         'restaurant_tables',
@@ -127,9 +168,13 @@ $hotelLuxPermissions = [
         'restaurant_kitchen',
         'restaurant_payments',
         'restaurant_reports'
+
     ],
 
-    /* RECEPTIONIST - FRONT DESK + RESTAURANT ORDERS */
+    /* =====================================================
+       RECEPTIONIST - FRONT DESK + LIMITED RESTAURANT
+    ====================================================== */
+
     'receptionist' => [
 
         'ai_assist',
@@ -148,13 +193,17 @@ $hotelLuxPermissions = [
         'checkin_manage',
         'checkout_manage',
 
-        // Limited Restaurant access
+        // Limited restaurant access
         'restaurant',
         'restaurant_orders',
         'restaurant_payments'
+
     ],
 
-    /* HOUSEKEEPING - ROOM OPERATIONS ONLY */
+    /* =====================================================
+       HOUSEKEEPING - ROOM OPERATIONS ONLY
+    ====================================================== */
+
     'housekeeping' => [
 
         'ai_assist',
@@ -166,9 +215,13 @@ $hotelLuxPermissions = [
         'maintenance_update',
 
         'checkout_clearance'
+
     ],
 
-    /* ACCOUNTANT - FINANCIAL OPERATIONS */
+    /* =====================================================
+       ACCOUNTANT - FINANCIAL OPERATIONS
+    ====================================================== */
+
     'accountant' => [
 
         'ai_assist',
@@ -187,6 +240,87 @@ $hotelLuxPermissions = [
         'restaurant',
         'restaurant_payments',
         'restaurant_reports'
+
+    ],
+
+    /* =====================================================
+       RESTAURANT MANAGER
+       Full restaurant operational management
+    ====================================================== */
+
+    'restaurant_manager' => [
+
+        'restaurant',
+
+        'restaurant_dashboard',
+        'restaurant_tables',
+        'restaurant_menu',
+        'restaurant_orders',
+        'restaurant_kitchen',
+        'restaurant_payments',
+        'restaurant_reports'
+
+    ],
+
+    /* =====================================================
+       RESTAURANT SUPERVISOR
+       Floor and operational supervision
+       No payment management or financial reports
+    ====================================================== */
+
+    'restaurant_supervisor' => [
+
+        'restaurant',
+
+        'restaurant_dashboard',
+        'restaurant_tables',
+        'restaurant_orders',
+        'restaurant_kitchen'
+
+    ],
+
+    /* =====================================================
+       CASHIER
+       Billing and payment operations
+    ====================================================== */
+
+    'cashier' => [
+
+        'restaurant',
+
+        'restaurant_dashboard',
+        'restaurant_tables',
+        'restaurant_orders',
+        'restaurant_payments'
+
+    ],
+
+    /* =====================================================
+       WAITER
+       Table service and order operations
+    ====================================================== */
+
+    'waiter' => [
+
+        'restaurant',
+
+        'restaurant_tables',
+        'restaurant_orders'
+
+    ],
+
+    /* =====================================================
+       CHEF
+       Kitchen and food order operations
+    ====================================================== */
+
+    'chef' => [
+
+        'restaurant',
+
+        'restaurant_orders',
+        'restaurant_kitchen'
+
     ]
 
 ];
@@ -197,11 +331,15 @@ $hotelLuxPermissions = [
 
 if (!function_exists('hotelLuxCanAccess')) {
 
-    function hotelLuxCanAccess($permission)
+    function hotelLuxCanAccess($permission): bool
     {
         global $hotelLuxPermissions;
 
         $role = $_SESSION['admin_role'] ?? '';
+
+        if (!is_string($permission) || $permission === '') {
+            return false;
+        }
 
         return in_array(
             $permission,
@@ -209,6 +347,7 @@ if (!function_exists('hotelLuxCanAccess')) {
             true
         );
     }
+
 }
 
 /* =========================================================
@@ -217,8 +356,9 @@ if (!function_exists('hotelLuxCanAccess')) {
 
 if (!function_exists('hotelLuxRequirePermission')) {
 
-    function hotelLuxRequirePermission($permission)
+    function hotelLuxRequirePermission($permission): void
     {
+
         if (!hotelLuxCanAccess($permission)) {
 
             http_response_code(403);
@@ -231,13 +371,20 @@ if (!function_exists('hotelLuxRequirePermission')) {
 
             echo '<!DOCTYPE html>
             <html lang="en">
+
             <head>
+
                 <meta charset="UTF-8">
+
                 <meta name="viewport" content="width=device-width, initial-scale=1">
+
                 <title>Access Denied | HotelLux</title>
 
                 <style>
-                    * { box-sizing: border-box; }
+
+                    * {
+                        box-sizing: border-box;
+                    }
 
                     body {
                         margin: 0;
@@ -297,28 +444,45 @@ if (!function_exists('hotelLuxRequirePermission')) {
                         font-weight: 700;
                     }
 
-                    a:hover { background: #40347f; }
+                    a:hover {
+                        background: #40347f;
+                    }
+
                 </style>
+
             </head>
 
             <body>
+
                 <div class="denied">
-                    <div class="denied-icon">&#128274;</div>
+
+                    <div class="denied-icon">
+                        &#128274;
+                    </div>
+
                     <h1>Access Denied</h1>
+
                     <p>
                         Your role (' . $roleLabel . ')
                         does not have permission to access this module.
                     </p>
+
                     <a href="/hotel-booking/admin/dashboard.php">
                         Return to Dashboard
                     </a>
+
                 </div>
+
             </body>
+
             </html>';
 
             exit();
+
         }
+
     }
+
 }
 
 /* =========================================================
@@ -327,8 +491,9 @@ if (!function_exists('hotelLuxRequirePermission')) {
 
 if (!function_exists('hotelLuxDestroyAdminSession')) {
 
-    function hotelLuxDestroyAdminSession()
+    function hotelLuxDestroyAdminSession(): void
     {
+
         $_SESSION = [];
 
         if (ini_get("session.use_cookies")) {
@@ -338,19 +503,24 @@ if (!function_exists('hotelLuxDestroyAdminSession')) {
             setcookie(
                 session_name(),
                 '',
-                time() - 42000,
-                $params['path'],
-                $params['domain'],
-                $params['secure'],
-                $params['httponly'],
-                $params['samesite'] ?? ''
+                [
+                    'expires' => time() - 42000,
+                    'path' => $params['path'],
+                    'domain' => $params['domain'],
+                    'secure' => $params['secure'],
+                    'httponly' => $params['httponly'],
+                    'samesite' => $params['samesite'] ?? 'Lax'
+                ]
             );
+
         }
 
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_destroy();
         }
+
     }
+
 }
 
 /* =========================================================
@@ -361,8 +531,10 @@ if (
     empty($_SESSION['admin_email']) ||
     empty($_SESSION['admin_id'])
 ) {
+
     header("Location: /hotel-booking/admin/login.php");
     exit();
+
 }
 
 /* =========================================================
@@ -377,17 +549,23 @@ $stmt = $conn->prepare("
         email,
         role,
         status
+
     FROM admins
+
     WHERE id = ?
+
     LIMIT 1
 ");
 
 if (!$stmt) {
+
     http_response_code(500);
+
     exit("Authentication verification failed. Please try again later.");
+
 }
 
-$adminId = (int) $_SESSION['admin_id'];
+$adminId = (int)$_SESSION['admin_id'];
 
 $stmt->bind_param("i", $adminId);
 
@@ -396,46 +574,71 @@ if (!$stmt->execute()) {
     $stmt->close();
 
     http_response_code(500);
+
     exit("Authentication verification failed. Please try again later.");
+
 }
 
 $result = $stmt->get_result();
+
 $staff = $result ? $result->fetch_assoc() : null;
 
 $stmt->close();
 
-/* REJECT DELETED OR INACTIVE STAFF */
+/* =========================================================
+   REJECT DELETED OR INACTIVE STAFF
+========================================================= */
 
 if (
     !$staff ||
-    $staff['status'] !== 'active'
+    strtolower(trim((string)$staff['status'])) !== 'active'
 ) {
 
     hotelLuxDestroyAdminSession();
 
     header("Location: /hotel-booking/admin/login.php?error=inactive");
+
     exit();
+
 }
 
-/* VALIDATE ROLE */
+/* =========================================================
+   VALIDATE ROLE
+========================================================= */
 
-if (!in_array($staff['role'], $allowedRoles, true)) {
+$staffRole = trim((string)($staff['role'] ?? ''));
+
+if (
+    $staffRole === '' ||
+    !in_array($staffRole, $allowedRoles, true)
+) {
 
     hotelLuxDestroyAdminSession();
 
     header("Location: /hotel-booking/admin/login.php?error=invalid_role");
+
     exit();
+
 }
 
-/* REFRESH SESSION FROM DATABASE */
+/* =========================================================
+   REFRESH SESSION FROM DATABASE
+========================================================= */
 
-$_SESSION['admin_id'] = (int) $staff['id'];
+$_SESSION['admin_id'] = (int)$staff['id'];
+
 $_SESSION['admin_staff_id'] = $staff['staff_id'] ?? '';
-$_SESSION['admin_name'] = $staff['name'] ?? 'Administrator';
-$_SESSION['admin_email'] = $staff['email'];
-$_SESSION['admin_role'] = $staff['role'];
-$_SESSION['admin_role_label'] = $roleLabels[$staff['role']];
 
-/* AUTHENTICATION COMPLETE */
+$_SESSION['admin_name'] = $staff['name'] ?? 'Administrator';
+
+$_SESSION['admin_email'] = $staff['email'];
+
+$_SESSION['admin_role'] = $staffRole;
+
+$_SESSION['admin_role_label'] = $roleLabels[$staffRole];
+
+/* =========================================================
+   AUTHENTICATION COMPLETE
+========================================================= */
 
 ?>

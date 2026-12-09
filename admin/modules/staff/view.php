@@ -137,6 +137,9 @@ if (!$staff) {
 ========================================================= */
 
 $roleMap = [
+
+    /* HOTEL ROLES */
+
     'admin' => [
         'label' => 'Administrator',
         'icon' => 'fa-user-shield',
@@ -171,6 +174,44 @@ $roleMap = [
         'code' => 'ACC',
         'description' => 'Responsible for financial records, transactions and accounting activities.'
     ],
+
+    /* RESTAURANT ROLES */
+
+    'restaurant_manager' => [
+        'label' => 'Restaurant Manager',
+        'icon' => 'fa-utensils',
+        'code' => 'RMG',
+        'description' => 'Responsible for restaurant operations, team management, service standards and daily restaurant administration.'
+    ],
+
+    'restaurant_supervisor' => [
+        'label' => 'Restaurant Supervisor',
+        'icon' => 'fa-clipboard-check',
+        'code' => 'RSV',
+        'description' => 'Responsible for supervising restaurant staff, coordinating floor operations and maintaining guest service standards.'
+    ],
+
+    'cashier' => [
+        'label' => 'Cashier',
+        'icon' => 'fa-cash-register',
+        'code' => 'CSH',
+        'description' => 'Responsible for restaurant billing, payment collection, transaction recording and payment verification.'
+    ],
+
+    'waiter' => [
+        'label' => 'Waiter',
+        'icon' => 'fa-concierge-bell',
+        'code' => 'WTR',
+        'description' => 'Responsible for guest service, taking food orders, coordinating table service and communicating with the kitchen.'
+    ],
+
+    'chef' => [
+        'label' => 'Chef',
+        'icon' => 'fa-utensils',
+        'code' => 'CHF',
+        'description' => 'Responsible for food preparation, kitchen operations, order coordination and food quality standards.'
+    ],
+
 ];
 
 $roleKey = strtolower(trim((string)($staff['role'] ?? '')));

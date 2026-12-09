@@ -28,20 +28,28 @@ $escape = static function ($value): string {
 ===================================================== */
 
 $roles = [
-    'admin' => 'Administrator',
-    'manager' => 'Manager',
-    'receptionist' => 'Receptionist',
-    'housekeeping' => 'Housekeeping',
-    'accountant' => 'Accountant'
+    // Hotel administration roles
+    'admin'                  => 'Administrator',
+    'manager'                => 'Manager',
+    'receptionist'           => 'Receptionist',
+    'housekeeping'            => 'Housekeeping',
+    'accountant'              => 'Accountant',
+
+    // Restaurant management roles
+    'restaurant_manager'      => 'Restaurant Manager',
+    'restaurant_supervisor'   => 'Restaurant Supervisor',
+    'cashier'                 => 'Cashier',
+    'waiter'                  => 'Waiter',
+    'chef'                    => 'Chef'
 ];
 
 /* =====================================================
    FILTERS
 ===================================================== */
 
-$search = trim($_GET['search'] ?? '');
-$roleFilter = $_GET['role'] ?? '';
-$statusFilter = $_GET['status'] ?? '';
+$search = trim((string)($_GET['search'] ?? ''));
+$roleFilter = (string)($_GET['role'] ?? '');
+$statusFilter = (string)($_GET['status'] ?? '');
 
 if (!array_key_exists($roleFilter, $roles)) {
     $roleFilter = '';
@@ -1322,7 +1330,7 @@ require_once __DIR__ . "/../../includes/header.php";
                 <h1>Staff Management</h1>
 
                 <p>
-                    Manage your hotel team, staff accounts and access permissions.
+                    Manage your hotel and restaurant team, staff accounts and access permissions.
                 </p>
 
             </div>
@@ -1398,7 +1406,7 @@ require_once __DIR__ . "/../../includes/header.php";
                 <div class="staff-directory-title">
                     <h2>Staff Directory</h2>
                     <p>
-                        View and manage all registered staff members.
+                        View and manage all registered hotel and restaurant staff members.
                     </p>
                 </div>
 

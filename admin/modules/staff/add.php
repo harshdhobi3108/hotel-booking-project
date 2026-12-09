@@ -20,19 +20,47 @@ require_once __DIR__ . "/../../includes/db.php";
 ========================================================= */
 
 $roles = [
-    'admin'        => 'Administrator',
-    'manager'      => 'Manager',
-    'receptionist' => 'Receptionist',
-    'housekeeping' => 'Housekeeping',
-    'accountant'   => 'Accountant'
+
+    // Hotel roles
+    'admin'                  => 'Administrator',
+    'manager'                => 'Manager',
+    'receptionist'           => 'Receptionist',
+    'housekeeping'           => 'Housekeeping',
+    'accountant'             => 'Accountant',
+
+    // Restaurant roles
+    'restaurant_manager'     => 'Restaurant Manager',
+    'restaurant_supervisor'  => 'Restaurant Supervisor',
+    'cashier'                => 'Cashier',
+    'waiter'                 => 'Waiter',
+    'chef'                   => 'Chef'
+
 ];
 
 $prefixes = [
-    'admin'        => 'ADM',
-    'manager'      => 'MGR',
-    'receptionist' => 'REC',
-    'housekeeping' => 'HK',
-    'accountant'   => 'ACC'
+
+    // Hotel staff ID prefixes
+    'admin'                  => 'ADM',
+    'manager'                => 'MGR',
+    'receptionist'           => 'REC',
+    'housekeeping'           => 'HK',
+    'accountant'             => 'ACC',
+
+    // Restaurant staff ID prefixes
+    'restaurant_manager'     => 'RMG',
+    'restaurant_supervisor'  => 'RSV',
+    'cashier'                => 'CSH',
+    'waiter'                 => 'WTR',
+    'chef'                   => 'CHF'
+
+];
+
+$restaurantRoles = [
+    'restaurant_manager',
+    'restaurant_supervisor',
+    'cashier',
+    'waiter',
+    'chef'
 ];
 
 $departments = [
@@ -159,18 +187,36 @@ function staffValidPhone(string $phone): bool
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     foreach ($fields as $key => $default) {
-        if (isset($_POST[$key]) && !is_array($_POST[$key])) {
+
+        if (
+            isset($_POST[$key]) &&
+            !is_array($_POST[$key])
+        ) {
             $fields[$key] = trim((string)$_POST[$key]);
         }
+
     }
 
     $fields['email'] = strtolower($fields['email']);
+
+    /* =====================================================
+       RESTAURANT STAFF DEPARTMENT DEFAULT
+    ====================================================== */
+
+    if (
+        in_array($fields['role'], $restaurantRoles, true) &&
+        $fields['department'] === ''
+    ) {
+        $fields['department'] = 'Food & Beverage';
+    }
 
     $password = $_POST['password'] ?? '';
     $confirmPassword = $_POST['confirm_password'] ?? '';
     $csrfToken = $_POST['csrf_token'] ?? '';
 
-    /* CSRF CHECK */
+    /* =====================================================
+       CSRF CHECK
+    ====================================================== */
 
     if (
         empty($_SESSION['staff_csrf_token']) ||
@@ -180,7 +226,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = "Your session has expired. Please refresh the page and try again.";
     }
 
-    /* ACCOUNT VALIDATION */
+    /* =====================================================
+       ACCOUNT VALIDATION
+    ====================================================== */
 
     if (
         $fields['name'] === '' ||
@@ -205,15 +253,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = "Please select a valid account status.";
     }
 
-    if (strlen($password) < 8) {
+    if (!is_string($password) || strlen($password) < 8) {
         $errors[] = "Password must contain at least 8 characters.";
     }
 
-    if ($password !== $confirmPassword) {
+    if (
+        !is_string($confirmPassword) ||
+        $password !== $confirmPassword
+    ) {
         $errors[] = "Password and confirm password do not match.";
     }
 
-    /* PERSONAL INFORMATION VALIDATION */
+    /* =====================================================
+       PERSONAL INFORMATION VALIDATION
+    ====================================================== */
 
     if (
         $fields['gender'] !== '' &&
@@ -264,7 +317,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = "Phone numbers cannot exceed 20 characters.";
     }
 
-    /* EMPLOYMENT VALIDATION */
+    /* =====================================================
+       EMPLOYMENT VALIDATION
+    ====================================================== */
 
     if (
         $fields['department'] !== '' &&
@@ -309,7 +364,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = "Previous employer cannot exceed 150 characters.";
     }
 
-    /* DUPLICATE EMAIL CHECK */
+    /* =====================================================
+       DUPLICATE EMAIL CHECK
+    ====================================================== */
 
     if (empty($errors)) {
 
@@ -318,10 +375,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         );
 
         if (!$checkStmt) {
+
             $errors[] = "Unable to validate the email address.";
+
         } else {
 
             $checkStmt->bind_param("s", $fields['email']);
+
             $checkStmt->execute();
 
             $existingUser = $checkStmt->get_result()->fetch_assoc();
@@ -331,13 +391,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($existingUser) {
                 $errors[] = "An account with this email address already exists.";
             }
+
         }
+
     }
 
-    /* PROFILE PHOTO VALIDATION */
+    /* =====================================================
+       PROFILE PHOTO VALIDATION
+    ====================================================== */
 
     $uploadedPhotoPath = null;
     $absolutePhotoPath = null;
+    $allowedPhotoTypes = [];
+    $mimeType = '';
 
     if (
         isset($_FILES['profile_photo']) &&
@@ -347,14 +413,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $photo = $_FILES['profile_photo'];
 
         if ($photo['error'] !== UPLOAD_ERR_OK) {
+
             $errors[] = "Profile photo upload failed.";
+
         } elseif ($photo['size'] > 2 * 1024 * 1024) {
+
             $errors[] = "Profile photo must be smaller than 2 MB.";
+
         } elseif (!is_uploaded_file($photo['tmp_name'])) {
+
             $errors[] = "Invalid profile photo upload.";
+
         } else {
 
             $finfo = finfo_open(FILEINFO_MIME_TYPE);
+
             $mimeType = $finfo
                 ? finfo_file($finfo, $photo['tmp_name'])
                 : '';
@@ -372,10 +445,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!isset($allowedPhotoTypes[$mimeType])) {
                 $errors[] = "Only JPG, PNG and WEBP profile photos are allowed.";
             }
+
         }
+
     }
 
-    /* CREATE STAFF ACCOUNT AND PROFILE */
+    /* =====================================================
+       CREATE STAFF ACCOUNT AND PROFILE
+    ====================================================== */
 
     if (empty($errors)) {
 
@@ -386,7 +463,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $prefix = $prefixes[$fields['role']];
 
+        $transactionStarted = false;
+
         try {
+
+            /* =============================================
+               PROFILE PHOTO UPLOAD
+            ============================================== */
 
             if (
                 isset($_FILES['profile_photo']) &&
@@ -417,11 +500,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 )) {
                     throw new Exception("Unable to save profile photo.");
                 }
+
             }
 
-            $conn->begin_transaction();
+            /* =============================================
+               START DATABASE TRANSACTION
+            ============================================== */
 
-            /* INSERT LOGIN ACCOUNT */
+            if (!$conn->begin_transaction()) {
+                throw new Exception("Unable to start database transaction.");
+            }
+
+            $transactionStarted = true;
+
+            /* =============================================
+               INSERT LOGIN ACCOUNT
+            ============================================== */
 
             $insertStmt = $conn->prepare("
                 INSERT INTO admins
@@ -444,14 +538,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
 
             if (!$insertStmt->execute()) {
+
+                $insertStmt->close();
+
                 throw new Exception("Unable to create staff account.");
+
             }
 
             $newId = (int)$conn->insert_id;
 
             $insertStmt->close();
 
-            /* GENERATE STAFF ID */
+            if ($newId <= 0) {
+                throw new Exception("Invalid staff account ID generated.");
+            }
+
+            /* =============================================
+               GENERATE STAFF ID
+            ============================================== */
 
             $generatedStaffId = $prefix . str_pad(
                 (string)$newId,
@@ -476,13 +580,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $newId
             );
 
-            if (!$updateStmt->execute() || $updateStmt->affected_rows !== 1) {
+            if (
+                !$updateStmt->execute() ||
+                $updateStmt->affected_rows !== 1
+            ) {
+
+                $updateStmt->close();
+
                 throw new Exception("Unable to save generated Staff ID.");
+
             }
 
             $updateStmt->close();
 
-            /* INSERT PROFESSIONAL STAFF PROFILE */
+            /* =============================================
+               INSERT PROFESSIONAL STAFF PROFILE
+            ============================================== */
 
             $profileStmt = $conn->prepare("
                 INSERT INTO staff_profiles (
@@ -548,12 +661,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
 
             if (!$profileStmt->execute()) {
+
+                $profileStmt->close();
+
                 throw new Exception("Unable to save professional staff profile.");
+
             }
 
             $profileStmt->close();
 
-            $conn->commit();
+            /* =============================================
+               COMMIT TRANSACTION
+            ============================================== */
+
+            if (!$conn->commit()) {
+                throw new Exception("Unable to complete staff registration.");
+            }
+
+            $transactionStarted = false;
+
+            /* =============================================
+               SUCCESS RESPONSE
+            ============================================== */
 
             $createdStaffId = $generatedStaffId;
             $createdStaffName = $fields['name'];
@@ -571,11 +700,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         } catch (Throwable $e) {
 
-            try {
-                $conn->rollback();
-            } catch (Throwable $rollbackError) {
-                error_log("HotelLux staff rollback error: " . $rollbackError->getMessage());
+            /* =============================================
+               ROLLBACK
+            ============================================== */
+
+            if ($transactionStarted) {
+
+                try {
+                    $conn->rollback();
+                } catch (Throwable $rollbackError) {
+
+                    error_log(
+                        "HotelLux staff rollback error: " .
+                        $rollbackError->getMessage()
+                    );
+
+                }
+
             }
+
+            /* =============================================
+               REMOVE ORPHAN PHOTO
+            ============================================== */
 
             if (
                 $absolutePhotoPath !== null &&
@@ -589,11 +735,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
 
             $errors[] = "Staff account and profile could not be created. Please check the database setup and try again.";
+
         }
+
     }
+
 }
 
 require_once __DIR__ . "/../../includes/header.php";
+
 ?>
 
 <style>
@@ -1392,6 +1542,7 @@ textarea.sa-form-control {
 /* RESPONSIVE */
 
 @media (max-width: 900px) {
+
     .staff-add-page {
         padding-right: 4px;
         padding-left: 4px;
@@ -1404,9 +1555,11 @@ textarea.sa-form-control {
     .sa-form-section {
         padding: 18px;
     }
+
 }
 
 @media (max-width: 650px) {
+
     .staff-add-page {
         padding: 0 0 25px;
     }
@@ -1495,14 +1648,17 @@ textarea.sa-form-control {
     .sa-calendar-weekday {
         min-height: 38px;
     }
+
 }
 
 @media (prefers-reduced-motion: reduce) {
+
     .staff-add-page *,
     .staff-add-page *::before,
     .staff-add-page *::after {
         transition-duration: .01ms !important;
     }
+
 }
 </style>
 
@@ -1544,6 +1700,7 @@ textarea.sa-form-control {
 
         <div class="sa-intro-copy">
             <strong>Employee Registration</strong>
+
             <span>
                 Add account credentials, personal details, employment information and professional records in one place.
             </span>
@@ -1666,7 +1823,10 @@ textarea.sa-form-control {
                 <div class="sa-form-grid">
 
                     <div class="sa-form-group">
-                        <label for="staffName">Full Name <span>*</span></label>
+
+                        <label for="staffName">
+                            Full Name <span>*</span>
+                        </label>
 
                         <input
                             type="text"
@@ -1678,10 +1838,14 @@ textarea.sa-form-control {
                             maxlength="150"
                             required
                         >
+
                     </div>
 
                     <div class="sa-form-group">
-                        <label for="staffEmail">Email Address <span>*</span></label>
+
+                        <label for="staffEmail">
+                            Email Address <span>*</span>
+                        </label>
 
                         <input
                             type="email"
@@ -1693,26 +1857,38 @@ textarea.sa-form-control {
                             maxlength="150"
                             required
                         >
+
                     </div>
 
                     <div class="sa-form-group">
+
                         <label for="staffGender">Gender</label>
 
-                        <select id="staffGender" name="gender" class="sa-form-control">
+                        <select
+                            id="staffGender"
+                            name="gender"
+                            class="sa-form-control"
+                        >
+
                             <option value="">Select gender</option>
 
                             <?php foreach ($genders as $gender): ?>
+
                                 <option
                                     value="<?= $escape($gender) ?>"
                                     <?= $fields['gender'] === $gender ? 'selected' : '' ?>
                                 >
                                     <?= $escape($gender) ?>
                                 </option>
+
                             <?php endforeach; ?>
+
                         </select>
+
                     </div>
 
                     <div class="sa-form-group">
+
                         <label for="staffDOB">Date of Birth</label>
 
                         <input
@@ -1723,9 +1899,11 @@ textarea.sa-form-control {
                             max="<?= date('Y-m-d') ?>"
                             value="<?= $escape($fields['date_of_birth']) ?>"
                         >
+
                     </div>
 
                     <div class="sa-form-group">
+
                         <label for="staffPhone">Primary Phone</label>
 
                         <input
@@ -1737,9 +1915,11 @@ textarea.sa-form-control {
                             maxlength="20"
                             value="<?= $escape($fields['phone']) ?>"
                         >
+
                     </div>
 
                     <div class="sa-form-group">
+
                         <label for="staffAlternatePhone">Alternate Phone</label>
 
                         <input
@@ -1751,9 +1931,11 @@ textarea.sa-form-control {
                             maxlength="20"
                             value="<?= $escape($fields['alternate_phone']) ?>"
                         >
+
                     </div>
 
                     <div class="sa-form-group full-width">
+
                         <label for="staffAddress">Residential Address</label>
 
                         <textarea
@@ -1762,6 +1944,7 @@ textarea.sa-form-control {
                             class="sa-form-control"
                             placeholder="Enter complete residential address"
                         ><?= $escape($fields['address']) ?></textarea>
+
                     </div>
 
                 </div>
@@ -1788,6 +1971,7 @@ textarea.sa-form-control {
                 <div class="sa-form-grid">
 
                     <div class="sa-form-group">
+
                         <label for="emergencyName">Contact Person Name</label>
 
                         <input
@@ -1799,9 +1983,11 @@ textarea.sa-form-control {
                             maxlength="150"
                             value="<?= $escape($fields['emergency_contact_name']) ?>"
                         >
+
                     </div>
 
                     <div class="sa-form-group">
+
                         <label for="emergencyPhone">Emergency Contact Number</label>
 
                         <input
@@ -1813,6 +1999,7 @@ textarea.sa-form-control {
                             maxlength="20"
                             value="<?= $escape($fields['emergency_contact_phone']) ?>"
                         >
+
                     </div>
 
                 </div>
@@ -1839,56 +2026,101 @@ textarea.sa-form-control {
                 <div class="sa-form-grid">
 
                     <div class="sa-form-group">
-                        <label for="staffRole">System Access Role <span>*</span></label>
 
-                        <select id="staffRole" name="role" class="sa-form-control" required>
+                        <label for="staffRole">
+                            System Access Role <span>*</span>
+                        </label>
+
+                        <select
+                            id="staffRole"
+                            name="role"
+                            class="sa-form-control"
+                            required
+                        >
+
                             <?php foreach ($roles as $key => $label): ?>
+
                                 <option
                                     value="<?= $escape($key) ?>"
                                     <?= $fields['role'] === $key ? 'selected' : '' ?>
                                 >
                                     <?= $escape($label) ?>
                                 </option>
+
                             <?php endforeach; ?>
+
                         </select>
 
                         <span class="sa-form-help">
                             Determines the employee's system access permissions.
                         </span>
+
                     </div>
 
                     <div class="sa-form-group">
-                        <label for="staffStatus">Login Account Status <span>*</span></label>
 
-                        <select id="staffStatus" name="status" class="sa-form-control" required>
-                            <option value="active" <?= $fields['status'] === 'active' ? 'selected' : '' ?>>
+                        <label for="staffStatus">
+                            Login Account Status <span>*</span>
+                        </label>
+
+                        <select
+                            id="staffStatus"
+                            name="status"
+                            class="sa-form-control"
+                            required
+                        >
+
+                            <option
+                                value="active"
+                                <?= $fields['status'] === 'active' ? 'selected' : '' ?>
+                            >
                                 Active
                             </option>
 
-                            <option value="inactive" <?= $fields['status'] === 'inactive' ? 'selected' : '' ?>>
+                            <option
+                                value="inactive"
+                                <?= $fields['status'] === 'inactive' ? 'selected' : '' ?>
+                            >
                                 Inactive
                             </option>
+
                         </select>
+
                     </div>
 
                     <div class="sa-form-group">
+
                         <label for="staffDepartment">Department</label>
 
-                        <select id="staffDepartment" name="department" class="sa-form-control">
+                        <select
+                            id="staffDepartment"
+                            name="department"
+                            class="sa-form-control"
+                        >
+
                             <option value="">Select department</option>
 
                             <?php foreach ($departments as $department): ?>
+
                                 <option
                                     value="<?= $escape($department) ?>"
                                     <?= $fields['department'] === $department ? 'selected' : '' ?>
                                 >
                                     <?= $escape($department) ?>
                                 </option>
+
                             <?php endforeach; ?>
+
                         </select>
+
+                        <span class="sa-form-help">
+                            Restaurant roles default to Food &amp; Beverage.
+                        </span>
+
                     </div>
 
                     <div class="sa-form-group">
+
                         <label for="staffDesignation">Job Designation</label>
 
                         <input
@@ -1900,24 +2132,36 @@ textarea.sa-form-control {
                             maxlength="100"
                             value="<?= $escape($fields['designation']) ?>"
                         >
+
                     </div>
 
                     <div class="sa-form-group">
+
                         <label for="employmentType">Employment Type</label>
 
-                        <select id="employmentType" name="employment_type" class="sa-form-control">
+                        <select
+                            id="employmentType"
+                            name="employment_type"
+                            class="sa-form-control"
+                        >
+
                             <?php foreach ($employmentTypes as $key => $label): ?>
+
                                 <option
                                     value="<?= $escape($key) ?>"
                                     <?= $fields['employment_type'] === $key ? 'selected' : '' ?>
                                 >
                                     <?= $escape($label) ?>
                                 </option>
+
                             <?php endforeach; ?>
+
                         </select>
+
                     </div>
 
                     <div class="sa-form-group">
+
                         <label for="joiningDate">Joining Date</label>
 
                         <input
@@ -1928,9 +2172,11 @@ textarea.sa-form-control {
                             max="<?= date('Y-m-d') ?>"
                             value="<?= $escape($fields['joining_date']) ?>"
                         >
+
                     </div>
 
                     <div class="sa-form-group">
+
                         <label for="reportingManager">Reporting Manager</label>
 
                         <input
@@ -1942,26 +2188,38 @@ textarea.sa-form-control {
                             maxlength="150"
                             value="<?= $escape($fields['reporting_manager']) ?>"
                         >
+
                     </div>
 
                     <div class="sa-form-group">
+
                         <label for="workShift">Work Shift</label>
 
-                        <select id="workShift" name="work_shift" class="sa-form-control">
+                        <select
+                            id="workShift"
+                            name="work_shift"
+                            class="sa-form-control"
+                        >
+
                             <option value="">Select work shift</option>
 
                             <?php foreach ($shifts as $shift): ?>
+
                                 <option
                                     value="<?= $escape($shift) ?>"
                                     <?= $fields['work_shift'] === $shift ? 'selected' : '' ?>
                                 >
                                     <?= $escape($shift) ?>
                                 </option>
+
                             <?php endforeach; ?>
+
                         </select>
+
                     </div>
 
                     <div class="sa-form-group full-width">
+
                         <label for="workLocation">Work Location</label>
 
                         <input
@@ -1973,6 +2231,7 @@ textarea.sa-form-control {
                             maxlength="150"
                             value="<?= $escape($fields['work_location']) ?>"
                         >
+
                     </div>
 
                 </div>
@@ -1999,6 +2258,7 @@ textarea.sa-form-control {
                 <div class="sa-form-grid">
 
                     <div class="sa-form-group">
+
                         <label for="education">Education / Qualification</label>
 
                         <input
@@ -2010,9 +2270,11 @@ textarea.sa-form-control {
                             maxlength="150"
                             value="<?= $escape($fields['education']) ?>"
                         >
+
                     </div>
 
                     <div class="sa-form-group">
+
                         <label for="experienceYears">Total Experience (Years)</label>
 
                         <input
@@ -2025,9 +2287,11 @@ textarea.sa-form-control {
                             step="0.1"
                             value="<?= $escape($fields['experience_years']) ?>"
                         >
+
                     </div>
 
                     <div class="sa-form-group full-width">
+
                         <label for="previousEmployer">Previous Employer</label>
 
                         <input
@@ -2039,9 +2303,11 @@ textarea.sa-form-control {
                             maxlength="150"
                             value="<?= $escape($fields['previous_employer']) ?>"
                         >
+
                     </div>
 
                     <div class="sa-form-group full-width">
+
                         <label for="staffSkills">Professional Skills</label>
 
                         <textarea
@@ -2050,9 +2316,11 @@ textarea.sa-form-control {
                             class="sa-form-control"
                             placeholder="e.g. Guest handling, front desk operations, communication, billing..."
                         ><?= $escape($fields['skills']) ?></textarea>
+
                     </div>
 
                     <div class="sa-form-group">
+
                         <label for="certifications">Certifications</label>
 
                         <textarea
@@ -2061,9 +2329,11 @@ textarea.sa-form-control {
                             class="sa-form-control"
                             placeholder="List relevant certifications"
                         ><?= $escape($fields['certifications']) ?></textarea>
+
                     </div>
 
                     <div class="sa-form-group">
+
                         <label for="languages">Languages Known</label>
 
                         <textarea
@@ -2072,6 +2342,7 @@ textarea.sa-form-control {
                             class="sa-form-control"
                             placeholder="e.g. English, Hindi, Gujarati"
                         ><?= $escape($fields['languages']) ?></textarea>
+
                     </div>
 
                 </div>
@@ -2098,6 +2369,7 @@ textarea.sa-form-control {
                 <div class="sa-form-grid">
 
                     <div class="sa-form-group full-width">
+
                         <label for="profilePhoto">Employee Profile Photo</label>
 
                         <input
@@ -2111,9 +2383,11 @@ textarea.sa-form-control {
                         <span class="sa-form-help">
                             Accepted formats: JPG, PNG or WEBP. Maximum file size: 2 MB.
                         </span>
+
                     </div>
 
                     <div class="sa-form-group full-width">
+
                         <label for="staffNotes">Internal Staff Notes</label>
 
                         <textarea
@@ -2122,6 +2396,7 @@ textarea.sa-form-control {
                             class="sa-form-control"
                             placeholder="Additional internal information about this employee..."
                         ><?= $escape($fields['notes']) ?></textarea>
+
                     </div>
 
                 </div>
@@ -2137,11 +2412,14 @@ textarea.sa-form-control {
                 </div>
 
                 <div class="sa-id-copy">
+
                     <strong>Automatic Staff ID Generation</strong>
 
                     <span>
-                        HotelLux will automatically generate a unique Staff ID based on the selected role after successful account creation.
+                        HotelLux automatically generates a unique Staff ID based on the selected role after successful account creation.
+                        Restaurant roles use RMG, RSV, CSH, WTR and CHF prefixes.
                     </span>
+
                 </div>
 
             </div>
@@ -2166,7 +2444,10 @@ textarea.sa-form-control {
                 <div class="sa-form-grid">
 
                     <div class="sa-form-group">
-                        <label for="staffPassword">Password <span>*</span></label>
+
+                        <label for="staffPassword">
+                            Password <span>*</span>
+                        </label>
 
                         <div class="sa-password-wrap">
 
@@ -2195,10 +2476,14 @@ textarea.sa-form-control {
                         <span class="sa-form-help">
                             Password must contain at least 8 characters.
                         </span>
+
                     </div>
 
                     <div class="sa-form-group">
-                        <label for="staffConfirmPassword">Confirm Password <span>*</span></label>
+
+                        <label for="staffConfirmPassword">
+                            Confirm Password <span>*</span>
+                        </label>
 
                         <div class="sa-password-wrap">
 
@@ -2223,6 +2508,7 @@ textarea.sa-form-control {
                             </button>
 
                         </div>
+
                     </div>
 
                 </div>
@@ -2262,7 +2548,45 @@ textarea.sa-form-control {
 <script>
 document.addEventListener('DOMContentLoaded', function () {
 
-    /* PASSWORD VISIBILITY */
+    /* =====================================================
+       RESTAURANT ROLE DEPARTMENT DEFAULT
+    ====================================================== */
+
+    const staffRoleSelect = document.getElementById('staffRole');
+    const departmentSelect = document.getElementById('staffDepartment');
+
+    const restaurantRoles = [
+        'restaurant_manager',
+        'restaurant_supervisor',
+        'cashier',
+        'waiter',
+        'chef'
+    ];
+
+    if (staffRoleSelect && departmentSelect) {
+
+        staffRoleSelect.addEventListener('change', function () {
+
+            if (
+                restaurantRoles.includes(this.value) &&
+                departmentSelect.value === ''
+            ) {
+
+                departmentSelect.value = 'Food & Beverage';
+
+                departmentSelect.dispatchEvent(
+                    new Event('change', { bubbles: true })
+                );
+
+            }
+
+        });
+
+    }
+
+    /* =====================================================
+       PASSWORD VISIBILITY
+    ====================================================== */
 
     document.querySelectorAll('.sa-password-toggle').forEach(function (button) {
 
@@ -2284,10 +2608,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 'aria-label',
                 show ? 'Hide password' : 'Show password'
             );
+
         });
+
     });
 
-    /* SHARED POPUP POSITIONING */
+    /* =====================================================
+       SHARED POPUP POSITIONING
+    ====================================================== */
 
     let activePopup = null;
     let activeTrigger = null;
@@ -2295,15 +2623,20 @@ document.addEventListener('DOMContentLoaded', function () {
     function closePopup() {
 
         if (activePopup) {
+
             activePopup.classList.remove('is-open');
+
             activePopup = null;
             activeTrigger = null;
+
         }
+
     }
 
     function positionPopup(popup, trigger) {
 
         const rect = trigger.getBoundingClientRect();
+
         const margin = 10;
         const gap = 6;
 
@@ -2330,9 +2663,13 @@ document.addEventListener('DOMContentLoaded', function () {
             spaceBelow >= Math.min(popupHeight, 220) ||
             spaceBelow >= spaceAbove
         ) {
+
             top = rect.bottom + gap;
+
         } else {
+
             top = rect.top - popupHeight - gap;
+
         }
 
         top = Math.max(
@@ -2346,6 +2683,7 @@ document.addEventListener('DOMContentLoaded', function () {
         popup.style.left = left + 'px';
         popup.style.top = top + 'px';
         popup.style.visibility = 'visible';
+
     }
 
     function openPopup(popup, trigger) {
@@ -2356,6 +2694,7 @@ document.addEventListener('DOMContentLoaded', function () {
         activeTrigger = trigger;
 
         positionPopup(popup, trigger);
+
     }
 
     document.addEventListener('click', function (event) {
@@ -2366,8 +2705,11 @@ document.addEventListener('DOMContentLoaded', function () {
             !activePopup.contains(event.target) &&
             !activeTrigger.contains(event.target)
         ) {
+
             closePopup();
+
         }
+
     });
 
     window.addEventListener('resize', closePopup);
@@ -2378,23 +2720,29 @@ document.addEventListener('DOMContentLoaded', function () {
         if (event.key === 'Escape') {
             closePopup();
         }
+
     });
 
-    /* CUSTOM SELECT DROPDOWNS */
+    /* =====================================================
+       CUSTOM SELECT DROPDOWNS
+    ====================================================== */
 
     document.querySelectorAll(
         '.staff-add-page select.sa-form-control'
     ).forEach(function (select) {
 
         const wrapper = document.createElement('div');
+
         wrapper.className = 'sa-custom-control';
 
         select.parentNode.insertBefore(wrapper, select);
+
         wrapper.appendChild(select);
 
         select.classList.add('sa-custom-original');
 
         const trigger = document.createElement('button');
+
         trigger.type = 'button';
         trigger.className = 'sa-custom-trigger';
 
@@ -2409,7 +2757,9 @@ document.addEventListener('DOMContentLoaded', function () {
         wrapper.appendChild(trigger);
 
         const popup = document.createElement('div');
+
         popup.className = 'sa-popup';
+
         popup.setAttribute('role', 'listbox');
 
         document.body.appendChild(popup);
@@ -2431,6 +2781,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 'aria-label',
                 label.textContent
             );
+
         }
 
         function buildOptions() {
@@ -2442,7 +2793,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 const item = document.createElement('button');
 
                 item.type = 'button';
+
                 item.className = 'sa-popup-option';
+
                 item.textContent = option.textContent.trim();
 
                 if (option.selected) {
@@ -2458,30 +2811,42 @@ document.addEventListener('DOMContentLoaded', function () {
                     );
 
                     updateLabel();
+
                     closePopup();
+
                 });
 
                 popup.appendChild(item);
+
             });
+
         }
 
         trigger.addEventListener('click', function () {
 
             if (activePopup === popup) {
+
                 closePopup();
+
                 return;
+
             }
 
             buildOptions();
+
             openPopup(popup, trigger);
+
         });
 
         select.addEventListener('change', updateLabel);
 
         updateLabel();
+
     });
 
-    /* CUSTOM DATE PICKER */
+    /* =====================================================
+       CUSTOM DATE PICKER
+    ====================================================== */
 
     function parseDate(value) {
 
@@ -2506,15 +2871,19 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         return date;
+
     }
 
     function formatDate(date) {
 
         const year = date.getFullYear();
+
         const month = String(date.getMonth() + 1).padStart(2, '0');
+
         const day = String(date.getDate()).padStart(2, '0');
 
         return year + '-' + month + '-' + day;
+
     }
 
     function displayDate(value) {
@@ -2528,12 +2897,22 @@ document.addEventListener('DOMContentLoaded', function () {
             month: 'short',
             year: 'numeric'
         });
+
     }
 
     const monthNames = [
-        'January', 'February', 'March', 'April',
-        'May', 'June', 'July', 'August',
-        'September', 'October', 'November', 'December'
+        'January',
+        'February',
+        'March',
+        'April',
+        'May',
+        'June',
+        'July',
+        'August',
+        'September',
+        'October',
+        'November',
+        'December'
     ];
 
     document.querySelectorAll(
@@ -2541,9 +2920,11 @@ document.addEventListener('DOMContentLoaded', function () {
     ).forEach(function (original) {
 
         const wrapper = document.createElement('div');
+
         wrapper.className = 'sa-custom-date';
 
         original.parentNode.insertBefore(wrapper, original);
+
         wrapper.appendChild(original);
 
         original.classList.add('sa-custom-original');
@@ -2551,19 +2932,26 @@ document.addEventListener('DOMContentLoaded', function () {
         const visible = document.createElement('input');
 
         visible.type = 'text';
+
         visible.className = 'sa-form-control';
+
         visible.readOnly = true;
+
         visible.placeholder = 'Select date';
+
         visible.value = displayDate(original.value);
+
         visible.setAttribute('aria-label', 'Choose date');
 
         const icon = document.createElement('i');
+
         icon.className = 'fa-regular fa-calendar sa-custom-date-icon';
 
         wrapper.appendChild(visible);
         wrapper.appendChild(icon);
 
         const popup = document.createElement('div');
+
         popup.className = 'sa-popup sa-calendar';
 
         document.body.appendChild(popup);
@@ -2583,9 +2971,11 @@ document.addEventListener('DOMContentLoaded', function () {
             popup.innerHTML = '';
 
             const header = document.createElement('div');
+
             header.className = 'sa-calendar-header';
 
             const title = document.createElement('div');
+
             title.className = 'sa-calendar-month';
 
             title.textContent =
@@ -2594,32 +2984,47 @@ document.addEventListener('DOMContentLoaded', function () {
                 currentMonth.getFullYear();
 
             const nav = document.createElement('div');
+
             nav.className = 'sa-calendar-nav';
 
             const previous = document.createElement('button');
+
             previous.type = 'button';
+
             previous.innerHTML = '<i class="fa-solid fa-chevron-left"></i>';
+
             previous.setAttribute('aria-label', 'Previous month');
 
             const next = document.createElement('button');
+
             next.type = 'button';
+
             next.innerHTML = '<i class="fa-solid fa-chevron-right"></i>';
+
             next.setAttribute('aria-label', 'Next month');
 
             previous.addEventListener('click', function () {
 
-                currentMonth.setMonth(currentMonth.getMonth() - 1);
+                currentMonth.setMonth(
+                    currentMonth.getMonth() - 1
+                );
 
                 renderCalendar();
+
                 positionPopup(popup, visible);
+
             });
 
             next.addEventListener('click', function () {
 
-                currentMonth.setMonth(currentMonth.getMonth() + 1);
+                currentMonth.setMonth(
+                    currentMonth.getMonth() + 1
+                );
 
                 renderCalendar();
+
                 positionPopup(popup, visible);
+
             });
 
             nav.appendChild(previous);
@@ -2631,6 +3036,7 @@ document.addEventListener('DOMContentLoaded', function () {
             popup.appendChild(header);
 
             const grid = document.createElement('div');
+
             grid.className = 'sa-calendar-grid';
 
             ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].forEach(function (day) {
@@ -2638,38 +3044,53 @@ document.addEventListener('DOMContentLoaded', function () {
                 const cell = document.createElement('div');
 
                 cell.className = 'sa-calendar-weekday';
+
                 cell.textContent = day;
 
                 grid.appendChild(cell);
+
             });
 
             const year = currentMonth.getFullYear();
+
             const month = currentMonth.getMonth();
 
             const firstDay = new Date(year, month, 1).getDay();
-            const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+            const daysInMonth = new Date(
+                year,
+                month + 1,
+                0
+            ).getDate();
 
             const selectedValue = original.value;
+
             const todayValue = formatDate(new Date());
 
             const minValue = original.min || '';
+
             const maxValue = original.max || '';
 
             for (let i = 0; i < firstDay; i++) {
 
                 const empty = document.createElement('div');
+
                 grid.appendChild(empty);
+
             }
 
             for (let day = 1; day <= daysInMonth; day++) {
 
                 const date = new Date(year, month, day);
+
                 const value = formatDate(date);
 
                 const button = document.createElement('button');
 
                 button.type = 'button';
+
                 button.className = 'sa-calendar-day';
+
                 button.textContent = day;
 
                 if (value === selectedValue) {
@@ -2702,24 +3123,29 @@ document.addEventListener('DOMContentLoaded', function () {
                     visible.value = displayDate(value);
 
                     closePopup();
+
                 });
 
                 grid.appendChild(button);
+
             }
 
             popup.appendChild(grid);
 
             const footer = document.createElement('div');
+
             footer.className = 'sa-calendar-footer';
 
             const clearButton = document.createElement('button');
 
             clearButton.type = 'button';
+
             clearButton.textContent = 'Clear';
 
             clearButton.addEventListener('click', function () {
 
                 original.value = '';
+
                 visible.value = '';
 
                 original.dispatchEvent(
@@ -2727,16 +3153,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 );
 
                 closePopup();
+
             });
 
             const todayButton = document.createElement('button');
 
             todayButton.type = 'button';
+
             todayButton.textContent = 'Today';
 
             todayButton.addEventListener('click', function () {
 
                 const today = new Date();
+
                 const value = formatDate(today);
 
                 if (
@@ -2747,6 +3176,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
 
                 original.value = value;
+
                 visible.value = displayDate(value);
 
                 original.dispatchEvent(
@@ -2754,19 +3184,25 @@ document.addEventListener('DOMContentLoaded', function () {
                 );
 
                 closePopup();
+
             });
 
             footer.appendChild(clearButton);
+
             footer.appendChild(todayButton);
 
             popup.appendChild(footer);
+
         }
 
         visible.addEventListener('click', function () {
 
             if (activePopup === popup) {
+
                 closePopup();
+
                 return;
+
             }
 
             currentMonth = original.value
@@ -2780,7 +3216,9 @@ document.addEventListener('DOMContentLoaded', function () {
             );
 
             renderCalendar();
+
             openPopup(popup, visible);
+
         });
 
     });

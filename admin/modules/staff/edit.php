@@ -26,11 +26,25 @@ if ($projectRoot === false) {
 }
 
 $roles = [
-    'admin'        => 'Administrator',
-    'manager'      => 'Manager',
-    'receptionist' => 'Receptionist',
-    'housekeeping' => 'Housekeeping',
-    'accountant'   => 'Accountant'
+    'admin'                  => 'Administrator',
+    'manager'                => 'Manager',
+    'receptionist'           => 'Receptionist',
+    'housekeeping'           => 'Housekeeping',
+    'accountant'             => 'Accountant',
+
+    'restaurant_manager'     => 'Restaurant Manager',
+    'restaurant_supervisor'  => 'Restaurant Supervisor',
+    'cashier'                => 'Cashier',
+    'waiter'                 => 'Waiter',
+    'chef'                   => 'Chef'
+];
+
+$restaurantRoles = [
+    'restaurant_manager',
+    'restaurant_supervisor',
+    'cashier',
+    'waiter',
+    'chef'
 ];
 
 $departments = [
@@ -296,6 +310,17 @@ $fields = [
 
 $currentPhoto = $staff['profile_photo'] ?? '';
 
+/* =========================================================
+   RESTAURANT STAFF DEFAULT DEPARTMENT
+========================================================= */
+
+if (
+    in_array($fields['role'], $restaurantRoles, true) &&
+    $fields['department'] === ''
+) {
+    $fields['department'] = 'Food & Beverage';
+}
+
 $errors = [];
 $successMessage = '';
 
@@ -312,6 +337,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $fields['email'] = strtolower($fields['email']);
+
+    /* RESTAURANT ROLE DEPARTMENT DEFAULT */
+
+    if (
+        in_array($fields['role'], $restaurantRoles, true) &&
+        $fields['department'] === ''
+    ) {
+        $fields['department'] = 'Food & Beverage';
+    }
 
     $password = isset($_POST['password']) && !is_array($_POST['password'])
         ? $_POST['password']
@@ -3211,6 +3245,37 @@ select.se-control:disabled {
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+
+    /* =====================================================
+       RESTAURANT ROLE DEPARTMENT DEFAULT
+    ===================================================== */
+
+    const roleSelect = document.getElementById('editRole');
+    const departmentSelect = document.getElementById('editDepartment');
+
+    const restaurantRoles = [
+        'restaurant_manager',
+        'restaurant_supervisor',
+        'cashier',
+        'waiter',
+        'chef'
+    ];
+
+    if (roleSelect && departmentSelect) {
+
+        roleSelect.addEventListener('change', function() {
+
+            if (
+                restaurantRoles.includes(this.value) &&
+                departmentSelect.value === ''
+            ) {
+                departmentSelect.value = 'Food & Beverage';
+            }
+
+        });
+
+    }
+
 
     /* =====================================================
        PASSWORD VISIBILITY
