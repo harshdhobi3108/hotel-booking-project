@@ -85,7 +85,8 @@ $showRestaurant =
     sidebarCanAccess('restaurant_orders') ||
     sidebarCanAccess('restaurant_kitchen') ||
     sidebarCanAccess('restaurant_payments') ||
-    sidebarCanAccess('restaurant_reports');
+    sidebarCanAccess('restaurant_reports') ||
+    sidebarCanAccess('restaurant_feedback');
 
 $restaurantActive = (
     strpos($currentPath, '/restaurant/') !== false
@@ -716,6 +717,40 @@ $showFinance =
                         </span>
 
                         <?php if ($restaurantReportsActive): ?>
+                            <span class="active-indicator"></span>
+                        <?php endif; ?>
+
+                    </a>
+
+                <?php endif; ?>
+
+
+                <!-- CUSTOMER FEEDBACK & RATINGS -->
+
+                <?php if (sidebarCanAccess('restaurant_feedback')): ?>
+
+                    <?php
+
+                    $restaurantFeedbackActive = (
+                        strpos($currentPath, '/restaurant/admin/feedback.php') !== false
+                    );
+
+                    ?>
+
+                    <a
+                        href="/hotel-booking/restaurant/admin/feedback.php"
+                        class="nav-link <?= $restaurantFeedbackActive ? 'active' : '' ?>"
+                    >
+
+                        <span class="nav-icon">
+                            <i class="fa-solid fa-star"></i>
+                        </span>
+
+                        <span class="nav-label">
+                            Customer Feedback
+                        </span>
+
+                        <?php if ($restaurantFeedbackActive): ?>
                             <span class="active-indicator"></span>
                         <?php endif; ?>
 

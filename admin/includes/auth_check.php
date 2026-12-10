@@ -119,7 +119,8 @@ $hotelLuxPermissions = [
         'restaurant_orders',
         'restaurant_kitchen',
         'restaurant_payments',
-        'restaurant_reports'
+        'restaurant_reports',
+        'restaurant_feedback'
 
     ],
 
@@ -167,7 +168,8 @@ $hotelLuxPermissions = [
         'restaurant_orders',
         'restaurant_kitchen',
         'restaurant_payments',
-        'restaurant_reports'
+        'restaurant_reports',
+        'restaurant_feedback'
 
     ],
 
@@ -258,7 +260,8 @@ $hotelLuxPermissions = [
         'restaurant_orders',
         'restaurant_kitchen',
         'restaurant_payments',
-        'restaurant_reports'
+        'restaurant_reports',
+        'restaurant_feedback'
 
     ],
 
@@ -275,7 +278,8 @@ $hotelLuxPermissions = [
         'restaurant_dashboard',
         'restaurant_tables',
         'restaurant_orders',
-        'restaurant_kitchen'
+        'restaurant_kitchen',
+        'restaurant_feedback',
 
     ],
 
