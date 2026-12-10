@@ -635,6 +635,8 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
 ?>
 
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+
 <style>
 /* =========================================================
    HOTEL LUX RESTAURANT REPORTS
@@ -774,6 +776,71 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
 .rr-filter-field input:focus {
     border-color: var(--rr-primary);
+    box-shadow: 0 0 0 3px rgba(105, 87, 200, .10);
+}
+
+.rr-filter-field input.flatpickr-input {
+    cursor: pointer;
+    background: #fff;
+    padding-right: 38px;
+    font-variant-numeric: tabular-nums;
+}
+
+.rr-filter-field {
+    position: relative;
+}
+
+.rr-filter-field::after {
+    content: "▦";
+    position: absolute;
+    right: 13px;
+    bottom: 10px;
+    color: var(--rr-primary);
+    font-size: 14px;
+    pointer-events: none;
+}
+
+.flatpickr-calendar {
+    z-index: 99999 !important;
+    border: 1px solid #e8e4f5 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 14px 38px rgba(35, 28, 76, .18) !important;
+    font-family: inherit !important;
+    max-width: calc(100vw - 20px) !important;
+}
+
+.flatpickr-months .flatpickr-month,
+.flatpickr-weekdays,
+span.flatpickr-weekday {
+    background: #6957c8 !important;
+    color: #fff !important;
+    fill: #fff !important;
+}
+
+.flatpickr-current-month,
+.flatpickr-current-month .flatpickr-monthDropdown-months,
+.flatpickr-current-month input.cur-year {
+    color: #fff !important;
+    font-weight: 700 !important;
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange,
+.flatpickr-day.selected:hover,
+.flatpickr-day.startRange:hover,
+.flatpickr-day.endRange:hover {
+    background: #6957c8 !important;
+    border-color: #6957c8 !important;
+}
+
+.flatpickr-day.today {
+    border-color: #6957c8 !important;
+}
+
+.flatpickr-day:hover {
+    background: #f0edff !important;
+    border-color: #f0edff !important;
 }
 
 .rr-period {
@@ -1273,6 +1340,12 @@ require_once __DIR__ . '/../../admin/includes/header.php';
     .rr-collection-value {
         font-size: 23px;
     }
+
+    .flatpickr-calendar {
+        width: min(307px, calc(100vw - 20px)) !important;
+        left: 10px !important;
+        right: 10px !important;
+    }
 }
 </style>
 
@@ -1315,8 +1388,12 @@ require_once __DIR__ . '/../../admin/includes/header.php';
         <div class="rr-filter-field">
             <label>Start Date</label>
             <input
-                type="date"
+                type="text"
+                id="rrDateFrom"
                 name="date_from"
+                inputmode="none"
+                autocomplete="off"
+                placeholder="Select start date"
                 value="<?= rrEscape($dateFrom) ?>"
                 required
             >
@@ -1325,8 +1402,12 @@ require_once __DIR__ . '/../../admin/includes/header.php';
         <div class="rr-filter-field">
             <label>End Date</label>
             <input
-                type="date"
+                type="text"
+                id="rrDateTo"
                 name="date_to"
+                inputmode="none"
+                autocomplete="off"
+                placeholder="Select end date"
                 value="<?= rrEscape($dateTo) ?>"
                 required
             >
@@ -1965,6 +2046,71 @@ require_once __DIR__ . '/../../admin/includes/header.php';
     }
 }
 </style>
+
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof flatpickr !== 'function') return;
+
+    const fromInput = document.getElementById('rrDateFrom');
+    const toInput = document.getElementById('rrDateTo');
+
+    if (!fromInput || !toInput) return;
+
+    const fromPicker = flatpickr(fromInput, {
+        dateFormat: 'Y-m-d',
+        altInput: true,
+        altFormat: 'd M Y',
+        allowInput: true,
+        disableMobile: true,
+        appendTo: document.body,
+        position: 'auto',
+        maxDate: toInput.value || null,
+        onChange: function (selectedDates, dateStr) {
+            if (toPicker && dateStr) {
+                toPicker.set('minDate', dateStr);
+                if (toPicker.selectedDates[0] && toPicker.selectedDates[0] < selectedDates[0]) {
+                    toPicker.clear();
+                }
+            } else if (toPicker) {
+                toPicker.set('minDate', null);
+            }
+        }
+    });
+
+    const toPicker = flatpickr(toInput, {
+        dateFormat: 'Y-m-d',
+        altInput: true,
+        altFormat: 'd M Y',
+        allowInput: true,
+        disableMobile: true,
+        appendTo: document.body,
+        position: 'auto',
+        minDate: fromInput.value || null,
+        onChange: function (selectedDates, dateStr) {
+            if (fromPicker) {
+                fromPicker.set('maxDate', dateStr || null);
+            }
+        }
+    });
+
+    // Keep the popup inside the visible mobile viewport after orientation/viewport changes.
+    const repositionCalendars = function () {
+        [fromPicker, toPicker].forEach(function (picker) {
+            if (picker && picker.isOpen) {
+                picker._positionCalendar();
+            }
+        });
+    };
+
+    window.addEventListener('resize', repositionCalendars, { passive: true });
+    window.addEventListener('orientationchange', repositionCalendars, { passive: true });
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', repositionCalendars, { passive: true });
+        window.visualViewport.addEventListener('scroll', repositionCalendars, { passive: true });
+    }
+});
+</script>
 
 <?php
 require_once __DIR__ . '/../../admin/includes/footer.php';

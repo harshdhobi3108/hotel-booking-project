@@ -1120,6 +1120,131 @@ require_once __DIR__ . '/../../admin/includes/header.php';
         transition: none;
     }
 }
+
+/* =========================================================
+   KITCHEN WORKFLOW CONTROLS — QUICK SCAN & PRIORITY
+========================================================= */
+.k-toolbar {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    margin: 0 0 18px;
+    padding: 14px;
+    background: #fff;
+    border: 1px solid var(--k-line);
+    border-radius: 15px;
+    box-shadow: 0 5px 18px rgba(42, 31, 91, .035);
+}
+.k-search-wrap { position: relative; min-width: 0; }
+.k-search-wrap::before {
+    content: "⌕";
+    position: absolute;
+    left: 13px;
+    top: 50%;
+    transform: translateY(-53%);
+    color: #8c86a2;
+    font-size: 22px;
+    pointer-events: none;
+}
+.k-search {
+    width: 100%;
+    min-height: 43px;
+    padding: 10px 13px 10px 39px;
+    color: #302d47;
+    background: #fbfaff;
+    border: 1px solid #e7e2f0;
+    border-radius: 10px;
+    outline: none;
+    font-size: 12px;
+}
+.k-search:focus { border-color: #8a7bdd; box-shadow: 0 0 0 3px rgba(101,84,192,.09); }
+.k-filter-list { display: flex; flex-wrap: wrap; gap: 7px; justify-content: flex-end; }
+.k-filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 38px;
+    padding: 0 11px;
+    color: #68627d;
+    background: #fff;
+    border: 1px solid #e8e4f1;
+    border-radius: 9px;
+    font-size: 10px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: .16s ease;
+}
+.k-filter-btn:hover { border-color: #b9afe7; color: #51409f; }
+.k-filter-btn.is-active { color: #fff; background: #5b49ad; border-color: #5b49ad; box-shadow: 0 4px 11px rgba(91,73,173,.18); }
+.k-filter-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    color: inherit;
+    background: rgba(127,116,163,.12);
+    border-radius: 6px;
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+}
+.k-filter-btn.is-active .k-filter-count { background: rgba(255,255,255,.2); }
+.k-order-card[hidden] { display: none !important; }
+.k-order-card.is-overdue { border-color: #efc5c5; box-shadow: 0 8px 25px rgba(183,70,70,.08); }
+.k-order-age {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 7px;
+    padding: 5px 8px;
+    color: #68627d;
+    background: #f5f3fa;
+    border-radius: 7px;
+    font-size: 9px;
+    font-weight: 850;
+    font-variant-numeric: tabular-nums;
+}
+.k-order-age.is-waiting { color: #a56a13; background: #fff4df; }
+.k-order-age.is-overdue { color: #a43e3e; background: #fff0f0; }
+.k-order-progress {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 0 18px 14px;
+}
+.k-progress-step { height: 4px; border-radius: 99px; background: #eeebf4; }
+.k-progress-step.is-done { background: var(--ticket-color); }
+.k-board-tools { display: flex; align-items: center; gap: 9px; color: #8b869d; font-size: 10px; font-weight: 700; }
+.k-no-results {
+    display: none;
+    padding: 35px 18px;
+    text-align: center;
+    color: #817b94;
+    background: #fff;
+    border: 1px dashed #dcd5ef;
+    border-radius: 15px;
+    font-size: 12px;
+}
+.k-no-results.is-visible { display: block; }
+.k-order-customer-label { color: #9690a6; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .6px; margin-bottom: 4px; }
+.k-order-meta-main { min-width: 0; }
+.k-order-meta-main .k-guest-type { line-height: 1.5; }
+.k-action-hint { color: #928ca2; font-size: 9px; line-height: 1.4; }
+.k-ready-label { cursor: default; }
+
+@media (max-width: 800px) {
+    .k-toolbar { grid-template-columns: 1fr; }
+    .k-filter-list { justify-content: flex-start; }
+}
+@media (max-width: 480px) {
+    .k-toolbar { padding: 11px; gap: 10px; }
+    .k-filter-list { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .k-filter-btn { justify-content: center; }
+    .k-board-tools { display: none; }
+    .k-order-progress { padding-left: 15px; padding-right: 15px; }
+}
+
 </style>
 
 <div class="kitchen-page">
@@ -1194,6 +1319,33 @@ require_once __DIR__ . '/../../admin/includes/header.php';
         </span>
     </div>
 
+    <?php if ($orders): ?>
+        <div class="k-toolbar" aria-label="Kitchen order filters">
+            <div class="k-search-wrap">
+                <input type="search" id="k-order-search" class="k-search"
+                       placeholder="Search order number, guest, table or item..."
+                       autocomplete="off" aria-label="Search kitchen orders">
+            </div>
+            <div class="k-filter-list" role="group" aria-label="Filter orders by status">
+                <button type="button" class="k-filter-btn is-active" data-filter="all">
+                    All <span class="k-filter-count"><?= count($orders) ?></span>
+                </button>
+                <button type="button" class="k-filter-btn" data-filter="pending">
+                    New <span class="k-filter-count"><?= $counts['pending'] ?></span>
+                </button>
+                <button type="button" class="k-filter-btn" data-filter="accepted">
+                    Accepted <span class="k-filter-count"><?= $counts['accepted'] ?></span>
+                </button>
+                <button type="button" class="k-filter-btn" data-filter="preparing">
+                    Preparing <span class="k-filter-count"><?= $counts['preparing'] ?></span>
+                </button>
+                <button type="button" class="k-filter-btn" data-filter="ready">
+                    Ready <span class="k-filter-count"><?= $counts['ready'] ?></span>
+                </button>
+            </div>
+        </div>
+    <?php endif; ?>
+
     <?php if (!$orders): ?>
         <div class="k-empty">
             <div class="k-empty-icon">✓</div>
@@ -1238,7 +1390,20 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                     };
                 ?>
 
-                <article class="k-order-card status-<?= kitchenEscape($status) ?>">
+                <article class="k-order-card status-<?= kitchenEscape($status) ?>"
+                         data-status="<?= kitchenEscape($status) ?>"
+                         data-created-at="<?= (int)strtotime((string)$order['created_at']) ?>"
+                         data-search="<?= kitchenEscape(strtolower(
+                             (string)$order['order_number'] . ' ' .
+                             (string)$order['customer_name'] . ' ' .
+                             (string)$tableLabel . ' ' .
+                             (string)$guestType . ' ' .
+                             implode(' ', array_map(static fn(array $item): string =>
+                                 (string)$item['item_name'] . ' ' . (string)($item['special_instructions'] ?? ''),
+                                 $items
+                             )) . ' ' . (string)($order['special_instructions'] ?? '')
+                         )) ?>">
+
                     <div class="k-order-top">
                         <div>
                             <div class="k-order-number">
@@ -1248,11 +1413,18 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                             <div class="k-order-time">
                                 <?= kitchenEscape(date('d M · h:i A', strtotime((string)$order['created_at']))) ?>
                             </div>
+                            <div class="k-order-age" data-age>Calculating wait time…</div>
                         </div>
 
                         <span class="k-status <?= kitchenStatusClass($status) ?>">
                             <?= kitchenEscape($statusLabels[$status] ?? ucfirst($status)) ?>
                         </span>
+                    </div>
+
+                    <div class="k-order-progress" aria-label="Order progress">
+                        <?php foreach (['pending', 'accepted', 'preparing', 'ready'] as $stepIndex => $stepStatus): ?>
+                            <span class="k-progress-step <?= array_search($status, ['pending', 'accepted', 'preparing', 'ready'], true) >= $stepIndex ? 'is-done' : '' ?>"></span>
+                        <?php endforeach; ?>
                     </div>
 
                     <div class="k-order-meta">
@@ -1329,7 +1501,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                                     name="status_note"
                                     class="k-note-input"
                                     maxlength="255"
-                                    placeholder="Optional kitchen note"
+                                    placeholder="Add kitchen note (optional)"
                                 >
 
                                 <button
@@ -1346,13 +1518,73 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                 </article>
             <?php endforeach; ?>
         </div>
+        <div class="k-no-results" id="k-no-results">
+            No matching orders. Try another order number, guest name, table or item.
+        </div>
     <?php endif; ?>
 </div>
 
 <script>
 (function () {
     const toggle = document.getElementById('k-auto-refresh');
+    const searchInput = document.getElementById('k-order-search');
+    const filterButtons = Array.from(document.querySelectorAll('.k-filter-btn'));
+    const orderCards = Array.from(document.querySelectorAll('.k-order-card'));
+    const noResults = document.getElementById('k-no-results');
     let refreshTimer = null;
+    let activeFilter = 'all';
+
+    function applyFilters() {
+        const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
+        let visible = 0;
+
+        orderCards.forEach(function (card) {
+            const statusMatches = activeFilter === 'all' || card.dataset.status === activeFilter;
+            const searchMatches = !query || (card.dataset.search || '').includes(query);
+            const show = statusMatches && searchMatches;
+            card.hidden = !show;
+            if (show) visible++;
+        });
+
+        if (noResults) noResults.classList.toggle('is-visible', visible === 0);
+    }
+
+    filterButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+            activeFilter = button.dataset.filter || 'all';
+            filterButtons.forEach(function (item) {
+                const selected = item === button;
+                item.classList.toggle('is-active', selected);
+                item.setAttribute('aria-pressed', selected ? 'true' : 'false');
+            });
+            applyFilters();
+        });
+    });
+
+    if (searchInput) searchInput.addEventListener('input', applyFilters);
+
+    function updateWaitTimes() {
+        const now = Math.floor(Date.now() / 1000);
+        orderCards.forEach(function (card) {
+            const created = parseInt(card.dataset.createdAt || '0', 10);
+            const ageElement = card.querySelector('[data-age]');
+            if (!created || !ageElement) return;
+
+            const minutes = Math.max(0, Math.floor((now - created) / 60));
+            let label = minutes < 1 ? 'Just received' : 'Waiting ' + minutes + ' min';
+            ageElement.classList.remove('is-waiting', 'is-overdue');
+            card.classList.remove('is-overdue');
+
+            if (minutes >= 30) {
+                label += ' · Attention';
+                ageElement.classList.add('is-overdue');
+                card.classList.add('is-overdue');
+            } else if (minutes >= 15) {
+                ageElement.classList.add('is-waiting');
+            }
+            ageElement.textContent = label;
+        });
+    }
 
     function stopAutoRefresh() {
         if (refreshTimer !== null) {
@@ -1361,27 +1593,38 @@ require_once __DIR__ . '/../../admin/includes/header.php';
         }
     }
 
-    function startAutoRefresh() {
-        stopAutoRefresh();
+    function hasUnsavedInput() {
+        const active = document.activeElement;
+        return !!(active && active.matches('.k-note-input, #k-order-search'));
+    }
 
-        if (toggle && toggle.checked) {
-            refreshTimer = window.setTimeout(function () {
-                window.location.reload();
-            }, 30000);
-        }
+    function scheduleRefresh() {
+        stopAutoRefresh();
+        if (!toggle || !toggle.checked) return;
+
+        refreshTimer = window.setTimeout(function () {
+            if (document.hidden || hasUnsavedInput()) {
+                scheduleRefresh();
+                return;
+            }
+            window.location.reload();
+        }, 30000);
     }
 
     if (toggle) {
-        toggle.addEventListener('change', function () {
-            if (toggle.checked) {
-                startAutoRefresh();
-            } else {
-                stopAutoRefresh();
-            }
-        });
+        toggle.addEventListener('change', scheduleRefresh);
     }
 
-    startAutoRefresh();
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) {
+            updateWaitTimes();
+            scheduleRefresh();
+        }
+    });
+
+    updateWaitTimes();
+    window.setInterval(updateWaitTimes, 60000);
+    scheduleRefresh();
 })();
 </script>
 

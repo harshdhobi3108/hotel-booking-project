@@ -942,6 +942,8 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
 ?>
 
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+
 <style>
 :root {
     --rp-primary: #6957c8;
@@ -1734,6 +1736,238 @@ require_once __DIR__ . '/../../admin/includes/header.php';
         flex-wrap: wrap;
     }
 }
+
+/* =========================================================
+   PREMIUM WORKFLOW + RESPONSIVE TABLE LAYER
+========================================================= */
+.rp-page {
+    background:
+        radial-gradient(circle at 92% 0%, rgba(105,87,200,.075), transparent 27rem),
+        #f6f6fb;
+}
+.rp-container { max-width: 1680px; }
+.rp-heading { align-items:center; }
+.rp-heading h1 { letter-spacing:-.7px; }
+.rp-primary-btn { box-shadow:0 7px 18px rgba(105,87,200,.18); }
+.rp-stat { box-shadow:0 3px 12px rgba(31,27,65,.025); transition:transform .18s ease, box-shadow .18s ease; }
+.rp-stat:hover { transform:translateY(-2px); box-shadow:0 9px 24px rgba(31,27,65,.07); }
+.rp-stat-value { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.rp-panel { box-shadow:0 4px 18px rgba(31,27,65,.035); }
+.rp-panel-head { background:linear-gradient(180deg,#fff,#fdfcff); }
+.rp-table th { position:sticky; top:0; z-index:1; }
+.rp-table td { line-height:1.45; }
+.rp-order-balance { display:inline-flex; padding:6px 9px; border-radius:7px; background:#f0edff; }
+.rp-status { letter-spacing:.1px; }
+.rp-actions { min-width:130px; }
+.rp-action-btn { min-height:31px; transition:all .16s ease; }
+.rp-action-btn:focus-visible,.rp-primary-btn:focus-visible,.rp-filter-btn:focus-visible {
+    outline:3px solid rgba(105,87,200,.25); outline-offset:2px;
+}
+.rp-filters { grid-template-columns:minmax(220px,1.65fr) repeat(4,minmax(130px,1fr)) auto auto; }
+.rp-filter-btn:hover { background:var(--rp-primary-dark); }
+.rp-reset-btn:hover { border-color:#c9c2ef; color:var(--rp-primary); }
+.rp-input,.rp-select { min-width:0; }
+.rp-modal { border:1px solid rgba(255,255,255,.7); }
+.rp-modal-head { position:sticky; top:0; z-index:2; background:#fff; }
+.rp-modal-footer { position:sticky; bottom:0; z-index:2; background:#fff; border-top:1px solid var(--rp-border); }
+.rp-modal-field select,.rp-modal-field input { max-width:100%; }
+.rp-balance-box { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.rp-balance-box strong { margin:0; font-variant-numeric:tabular-nums; }
+.rp-qr-layout { align-items:flex-start; }
+.rp-qr-image { box-shadow:0 8px 24px rgba(31,27,65,.06); }
+.rp-qr-image img { image-rendering:auto; }
+.rp-pagination-links { flex-wrap:wrap; }
+.rp-empty { min-height:170px; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+
+@media (max-width: 1100px) {
+    .rp-filters { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .rp-filters .rp-field:first-child { grid-column:span 2; }
+}
+@media (max-width: 760px) {
+    .rp-page { padding:14px 12px 24px; }
+    .rp-heading { align-items:stretch; gap:15px; }
+    .rp-heading .rp-primary-btn { width:100%; }
+    .rp-stats { gap:9px; }
+    .rp-stat { min-width:0; padding:13px 12px; border-radius:11px; }
+    .rp-stat-label { font-size:9px; letter-spacing:.35px; line-height:1.35; }
+    .rp-stat-value { font-size:clamp(16px,4.3vw,21px); margin-top:10px; }
+    .rp-stat-foot { font-size:9px; line-height:1.4; }
+    .rp-stat-icon { width:29px; height:29px; flex:0 0 29px; }
+    .rp-panel { border-radius:11px; }
+    .rp-panel-head { align-items:flex-start; }
+    .rp-filters { grid-template-columns:repeat(2,minmax(0,1fr)); padding:13px; gap:11px; }
+    .rp-filters .rp-field:first-child { grid-column:1/-1; }
+    .rp-filters .rp-filter-btn,.rp-filters .rp-reset-btn { width:100%; }
+    .rp-field label { font-size:9px; }
+    .rp-input,.rp-select { height:42px; font-size:12px; }
+    .rp-table-wrap { overflow:visible; padding:0 11px 11px; }
+    .rp-table.rp-outstanding-table,
+    .rp-table.rp-history-table {
+        display:block; width:100%; min-width:0 !important; border-collapse:separate; border-spacing:0;
+    }
+    .rp-table.rp-outstanding-table thead,
+    .rp-table.rp-history-table thead { display:none; }
+    .rp-table.rp-outstanding-table tbody,
+    .rp-table.rp-history-table tbody { display:grid; gap:11px; }
+    .rp-table.rp-outstanding-table tbody tr,
+    .rp-table.rp-history-table tbody tr {
+        display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+        gap:0 12px; padding:8px 12px; border:1px solid #ebe9f3;
+        border-radius:11px; background:#fff; box-shadow:0 3px 10px rgba(31,27,65,.035);
+    }
+    .rp-table.rp-outstanding-table tbody tr:hover,
+    .rp-table.rp-history-table tbody tr:hover { background:#fff; }
+    .rp-table.rp-outstanding-table td,
+    .rp-table.rp-history-table td {
+        display:flex; flex-direction:column; align-items:flex-start; justify-content:center;
+        min-width:0; padding:10px 2px; border-bottom:1px solid #f0eff5;
+        overflow-wrap:anywhere; font-size:12px;
+    }
+    .rp-table.rp-outstanding-table td::before,
+    .rp-table.rp-history-table td::before {
+        content:attr(data-mobile-label); display:block; margin-bottom:5px;
+        color:#89879c; font-size:9px; font-weight:800; text-transform:uppercase;
+        letter-spacing:.55px;
+    }
+    /* Labels are supplied by column position so the database/business markup stays untouched. */
+    .rp-outstanding-table td:nth-child(1)::before { content:"Order"; }
+    .rp-outstanding-table td:nth-child(2)::before { content:"Customer"; }
+    .rp-outstanding-table td:nth-child(3)::before { content:"Order total"; }
+    .rp-outstanding-table td:nth-child(4)::before { content:"Already paid"; }
+    .rp-outstanding-table td:nth-child(5)::before { content:"Balance due"; }
+    .rp-outstanding-table td:nth-child(6)::before { content:"QR status"; }
+    .rp-outstanding-table td:nth-child(7)::before { content:"Next action"; }
+    .rp-history-table td:nth-child(1)::before { content:"Payment ID"; }
+    .rp-history-table td:nth-child(2)::before { content:"Restaurant order"; }
+    .rp-history-table td:nth-child(3)::before { content:"Customer"; }
+    .rp-history-table td:nth-child(4)::before { content:"Amount"; }
+    .rp-history-table td:nth-child(5)::before { content:"Method"; }
+    .rp-history-table td:nth-child(6)::before { content:"Reference"; }
+    .rp-history-table td:nth-child(7)::before { content:"Payment status"; }
+    .rp-history-table td:nth-child(8)::before { content:"Date & time"; }
+    .rp-history-table td:nth-child(9)::before { content:"Available actions"; }
+    .rp-table.rp-outstanding-table td:last-child,
+    .rp-table.rp-history-table td:last-child { grid-column:1/-1; border-bottom:0; }
+    .rp-table.rp-outstanding-table td:nth-last-child(2),
+    .rp-table.rp-history-table td:nth-last-child(2) { border-bottom:1px solid #f0eff5; }
+    .rp-table.rp-history-table td:nth-child(6),
+    .rp-table.rp-history-table td:nth-child(8) { grid-column:1/-1; }
+    .rp-table.rp-history-table td:nth-child(9) { padding-top:11px; }
+    .rp-table.rp-history-table .rp-actions { width:100%; min-width:0; }
+    .rp-table.rp-history-table .rp-actions form { display:inline-flex; }
+    .rp-table.rp-outstanding-table td[colspan],
+    .rp-table.rp-history-table td[colspan] { grid-column:1/-1; border:0; }
+    .rp-table.rp-outstanding-table td[colspan]::before,
+    .rp-table.rp-history-table td[colspan]::before { display:none; }
+    .rp-table.rp-outstanding-table tbody tr:has(td[colspan]),
+    .rp-table.rp-history-table tbody tr:has(td[colspan]) { display:block; padding:0; }
+    .rp-empty { min-height:145px; padding:25px 12px; }
+    .rp-actions { gap:7px; }
+    .rp-action-btn { min-height:35px; padding:8px 10px; }
+    .rp-pagination { padding:13px; }
+    .rp-pagination-links { width:100%; }
+    .rp-qr-panel { padding:15px; }
+    .rp-qr-layout { gap:16px; }
+    .rp-qr-image { width:min(220px,100%); }
+    .rp-qr-amount { font-size:26px; }
+    .rp-modal-backdrop { padding:0; align-items:flex-end; }
+    .rp-modal { max-width:none; max-height:94dvh; border-radius:16px 16px 0 0; }
+    .rp-modal-head { padding:16px; }
+    .rp-modal-body { padding:16px; }
+    .rp-modal-footer { padding:13px 16px calc(13px + env(safe-area-inset-bottom)); }
+    .rp-modal-footer > button { flex:1 1 auto; }
+    .rp-balance-box { align-items:flex-start; flex-direction:column; gap:5px; }
+    .rp-balance-box strong { font-size:20px; }
+}
+@media (max-width: 390px) {
+    .rp-stats { grid-template-columns:1fr 1fr; }
+    .rp-filters { grid-template-columns:1fr; }
+    .rp-filters .rp-field:first-child { grid-column:auto; }
+    .rp-table.rp-outstanding-table tbody tr,
+    .rp-table.rp-history-table tbody tr { grid-template-columns:1fr 1fr; gap:0 9px; padding:7px 10px; }
+    .rp-history-table td:nth-child(6),.rp-history-table td:nth-child(8) { grid-column:1/-1; }
+}
+
+
+/* =========================================================
+   CUSTOM SELECTS — BODY-PORTALLED, VIEWPORT AWARE
+========================================================= */
+.rp-native-select-hidden {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+.rp-custom-select { position: relative; width: 100%; min-width: 0; }
+.rp-custom-select-trigger {
+    width: 100%; min-height: 39px; display: flex; align-items: center;
+    justify-content: space-between; gap: 10px; padding: 0 11px;
+    border: 1px solid #e4e2ec; border-radius: 7px; background: #fff;
+    color: var(--rp-ink); font: inherit; font-size: 12px; text-align: left;
+    cursor: pointer; transition: border-color .2s, box-shadow .2s;
+}
+.rp-custom-select-trigger:hover { border-color: #cfc7f5; }
+.rp-custom-select.is-open .rp-custom-select-trigger,
+.rp-custom-select-trigger:focus-visible {
+    outline: none; border-color: var(--rp-primary);
+    box-shadow: 0 0 0 3px rgba(105,87,200,.10);
+}
+.rp-custom-select-trigger-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-custom-select-trigger > i { flex: 0 0 auto; color: #9290a5; font-size: 10px; transition: transform .18s; }
+.rp-custom-select.is-open .rp-custom-select-trigger > i { transform: rotate(180deg); }
+.rp-custom-select-menu {
+    position: fixed; z-index: 1000005; display: none; overflow-y: auto;
+    overscroll-behavior: contain; padding: 5px; border: 1px solid #e8e5f1;
+    border-radius: 9px; background: #fff; box-shadow: 0 12px 32px rgba(35,30,70,.18);
+    max-height: min(260px, calc(100dvh - 20px));
+}
+.rp-custom-select-menu.is-visible { display: block; }
+.rp-custom-select-option {
+    width: 100%; min-height: 37px; display: flex; align-items: center;
+    justify-content: space-between; gap: 10px; padding: 8px 10px;
+    border: 0; border-radius: 6px; background: transparent; color: #596477;
+    font: inherit; font-size: 11px; text-align: left; cursor: pointer;
+}
+.rp-custom-select-option:hover, .rp-custom-select-option.is-highlighted { background: #f5f3ff; color: #5e4db8; }
+.rp-custom-select-option.is-selected { background: #f0edff; color: #5d4bb9; font-weight: 750; }
+.rp-custom-select-option i { color: var(--rp-primary); font-size: 10px; }
+.rp-custom-select-menu::-webkit-scrollbar { width: 5px; }
+.rp-custom-select-menu::-webkit-scrollbar-thumb { background: #d8d3e9; border-radius: 10px; }
+.rp-modal-field .rp-custom-select-trigger { min-height: 43px; }
+
+/* FLATPICKR — SAME PURPLE SYSTEM, MOBILE VIEWPORT SAFE */
+.rp-date-input { cursor: pointer; background: #fff !important; padding-right: 34px !important; }
+.flatpickr-calendar {
+    z-index: 1000010 !important; width: 307px; max-width: calc(100vw - 20px);
+    box-sizing: border-box; font-family: inherit; border: 1px solid #e9e5f2 !important;
+    border-radius: 12px !important; box-shadow: 0 14px 38px rgba(35,30,70,.18) !important;
+    overflow: hidden;
+}
+.flatpickr-calendar.open { z-index: 1000010 !important; }
+.flatpickr-months { padding-top: 5px; }
+.flatpickr-current-month { font-size: 14px !important; font-weight: 750 !important; }
+.flatpickr-weekdays, span.flatpickr-weekday { background: #f8f7fc !important; }
+span.flatpickr-weekday { color: #7d8495 !important; font-size: 10px !important; font-weight: 750 !important; }
+.flatpickr-day.selected, .flatpickr-day.startRange, .flatpickr-day.endRange,
+.flatpickr-day.selected:hover, .flatpickr-day.startRange:hover, .flatpickr-day.endRange:hover {
+    background: #6957c8 !important; border-color: #6957c8 !important;
+}
+.flatpickr-day.today { border-color: #a99de5 !important; }
+.flatpickr-day:hover { background: #f0edff !important; border-color: #f0edff !important; }
+.flatpickr-calendar.arrowTop:before, .flatpickr-calendar.arrowTop:after,
+.flatpickr-calendar.arrowBottom:before, .flatpickr-calendar.arrowBottom:after { display: none; }
+@media (max-width: 650px) {
+    .rp-custom-select-trigger { min-height: 44px; }
+    .rp-modal-field .rp-custom-select-trigger { min-height: 45px; }
+    .flatpickr-calendar { width: min(307px, calc(100vw - 20px)) !important; max-width: calc(100vw - 20px) !important; }
+}
 </style>
 
 <div class="rp-page">
@@ -1919,13 +2153,13 @@ require_once __DIR__ . '/../../admin/includes/header.php';
             <div>
                 <h2 class="rp-panel-title">Outstanding Restaurant Orders</h2>
                 <div class="rp-panel-subtitle">
-                    Generate a single-use UPI QR directly for an outstanding order.
+                    Collect the remaining balance or generate a single-use Razorpay UPI QR.
                 </div>
             </div>
         </div>
 
         <div class="rp-table-wrap">
-            <table class="rp-table" style="min-width:850px;">
+            <table class="rp-table rp-outstanding-table" style="min-width:850px;">
 
                 <thead>
                     <tr>
@@ -2108,6 +2342,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
                 <div class="rp-panel-subtitle">
                     <?= number_format($totalRecords) ?> matching payment records
+                    · UPI/QR confirmations are controlled by Razorpay webhook
                 </div>
             </div>
         </div>
@@ -2166,9 +2401,11 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                 <label>From Date</label>
 
                 <input
-                    type="date"
+                    type="text"
                     name="date_from"
-                    class="rp-input"
+                    class="rp-input rp-date-input"
+                    inputmode="none"
+                    autocomplete="off"
                     value="<?= rpEscape($dateFrom) ?>"
                 >
             </div>
@@ -2177,9 +2414,11 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                 <label>To Date</label>
 
                 <input
-                    type="date"
+                    type="text"
                     name="date_to"
-                    class="rp-input"
+                    class="rp-input rp-date-input"
+                    inputmode="none"
+                    autocomplete="off"
                     value="<?= rpEscape($dateTo) ?>"
                 >
             </div>
@@ -2194,7 +2433,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
         <div class="rp-table-wrap">
 
-            <table class="rp-table">
+            <table class="rp-table rp-history-table">
 
                 <thead>
                     <tr>
@@ -2855,6 +3094,200 @@ require_once __DIR__ . '/../../admin/includes/header.php';
     </div>
 
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    /* Flatpickr date filters: ISO value is retained for PHP GET handling. */
+    if (typeof flatpickr === 'function') {
+        document.querySelectorAll('.rp-date-input').forEach(function (input) {
+            flatpickr(input, {
+                dateFormat: 'Y-m-d',
+                altInput: true,
+                altFormat: 'd M Y',
+                allowInput: false,
+                disableMobile: true,
+                appendTo: document.body,
+                position: 'auto',
+                monthSelectorType: 'static',
+                static: false,
+                onReady: function (selectedDates, dateStr, instance) {
+                    if (instance.altInput) {
+                        instance.altInput.classList.add('rp-input', 'rp-date-input');
+                        instance.altInput.setAttribute('readonly', 'readonly');
+                        instance.altInput.setAttribute('aria-label', input.name === 'date_from' ? 'From date' : 'To date');
+                    }
+                }
+            });
+        });
+    }
+
+    /* Custom select UI. Original selects remain the source of truth for form values. */
+    const selects = Array.from(document.querySelectorAll(
+        '.rp-filters select, #rpOrderSelect, #rpPaymentMethod, #rpPaymentStatus'
+    ));
+    const dropdowns = [];
+
+    function closeOthers(except) {
+        dropdowns.forEach(function (item) { if (item !== except) item.close(); });
+    }
+
+    function createDropdown(select) {
+        if (!select || select.dataset.rpCustomised === '1') return;
+        const wrapper = document.createElement('div');
+        wrapper.className = 'rp-custom-select';
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'rp-custom-select-trigger';
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+        const label = document.createElement('span');
+        label.className = 'rp-custom-select-trigger-text';
+        const arrow = document.createElement('i');
+        arrow.className = 'fa-solid fa-chevron-down';
+        trigger.append(label, arrow);
+
+        const menu = document.createElement('div');
+        menu.className = 'rp-custom-select-menu';
+        menu.setAttribute('role', 'listbox');
+        menu.setAttribute('tabindex', '-1');
+        select.parentNode.insertBefore(wrapper, select.nextSibling);
+        wrapper.appendChild(trigger);
+        select.classList.add('rp-native-select-hidden');
+        select.setAttribute('aria-hidden', 'true');
+        select.tabIndex = -1;
+        select.dataset.rpCustomised = '1';
+        document.body.appendChild(menu);
+
+        let buttons = [];
+        let highlighted = Math.max(0, select.selectedIndex);
+        let isOpen = false;
+
+        function update() {
+            const opt = select.options[select.selectedIndex];
+            label.textContent = opt ? opt.textContent.trim() : 'Select an option';
+            buttons.forEach(function (button, index) {
+                const selected = index === select.selectedIndex;
+                button.classList.toggle('is-selected', selected);
+                button.setAttribute('aria-selected', selected ? 'true' : 'false');
+                const old = button.querySelector('i');
+                if (old) old.remove();
+                if (selected) {
+                    const check = document.createElement('i');
+                    check.className = 'fa-solid fa-check';
+                    button.appendChild(check);
+                }
+            });
+        }
+
+        function build() {
+            menu.innerHTML = '';
+            buttons = [];
+            Array.from(select.options).forEach(function (option, index) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'rp-custom-select-option';
+                button.textContent = option.textContent.trim();
+                button.disabled = option.disabled;
+                button.setAttribute('role', 'option');
+                button.addEventListener('click', function () {
+                    if (option.disabled) return;
+                    select.selectedIndex = index;
+                    select.dispatchEvent(new Event('change', { bubbles: true }));
+                    update();
+                    close();
+                    trigger.focus();
+                });
+                menu.appendChild(button);
+                buttons.push(button);
+            });
+            update();
+        }
+
+        function position() {
+            if (!isOpen) return;
+            const rect = trigger.getBoundingClientRect();
+            const margin = 10;
+            const viewportW = document.documentElement.clientWidth;
+            const viewportH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+            const width = Math.min(Math.max(rect.width, 180), viewportW - margin * 2);
+            const left = Math.max(margin, Math.min(rect.left, viewportW - width - margin));
+            const below = viewportH - rect.bottom - margin;
+            const above = rect.top - margin;
+            const openUp = below < 190 && above > below;
+            const maxHeight = Math.max(110, Math.min(260, (openUp ? above : below) - 8));
+            menu.style.width = width + 'px';
+            menu.style.left = left + 'px';
+            menu.style.maxHeight = maxHeight + 'px';
+            menu.style.top = openUp ? 'auto' : (rect.bottom + 6) + 'px';
+            menu.style.bottom = openUp ? (window.innerHeight - rect.top + 6) + 'px' : 'auto';
+        }
+
+        function open() {
+            closeOthers(api);
+            build();
+            isOpen = true;
+            wrapper.classList.add('is-open');
+            menu.classList.add('is-visible');
+            trigger.setAttribute('aria-expanded', 'true');
+            highlighted = Math.max(0, select.selectedIndex);
+            position();
+            highlight();
+        }
+        function close() {
+            isOpen = false;
+            wrapper.classList.remove('is-open');
+            menu.classList.remove('is-visible');
+            trigger.setAttribute('aria-expanded', 'false');
+        }
+        function highlight() {
+            buttons.forEach(function (button, index) {
+                button.classList.toggle('is-highlighted', index === highlighted);
+            });
+            if (buttons[highlighted]) buttons[highlighted].scrollIntoView({ block: 'nearest' });
+        }
+        const api = { close: close };
+        trigger.addEventListener('click', function () { isOpen ? close() : open(); });
+        trigger.addEventListener('keydown', function (event) {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                if (!isOpen) open();
+                else {
+                    const step = event.key === 'ArrowDown' ? 1 : -1;
+                    highlighted = Math.max(0, Math.min(buttons.length - 1, highlighted + step));
+                    highlight();
+                }
+            } else if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                if (!isOpen) open();
+                else if (buttons[highlighted]) buttons[highlighted].click();
+            } else if (event.key === 'Escape') close();
+        });
+        select.addEventListener('change', update);
+        document.addEventListener('pointerdown', function (event) {
+            if (isOpen && !wrapper.contains(event.target) && !menu.contains(event.target)) close();
+        });
+        menu.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') { close(); trigger.focus(); }
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                highlighted = Math.max(0, Math.min(buttons.length - 1, highlighted + (event.key === 'ArrowDown' ? 1 : -1)));
+                highlight();
+            }
+        });
+        update();
+        dropdowns.push(api);
+        window.addEventListener('resize', position, { passive: true });
+        window.addEventListener('scroll', position, true);
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', position);
+            window.visualViewport.addEventListener('scroll', position);
+        }
+    }
+
+    selects.forEach(createDropdown);
+});
+</script>
 
 <script>
 function rpOpenModal() {

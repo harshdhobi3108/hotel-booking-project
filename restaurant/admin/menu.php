@@ -1348,6 +1348,69 @@ require_once __DIR__ . '/../../admin/includes/header.php';
     display: none !important;
 }
 
+
+/* Premium custom dropdowns (native selects remain the form/filter source of truth) */
+.rm-select-native {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+.rm-select-wrap { position: relative; width: 100%; min-width: 0; }
+.rm-select-trigger {
+    width: 100%; min-height: 43px; display: flex; align-items: center;
+    justify-content: space-between; gap: 12px; padding: 10px 13px;
+    border: 1px solid #e5e1ed; border-radius: 9px; background: #fff;
+    color: #302b43; font: inherit; font-size: 13px; text-align: left;
+    cursor: pointer; transition: border-color .18s, box-shadow .18s, background .18s;
+}
+.rm-filter-bar .rm-select-wrap { width: auto; min-width: 170px; }
+.rm-filter-bar .rm-select-trigger { min-height: 39px; font-size: 12px; }
+.rm-select-trigger:hover { border-color: #b8a8df; background: #fdfcff; }
+.rm-select-trigger:focus-visible, .rm-select-trigger[aria-expanded="true"] {
+    outline: none; border-color: #8d70d3; box-shadow: 0 0 0 3px rgba(101,65,193,.10);
+}
+.rm-select-trigger .rm-select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-select-trigger .rm-select-chevron { flex: 0 0 auto; color: #817a95; transition: transform .18s; }
+.rm-select-trigger[aria-expanded="true"] .rm-select-chevron { transform: rotate(180deg); }
+.rm-select-menu {
+    position: fixed; z-index: 100000; display: none; overflow-y: auto;
+    max-height: min(280px, calc(100vh - 20px)); padding: 6px;
+    background: #fff; border: 1px solid #e8e2f2; border-radius: 11px;
+    box-shadow: 0 14px 38px rgba(35,25,65,.18);
+    overscroll-behavior: contain; scrollbar-width: thin;
+}
+.rm-select-menu.is-open { display: block; }
+.rm-select-option {
+    width: 100%; min-height: 39px; display: flex; align-items: center;
+    justify-content: space-between; gap: 12px; padding: 9px 11px;
+    border: 0; border-radius: 7px; background: transparent; color: #514b64;
+    font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+}
+.rm-select-option:hover, .rm-select-option.is-active { background: #f5f1fc; color: #5634ad; }
+.rm-select-option[aria-selected="true"] { background: #f0eafd; color: #5634ad; font-weight: 700; }
+.rm-select-option:focus-visible { outline: 2px solid #9b83d7; outline-offset: -2px; }
+.rm-select-option:disabled { opacity: .45; cursor: not-allowed; }
+.rm-select-check { color: #6541c1; font-weight: 800; }
+.rm-filter-bar .rm-select-wrap { flex: 0 1 190px; }
+.rm-field .rm-select-wrap { width: 100%; }
+.rm-field .rm-select-trigger { min-height: 42px; }
+
+@media (max-width: 700px) {
+    .rm-filter-bar .rm-select-wrap { width: 100%; min-width: 0; flex: 1 1 100%; }
+    .rm-filter-bar .rm-select-trigger { min-height: 43px; font-size: 13px; }
+    .rm-header-actions .rm-btn { min-width: 0; padding: 10px 11px; font-size: 12px; }
+    .rm-category-actions form, .rm-row-actions form { display: inline-flex; margin: 0; }
+    .rm-category-actions .rm-mini-btn, .rm-row-actions .rm-mini-btn { min-height: 34px; }
+    .rm-table-wrap { position: relative; -webkit-overflow-scrolling: touch; }
+    .rm-table { min-width: 820px; }
+}
+
 @media (max-width: 1100px) {
     .rm-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1442,6 +1505,571 @@ require_once __DIR__ . '/../../admin/includes/header.php';
         align-items: flex-start;
     }
 }
+
+
+/* =========================================================
+   HOTEL LUX - PREMIUM VISUAL REFINEMENT
+   Presentation-only overrides. Existing PHP/JS behavior intact.
+========================================================= */
+.restaurant-menu-page {
+    --rm-primary: #6957c8;
+    --rm-primary-dark: #5140ad;
+    --rm-bg: #f5f6fb;
+    --rm-border: #e8e9f1;
+    --rm-text: #24243a;
+    --rm-muted: #85869a;
+    padding: clamp(17px, 2.2vw, 32px);
+    background:
+        radial-gradient(ellipse at 7% 0%, rgba(105,87,200,.075), transparent 30%),
+        radial-gradient(ellipse at 100% 12%, rgba(120,105,190,.045), transparent 26%),
+        #f5f6fb;
+    color: #25253b;
+}
+.rm-page-header {
+    position: relative;
+    padding: 27px 29px;
+    margin-bottom: 22px;
+    border: 1px solid rgba(232,233,241,.9);
+    border-radius: 18px;
+    background: linear-gradient(115deg, #fff 0%, #fcfbff 65%, #f5f2ff 100%);
+    box-shadow: 0 8px 28px rgba(35,31,73,.045);
+}
+.rm-heading { min-width: 0; }
+.rm-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    color: #7669b4;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.45px;
+}
+.rm-eyebrow span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #7966d2;
+    box-shadow: 0 0 0 4px rgba(121,102,210,.12);
+}
+.rm-heading h1 {
+    margin-bottom: 8px;
+    color: #24233a;
+    font-size: clamp(23px, 2.2vw, 29px);
+    font-weight: 780;
+    letter-spacing: -.85px;
+    line-height: 1.2;
+}
+.rm-heading p {
+    max-width: 580px;
+    color: #85849a;
+    font-size: 13px;
+    line-height: 1.65;
+}
+.rm-header-actions { gap: 9px; }
+.rm-btn {
+    min-height: 42px;
+    padding: 11px 16px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 750;
+    letter-spacing: .05px;
+    transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+}
+.rm-btn-primary {
+    background: linear-gradient(135deg, #7564d4, #5946b8);
+    box-shadow: 0 6px 14px rgba(91,71,183,.19);
+}
+.rm-btn-primary:hover {
+    background: linear-gradient(135deg, #6856c8, #4f3da9);
+    box-shadow: 0 9px 18px rgba(91,71,183,.24);
+    transform: translateY(-1px);
+}
+.rm-btn-light {
+    background: #fff;
+    border-color: #e7e5ef;
+    color: #514d68 !important;
+    box-shadow: 0 2px 5px rgba(35,31,73,.025);
+}
+.rm-btn-light:hover {
+    background: #f7f5ff;
+    border-color: #d9d2f0;
+}
+.rm-stats {
+    gap: 14px;
+    margin-bottom: 23px;
+}
+.rm-stat {
+    position: relative;
+    overflow: hidden;
+    min-height: 106px;
+    padding: 20px;
+    gap: 15px;
+    border: 1px solid #e9e9f1;
+    border-radius: 15px;
+    background: rgba(255,255,255,.96);
+    box-shadow: 0 5px 18px rgba(35,31,73,.035);
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+.rm-stat::after {
+    content: "";
+    position: absolute;
+    right: -24px;
+    top: -31px;
+    width: 92px;
+    height: 92px;
+    border-radius: 50%;
+    background: rgba(105,87,200,.035);
+}
+.rm-stat:hover {
+    transform: translateY(-2px);
+    border-color: #ddd8f0;
+    box-shadow: 0 10px 24px rgba(35,31,73,.065);
+}
+.rm-stat-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 13px;
+    font-size: 18px;
+}
+.rm-stat-label {
+    margin-bottom: 7px;
+    color: #85849a;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: .15px;
+}
+.rm-stat-value {
+    color: #292741;
+    font-size: 25px;
+    font-weight: 800;
+    letter-spacing: -.6px;
+}
+.rm-section {
+    margin-bottom: 21px;
+    border: 1px solid #e8e8f0;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 6px 22px rgba(35,31,73,.035);
+}
+.rm-section-header {
+    padding: 20px 23px;
+    background: linear-gradient(180deg, #fff, #fdfdff);
+    border-bottom: 1px solid #efeff4;
+}
+.rm-section-title {
+    color: #292740;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: -.2px;
+}
+.rm-section-subtitle {
+    margin-top: 6px;
+    color: #8a899d;
+    font-size: 11px;
+    line-height: 1.5;
+}
+.rm-section-body { padding: 23px; }
+.rm-alert {
+    border-radius: 11px;
+    padding: 14px 17px;
+    box-shadow: 0 3px 10px rgba(35,31,73,.025);
+}
+.rm-form-layout { gap: 25px; }
+.rm-field label {
+    margin-bottom: 8px;
+    color: #4c4962;
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: .12px;
+}
+.rm-field input,
+.rm-field select,
+.rm-field textarea {
+    min-height: 44px;
+    padding: 11px 13px;
+    border: 1px solid #e4e3ed;
+    border-radius: 10px;
+    background: #fff;
+    color: #343149;
+    font-size: 12px;
+    transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+.rm-field textarea { min-height: 96px; }
+.rm-field input:hover,
+.rm-field select:hover,
+.rm-field textarea:hover { border-color: #cfc9e6; }
+.rm-field input:focus,
+.rm-field select:focus,
+.rm-field textarea:focus {
+    border-color: #9384d8;
+    box-shadow: 0 0 0 4px rgba(105,87,200,.09);
+    background: #fefeff;
+}
+.rm-field small { color: #9291a3; font-size: 10px; }
+.rm-form-actions { margin-top: 22px; gap: 10px; }
+.rm-note {
+    align-self: start;
+    border: 1px solid #eae6f7;
+    border-radius: 13px;
+    background: linear-gradient(145deg, #faf9ff, #f6f4fc);
+    padding: 18px;
+    color: #77738c;
+    font-size: 11px;
+}
+.rm-note strong { color: #51467f; }
+.rm-category-grid { gap: 14px; }
+.rm-category-card {
+    padding: 17px;
+    gap: 12px;
+    border: 1px solid #e9e8f0;
+    border-radius: 13px;
+    background: linear-gradient(160deg, #fff, #fdfcff);
+    box-shadow: 0 3px 12px rgba(35,31,73,.025);
+    transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+.rm-category-card:hover {
+    transform: translateY(-2px);
+    border-color: #d9d2ef;
+    box-shadow: 0 9px 20px rgba(50,39,105,.065);
+}
+.rm-category-name { color: #302d49; font-size: 13px; font-weight: 800; }
+.rm-category-description { color: #85849a; font-size: 11px; line-height: 1.65; }
+.rm-category-meta {
+    padding-top: 2px;
+    color: #85849a;
+    font-size: 10px;
+}
+.rm-category-actions {
+    gap: 7px;
+    padding-top: 12px;
+    border-top-color: #eeedf4;
+}
+.rm-mini-btn {
+    min-height: 31px;
+    padding: 7px 10px;
+    border-color: #e7e5ef;
+    border-radius: 8px;
+    color: #5b5770;
+    font-size: 10px;
+    font-weight: 750;
+    transition: background .16s ease, border-color .16s ease, color .16s ease;
+}
+.rm-mini-btn:hover {
+    border-color: #d9d1f0;
+    background: #f6f3ff;
+    color: #5c48b3;
+}
+.rm-mini-btn.danger {
+    border-color: #f5dddd;
+    background: #fff8f8;
+    color: #bd4e58;
+}
+.rm-mini-btn.danger:hover { background: #fff0f0; border-color: #efcaca; }
+.rm-badge {
+    padding: 6px 10px;
+    border: 1px solid transparent;
+    font-size: 9px;
+    letter-spacing: .15px;
+}
+.rm-badge-active,
+.rm-badge-available { border-color: #d8f0e2; background: #effaf3; color: #287a50; }
+.rm-badge-inactive,
+.rm-badge-unavailable { border-color: #f6dfdc; background: #fff5f3; color: #b95b4b; }
+.rm-badge-featured { border-color: #f3e6c7; background: #fff9eb; color: #98701f; }
+.rm-filter-bar { gap: 9px; }
+.rm-filter-bar input,
+.rm-filter-bar select {
+    min-height: 40px;
+    border-color: #e7e6ef;
+    border-radius: 9px;
+    padding: 9px 12px;
+    color: #55516a;
+    font-size: 11px;
+}
+.rm-filter-bar input:focus {
+    border-color: #9384d8;
+    box-shadow: 0 0 0 3px rgba(105,87,200,.08);
+    outline: none;
+}
+.rm-filter-bar input::placeholder { color: #aaa8b8; }
+.rm-table-wrap {
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #d8d4e8 transparent;
+}
+.rm-table { min-width: 900px; }
+.rm-table th {
+    padding: 14px 16px;
+    background: #f9f9fc;
+    color: #88879b;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .8px;
+}
+.rm-table td {
+    padding: 15px 16px;
+    border-bottom-color: #f0eff5;
+    color: #5c596f;
+    font-size: 11px;
+}
+.rm-table tbody tr { transition: background .16s ease; }
+.rm-table tbody tr:hover { background: #fbfaff; }
+.rm-item-cell { gap: 12px; min-width: 215px; }
+.rm-item-image,
+.rm-item-placeholder {
+    width: 52px;
+    height: 52px;
+    border-radius: 11px;
+    border: 1px solid #eeedf4;
+}
+.rm-item-name { color: #302d49; font-size: 11px; font-weight: 800; }
+.rm-item-description {
+    max-width: 245px;
+    color: #9291a3;
+    font-size: 10px;
+    line-height: 1.45;
+}
+.rm-food-type { color: #5d596f; font-size: 10px; font-weight: 700; }
+.rm-price { color: #302d49 !important; font-size: 12px !important; font-weight: 800; }
+.rm-row-actions { gap: 5px; min-width: 190px; }
+.rm-empty {
+    padding: 42px 16px;
+    color: #9291a3;
+    font-size: 11px;
+}
+.rm-empty strong { color: #3c3953; font-size: 13px; }
+.rm-select-trigger {
+    min-height: 44px;
+    border-color: #e4e3ed;
+    border-radius: 10px;
+    color: #343149;
+    font-size: 12px;
+}
+.rm-filter-bar .rm-select-trigger {
+    min-height: 40px;
+    border-radius: 9px;
+    font-size: 11px;
+}
+.rm-select-trigger:hover { border-color: #cfc8e8; background: #fdfcff; }
+.rm-select-menu {
+    border-color: #e7e2f1;
+    border-radius: 12px;
+    box-shadow: 0 18px 48px rgba(31,25,66,.2);
+}
+.rm-select-option { min-height: 40px; border-radius: 8px; font-size: 11px; }
+.rm-current-image img {
+    width: 70px;
+    height: 70px;
+    border-radius: 11px;
+}
+.rm-checkbox-row { gap: 20px; }
+.rm-checkbox { color: #55516a; font-size: 11px; }
+
+@media (max-width: 900px) {
+    .rm-page-header { padding: 23px; }
+    .rm-section-header { align-items: flex-start; }
+}
+@media (max-width: 700px) {
+    .restaurant-menu-page { padding: 13px; }
+    .rm-page-header {
+        padding: 20px 17px;
+        border-radius: 14px;
+        gap: 17px;
+    }
+    .rm-heading h1 { font-size: 21px; letter-spacing: -.55px; }
+    .rm-heading p { font-size: 11px; }
+    .rm-header-actions { gap: 8px; }
+    .rm-header-actions .rm-btn {
+        min-height: 40px;
+        padding: 9px 10px;
+        font-size: 10px;
+    }
+    .rm-stats { gap: 9px; margin-bottom: 17px; }
+    .rm-stat {
+        min-height: 94px;
+        padding: 12px;
+        gap: 9px;
+        border-radius: 12px;
+    }
+    .rm-stat-icon { width: 34px; height: 34px; border-radius: 10px; font-size: 14px; }
+    .rm-stat-label { font-size: 9px; line-height: 1.4; }
+    .rm-stat-value { font-size: 20px; }
+    .rm-section { margin-bottom: 16px; border-radius: 13px; }
+    .rm-section-header { padding: 16px; gap: 13px; }
+    .rm-section-body { padding: 16px; }
+    .rm-section-title { font-size: 14px; }
+    .rm-section-subtitle { font-size: 10px; }
+    .rm-category-grid { grid-template-columns: 1fr; }
+    .rm-category-card { padding: 15px; }
+    .rm-form-grid { gap: 13px; }
+    .rm-filter-bar { gap: 8px; }
+    .rm-filter-bar input { width: 100%; min-height: 43px; }
+    .rm-table { min-width: 880px; }
+    .rm-table th, .rm-table td { padding: 12px 13px; }
+    .rm-row-actions { min-width: 185px; }
+}
+@media (max-width: 380px) {
+    .rm-page-header { padding: 17px 14px; }
+    .rm-header-actions { flex-direction: column; }
+    .rm-header-actions .rm-btn { width: 100%; }
+    .rm-stat { padding: 10px; }
+    .rm-stat-value { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .restaurant-menu-page *,
+    .restaurant-menu-page *::before,
+    .restaurant-menu-page *::after {
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
+    }
+}
+
+
+
+/* =========================================================
+   HOTEL LUX — REFINED PREMIUM LAYOUT / RESPONSIVE SYSTEM
+   Final layer intentionally consolidates visual behaviour.
+========================================================= */
+.restaurant-menu-page{
+    --rm-primary:#6957c8;--rm-primary-deep:#5140a8;--rm-ink:#24243b;
+    --rm-muted:#77778d;--rm-line:#e8e8f1;--rm-canvas:#f5f6fb;
+    width:100%;max-width:100%;min-width:0;padding:clamp(16px,2.2vw,30px);
+    color:var(--rm-ink);background:var(--rm-canvas);overflow-x:clip;
+    font-family:inherit;
+}
+.restaurant-menu-page a,.restaurant-menu-page button,.restaurant-menu-page input,
+.restaurant-menu-page textarea{ -webkit-tap-highlight-color:transparent; }
+.rm-page-header{
+    position:relative;isolation:isolate;overflow:hidden;align-items:center;
+    padding:clamp(22px,2.6vw,34px);margin-bottom:20px;border:1px solid #e6e5f0;
+    border-radius:20px;background:linear-gradient(112deg,#fff 0%,#fff 56%,#f2efff 100%);
+    box-shadow:0 10px 32px rgba(39,35,79,.055);
+}
+.rm-page-header:after{content:"";position:absolute;z-index:-1;width:230px;height:230px;right:-90px;top:-125px;border-radius:50%;background:rgba(105,87,200,.07)}
+.rm-heading h1{font-size:clamp(24px,2.1vw,31px);line-height:1.18;letter-spacing:-1px;color:#25243d;font-weight:800}
+.rm-heading p{font-size:13px;line-height:1.65;color:#77778d}
+.rm-eyebrow{font-size:10px;letter-spacing:1.5px;color:#7569b5;font-weight:800}
+.rm-header-actions{position:relative;z-index:1;gap:9px}
+.rm-btn{min-height:43px;border-radius:11px;padding:11px 16px;font-size:12px;font-weight:750}
+.rm-btn-primary{background:linear-gradient(135deg,#7666d4,#5947b8);box-shadow:0 7px 17px rgba(89,71,184,.2)}
+.rm-btn-primary:hover{transform:translateY(-1px);background:linear-gradient(135deg,#6c5bc9,#4e3ca9)}
+.rm-stats{gap:13px;margin-bottom:20px}
+.rm-stat{min-height:108px;padding:19px;border-radius:16px;border-color:#e7e7f0;background:#fff;box-shadow:0 5px 18px rgba(39,35,79,.035)}
+.rm-stat-icon{width:46px;height:46px;border-radius:14px}
+.rm-stat-label{font-size:11px;font-weight:700;color:#85849a}
+.rm-stat-value{font-size:26px;letter-spacing:-.7px;color:#292840}
+.rm-section{border:1px solid #e6e6ef;border-radius:17px;margin-bottom:20px;box-shadow:0 7px 24px rgba(39,35,79,.04);background:#fff}
+.rm-section-header{padding:20px 23px;background:linear-gradient(180deg,#fff,#fdfdff);border-bottom:1px solid #eeeef4}
+.rm-section-title{font-size:15px;font-weight:800;color:#292840;letter-spacing:-.2px}
+.rm-section-subtitle{font-size:11px;color:#85849a;line-height:1.55}
+.rm-section-body{padding:clamp(16px,2vw,24px)}
+.rm-form-layout{grid-template-columns:minmax(0,1.35fr) minmax(245px,.65fr);gap:22px;align-items:start}
+.rm-form-grid{gap:17px}
+.rm-field label{font-size:11px;font-weight:750;color:#4e4b64;margin-bottom:8px}
+.rm-field input,.rm-field textarea{min-height:45px;border-radius:10px;border-color:#e3e3ed;padding:11px 13px;font-size:12px}
+.rm-field textarea{min-height:100px;line-height:1.55}
+.rm-field input:focus,.rm-field textarea:focus{border-color:#9688db;box-shadow:0 0 0 4px rgba(105,87,200,.09)}
+.rm-note{position:relative;border-radius:14px;padding:19px;background:linear-gradient(145deg,#faf9ff,#f5f3fc);border-color:#e8e4f5;color:#77738d;font-size:11px;line-height:1.8}
+.rm-note strong{color:#4d437c}
+.rm-category-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.rm-category-card{padding:17px;border:1px solid #e8e8f0;border-radius:14px;background:#fff;box-shadow:0 3px 12px rgba(39,35,79,.025)}
+.rm-category-card:hover{border-color:#d7d0f0;box-shadow:0 10px 23px rgba(39,35,79,.065);transform:translateY(-2px)}
+.rm-category-name{font-size:13px;font-weight:800;color:#302e49}
+.rm-category-description{font-size:11px;line-height:1.6;color:#85849a;min-height:18px}
+.rm-category-meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:10px;color:#88879b}
+.rm-category-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.rm-category-actions form,.rm-row-actions form{margin:0}
+.rm-mini-btn{min-height:33px;padding:7px 10px;border-radius:8px;border:1px solid #e6e4ef;background:#fff;color:#5a5670;font-size:10px;font-weight:750;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.rm-mini-btn:hover{background:#f5f2ff;border-color:#d7cff0;color:#5945b3}
+.rm-mini-btn.danger{background:#fff8f8;border-color:#f1dddd;color:#b64d58}
+.rm-filter-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rm-filter-bar input{width:min(310px,100%);min-height:43px;border-radius:10px;border-color:#e5e4ee;font-size:12px;padding:10px 13px}
+.rm-table-wrap{overflow:visible;border:1px solid #ececf3;border-radius:13px}
+.rm-table{width:100%;min-width:0;border-collapse:separate;border-spacing:0;table-layout:auto}
+.rm-table th{padding:14px 13px;background:#f8f8fc;color:#838298;font-size:9px;letter-spacing:.75px;font-weight:800;border-bottom:1px solid #eaeaf2}
+.rm-table td{padding:14px 13px;border-bottom:1px solid #f0f0f5;font-size:11px;color:#5e5b72;vertical-align:middle}
+.rm-table tbody tr:last-child td{border-bottom:0}
+.rm-table tbody tr:hover{background:#fcfbff}
+.rm-item-cell{min-width:190px;gap:11px}
+.rm-item-image,.rm-item-placeholder{width:50px;height:50px;border-radius:12px;border:1px solid #eeedf4}
+.rm-item-name{font-size:11px;font-weight:800;color:#302e49}
+.rm-item-description{max-width:230px;font-size:10px;color:#8a899c}
+.rm-price{font-size:12px!important;font-weight:800;color:#302e49!important;white-space:nowrap}
+.rm-row-actions{min-width:0;gap:5px}
+.rm-row-actions .rm-mini-btn{white-space:nowrap}
+.rm-badge{font-size:9px;font-weight:800;padding:6px 9px;border-radius:30px}
+.rm-alert{border-radius:11px;padding:14px 16px;font-size:12px}
+.rm-empty{padding:34px 15px;font-size:12px}
+
+/* Custom dropdowns are portalled to body and positioned against the live viewport. */
+.rm-select-wrap{width:100%;min-width:0}
+.rm-select-trigger{width:100%;min-height:45px;padding:10px 13px;border:1px solid #e3e3ed;border-radius:10px;background:#fff;color:#343149;font-size:12px;font-weight:600;box-shadow:0 1px 2px rgba(30,25,60,.02)}
+.rm-select-trigger:hover{border-color:#bdb2e6;background:#fdfcff}
+.rm-select-trigger:focus-visible,.rm-select-trigger[aria-expanded="true"]{outline:none;border-color:#8d7bd2;box-shadow:0 0 0 4px rgba(105,87,200,.11)}
+.rm-filter-bar .rm-select-wrap{flex:0 1 190px;min-width:155px}
+.rm-filter-bar .rm-select-trigger{min-height:43px}
+.rm-select-menu{position:fixed!important;z-index:2147483000!important;display:none;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;max-height:280px;padding:6px;background:#fff;border:1px solid #e5e1f0;border-radius:12px;box-shadow:0 18px 48px rgba(31,25,66,.2);scrollbar-width:thin}
+.rm-select-menu.is-open{display:block}
+.rm-select-option{min-height:42px;padding:10px 11px;border-radius:8px;font-size:12px;touch-action:manipulation}
+.rm-select-option[aria-selected="true"]{background:#f1edfc;color:#5541ad}
+
+@media(max-width:1100px){.rm-category-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rm-form-layout{grid-template-columns:1fr}.rm-note{max-width:none}}
+@media(max-width:760px){
+ .restaurant-menu-page{padding:12px;background:#f5f6fb}
+ .rm-page-header{padding:20px 17px;border-radius:16px;gap:16px;align-items:flex-start}
+ .rm-heading h1{font-size:23px}.rm-heading p{font-size:11px}
+ .rm-header-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}
+ .rm-header-actions .rm-btn{width:100%;min-width:0;padding:10px 8px;font-size:11px}
+ .rm-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:15px}
+ .rm-stat{min-height:88px;padding:12px;gap:9px;border-radius:12px}
+ .rm-stat-icon{width:35px;height:35px;border-radius:10px;font-size:14px}
+ .rm-stat-label{font-size:9px;line-height:1.35}.rm-stat-value{font-size:21px}
+ .rm-section{border-radius:14px;margin-bottom:15px}.rm-section-header{padding:16px}.rm-section-body{padding:14px}
+ .rm-section-title{font-size:14px}.rm-section-subtitle{font-size:10px}
+ .rm-form-grid{grid-template-columns:1fr;gap:13px}.rm-field.full{grid-column:auto}
+ .rm-field input,.rm-field textarea,.rm-field .rm-select-trigger{min-height:46px;font-size:13px}
+ .rm-category-grid{grid-template-columns:1fr;gap:10px}.rm-category-card{padding:15px}
+ .rm-category-actions .rm-mini-btn{min-height:36px;padding:8px 11px}
+ .rm-filter-bar{display:grid;grid-template-columns:1fr;gap:9px;width:100%}
+ .rm-filter-bar input,.rm-filter-bar .rm-select-wrap{width:100%;min-width:0;max-width:none}
+ .rm-filter-bar .rm-select-trigger{min-height:45px;font-size:13px}
+ /* Desktop table becomes readable stacked item cards; no sideways scrolling. */
+ .rm-table-wrap{overflow:visible;border:0;background:transparent}
+ .rm-table{display:block;width:100%;min-width:0;border:0}
+ .rm-table thead{display:none}
+ .rm-table tbody{display:grid;grid-template-columns:1fr;gap:11px}
+ .rm-table tbody tr.menu-item-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:12px;border:1px solid #e8e8f0;border-radius:14px;background:#fff;box-shadow:0 4px 14px rgba(39,35,79,.035)}
+ .rm-table tbody tr.menu-item-row[style*="display: none"]{display:none!important}
+ .rm-table td{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:9px 5px;border:0;border-bottom:1px solid #f1f0f6;font-size:11px;text-align:right}
+ .rm-table td:before{content:attr(data-label);font-size:9px;font-weight:800;letter-spacing:.35px;text-transform:uppercase;color:#9290a4;text-align:left;flex:0 0 auto}
+ .rm-table td:first-child{grid-column:1/-1;display:block;padding:3px 2px 12px;margin-bottom:4px;border-bottom:1px solid #efedf5;text-align:left}
+ .rm-table td:first-child:before{display:none}
+ .rm-table td:nth-child(2){grid-column:1/-1}
+ .rm-table td:nth-child(7){border-bottom:0}
+ .rm-table td:last-child{grid-column:1/-1;display:block;padding:11px 2px 2px;border-bottom:0;text-align:left}
+ .rm-table td:last-child:before{display:block;margin-bottom:8px}
+ .rm-item-cell{min-width:0;gap:11px}
+ .rm-item-image,.rm-item-placeholder{width:56px;height:56px;border-radius:12px}
+ .rm-item-name{font-size:12px}.rm-item-description{max-width:100%;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+ .rm-row-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
+ .rm-row-actions form,.rm-row-actions>a{width:100%;display:flex}
+ .rm-row-actions .rm-mini-btn{width:100%;min-height:38px;font-size:10px}
+ .rm-table tbody tr:not(.menu-item-row) td{display:block;text-align:center}
+ .rm-table tbody tr:not(.menu-item-row) td:before{display:none}
+ .rm-empty{padding:25px 12px}
+ .rm-form-actions{display:grid;grid-template-columns:1fr 1fr}.rm-form-actions .rm-btn{width:100%}
+ .rm-select-menu{max-width:calc(100vw - 16px)!important;border-radius:13px;padding:7px}
+ .rm-select-option{min-height:46px;font-size:13px}
+}
+@media(max-width:390px){
+ .rm-page-header{padding:18px 14px}.rm-heading h1{font-size:21px}
+ .rm-header-actions{grid-template-columns:1fr}.rm-stat{padding:10px;gap:7px}.rm-stat-value{font-size:19px}
+ .rm-table tbody tr.menu-item-row{padding:10px}.rm-table td{font-size:10px}
+ .rm-row-actions{grid-template-columns:1fr 1fr}
+}
+
 </style>
 
 <div class="restaurant-menu-page">
@@ -1451,6 +2079,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
     <div class="rm-page-header">
 
         <div class="rm-heading">
+            <div class="rm-eyebrow"><span></span> FOOD &amp; BEVERAGE · CONTROL CENTRE</div>
             <h1>Restaurant Menu Management</h1>
             <p>Manage food categories, menu items, pricing and availability.</p>
         </div>
@@ -1606,7 +2235,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
                             <div class="rm-field">
                                 <label>Status</label>
-                                <select name="category_status">
+                                <select name="category_status" aria-label="Category status">
                                     <option
                                         value="active"
                                         <?= ($editCategory['status'] ?? 'active') === 'active' ? 'selected' : '' ?>
@@ -1809,7 +2438,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                         <div class="rm-field">
                             <label>Category *</label>
 
-                            <select name="category_id" required>
+                            <select name="category_id" required aria-label="Menu item category">
                                 <option value="">Select Category</option>
 
                                 <?php foreach ($categories as $category): ?>
@@ -2048,7 +2677,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                                 data-status="<?= (int)$item['is_available'] === 1 ? 'available' : 'unavailable' ?>"
                             >
 
-                                <td>
+                                <td data-label="Menu item">
 
                                     <div class="rm-item-cell">
 
@@ -2082,30 +2711,30 @@ require_once __DIR__ . '/../../admin/includes/header.php';
 
                                 </td>
 
-                                <td><?= menuEscape($item['category_name']) ?></td>
+                                <td data-label="Category"><?= menuEscape($item['category_name']) ?></td>
 
-                                <td>
+                                <td data-label="Food type">
                                     <span class="rm-food-type">
                                         <span class="rm-food-dot <?= menuEscape($foodType) ?>"></span>
                                         <?= menuEscape(str_replace('_', ' ', $foodType)) ?>
                                     </span>
                                 </td>
 
-                                <td class="rm-price">
+                                <td class="rm-price" data-label="Price">
                                     ₹<?= number_format((float)$item['price'], 2) ?>
                                 </td>
 
-                                <td>
+                                <td data-label="Prep. time">
                                     <?= (int)$item['preparation_time'] ?> min
                                 </td>
 
-                                <td>
+                                <td data-label="Availability">
                                     <span class="rm-badge <?= (int)$item['is_available'] === 1 ? 'rm-badge-available' : 'rm-badge-unavailable' ?>">
                                         <?= (int)$item['is_available'] === 1 ? 'Available' : 'Unavailable' ?>
                                     </span>
                                 </td>
 
-                                <td>
+                                <td data-label="Featured">
                                     <?php if ((int)$item['is_featured'] === 1): ?>
                                         <span class="rm-badge rm-badge-featured">Featured</span>
                                     <?php else: ?>
@@ -2113,7 +2742,7 @@ require_once __DIR__ . '/../../admin/includes/header.php';
                                     <?php endif; ?>
                                 </td>
 
-                                <td>
+                                <td data-label="Actions">
 
                                     <div class="rm-row-actions">
 
@@ -2247,6 +2876,187 @@ require_once __DIR__ . '/../../admin/includes/header.php';
     categoryFilter.addEventListener('change', filterMenuItems);
     availabilityFilter.addEventListener('change', filterMenuItems);
 
+})();
+
+/* =========================================================
+   VIEWPORT-AWARE CUSTOM SELECTS
+   Keeps the original select controls active for PHP forms
+   and existing filter logic.
+========================================================= */
+(function () {
+    const page = document.querySelector('.restaurant-menu-page');
+    if (!page) return;
+
+    let openControl = null;
+
+    function closeDropdown() {
+        if (!openControl) return;
+        openControl.menu.classList.remove('is-open');
+        openControl.trigger.setAttribute('aria-expanded', 'false');
+        openControl = null;
+    }
+
+    function positionMenu(control) {
+        const rect = control.trigger.getBoundingClientRect();
+        const vv = window.visualViewport;
+        const viewportW = vv ? vv.width : document.documentElement.clientWidth;
+        const viewportH = vv ? vv.height : window.innerHeight;
+        const offsetLeft = vv ? vv.offsetLeft : 0;
+        const offsetTop = vv ? vv.offsetTop : 0;
+        const margin = 8;
+        const width = Math.max(120, Math.min(Math.max(rect.width, 180), viewportW - margin * 2));
+        const left = Math.max(margin, Math.min(rect.left - offsetLeft, viewportW - width - margin));
+
+        control.menu.style.width = width + 'px';
+        control.menu.style.left = (left + offsetLeft) + 'px';
+        control.menu.style.top = (offsetTop + margin) + 'px';
+        control.menu.style.maxHeight = Math.max(100, viewportH - margin * 2) + 'px';
+
+        const menuRect = control.menu.getBoundingClientRect();
+        const topInViewport = rect.top - offsetTop;
+        const bottomInViewport = rect.bottom - offsetTop;
+        const below = viewportH - bottomInViewport - margin;
+        const above = topInViewport - margin;
+        const desired = Math.min(menuRect.height, 300);
+        const openAbove = below < Math.min(desired, 190) && above > below;
+        const available = Math.max(100, openAbove ? above : below);
+        const finalHeight = Math.min(desired, available);
+        const top = openAbove ? topInViewport - finalHeight - 6 : bottomInViewport + 6;
+        control.menu.style.maxHeight = finalHeight + 'px';
+        control.menu.style.top = (offsetTop + Math.max(margin, Math.min(top, viewportH - finalHeight - margin))) + 'px';
+    }
+
+    function syncOptions(control) {
+        const selected = control.select.value;
+        control.options.forEach(function (entry) {
+            const active = entry.option.value === selected;
+            entry.button.setAttribute('aria-selected', active ? 'true' : 'false');
+            entry.check.textContent = active ? '✓' : '';
+        });
+        const option = control.select.options[control.select.selectedIndex];
+        control.value.textContent = option ? option.textContent.trim() : 'Select an option';
+    }
+
+    page.querySelectorAll('select').forEach(function (select, index) {
+        if (select.dataset.rmEnhanced === '1') return;
+        select.dataset.rmEnhanced = '1';
+        select.classList.add('rm-select-native');
+
+        const wrap = document.createElement('div');
+        wrap.className = 'rm-select-wrap';
+        select.parentNode.insertBefore(wrap, select);
+        wrap.appendChild(select);
+
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'rm-select-trigger';
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.setAttribute('aria-label', select.getAttribute('aria-label') || select.name || 'Choose an option');
+        trigger.innerHTML = '<span class="rm-select-value"></span><span class="rm-select-chevron" aria-hidden="true">▾</span>';
+        wrap.appendChild(trigger);
+
+        const menu = document.createElement('div');
+        menu.className = 'rm-select-menu';
+        menu.id = 'rm-select-menu-' + index;
+        menu.setAttribute('role', 'listbox');
+        document.body.appendChild(menu);
+        trigger.setAttribute('aria-controls', menu.id);
+
+        const control = { select, wrap, trigger, menu, value: trigger.querySelector('.rm-select-value'), options: [], activeIndex: 0 };
+
+        Array.from(select.options).forEach(function (option, optionIndex) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'rm-select-option';
+            button.setAttribute('role', 'option');
+            button.disabled = option.disabled;
+            const label = document.createElement('span');
+            label.textContent = option.textContent.trim();
+            const check = document.createElement('span');
+            check.className = 'rm-select-check';
+            check.setAttribute('aria-hidden', 'true');
+            button.append(label, check);
+            menu.appendChild(button);
+            const entry = { button, option, check, index: optionIndex };
+            control.options.push(entry);
+
+            button.addEventListener('click', function () {
+                if (option.disabled) return;
+                select.value = option.value;
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                syncOptions(control);
+                closeDropdown();
+                trigger.focus();
+            });
+        });
+
+        function openDropdown() {
+            if (openControl && openControl !== control) closeDropdown();
+            openControl = control;
+            menu.classList.add('is-open');
+            trigger.setAttribute('aria-expanded', 'true');
+            syncOptions(control);
+            positionMenu(control);
+            const selectedIndex = control.options.findIndex(x => x.option.value === select.value && !x.button.disabled);
+            control.activeIndex = selectedIndex >= 0 ? selectedIndex : control.options.findIndex(x => !x.button.disabled);
+            control.options.forEach((entry, i) => entry.button.classList.toggle('is-active', i === control.activeIndex));
+        }
+
+        trigger.addEventListener('click', function () {
+            if (openControl === control) closeDropdown();
+            else openDropdown();
+        });
+
+        trigger.addEventListener('keydown', function (event) {
+            if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
+                event.preventDefault();
+                if (openControl !== control) openDropdown();
+                else moveActive(event.key === 'ArrowUp' ? -1 : 1);
+            }
+        });
+
+        function moveActive(direction) {
+            const enabled = control.options.map((x, i) => x.button.disabled ? -1 : i).filter(i => i >= 0);
+            if (!enabled.length) return;
+            let position = enabled.indexOf(control.activeIndex);
+            position = (position + direction + enabled.length) % enabled.length;
+            control.activeIndex = enabled[position];
+            control.options.forEach((entry, i) => entry.button.classList.toggle('is-active', i === control.activeIndex));
+            control.options[control.activeIndex].button.focus();
+            control.options[control.activeIndex].button.scrollIntoView({ block: 'nearest' });
+        }
+
+        menu.addEventListener('keydown', function (event) {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault(); moveActive(event.key === 'ArrowDown' ? 1 : -1);
+            } else if (event.key === 'Home' || event.key === 'End') {
+                event.preventDefault();
+                const enabled = control.options.map((x, i) => x.button.disabled ? -1 : i).filter(i => i >= 0);
+                if (enabled.length) {
+                    control.activeIndex = event.key === 'Home' ? enabled[0] : enabled[enabled.length - 1];
+                    control.options[control.activeIndex].button.focus();
+                }
+            } else if (event.key === 'Escape' || event.key === 'Tab') {
+                closeDropdown(); trigger.focus();
+            }
+        });
+
+        select.addEventListener('change', function () { syncOptions(control); });
+        syncOptions(control);
+    });
+
+    document.addEventListener('pointerdown', function (event) {
+        if (!openControl) return;
+        if (!openControl.wrap.contains(event.target) && !openControl.menu.contains(event.target)) closeDropdown();
+    });
+    window.addEventListener('resize', function () { if (openControl) positionMenu(openControl); });
+    window.addEventListener('scroll', function () { if (openControl) positionMenu(openControl); }, true);
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', function () { if (openControl) positionMenu(openControl); });
+        window.visualViewport.addEventListener('scroll', function () { if (openControl) positionMenu(openControl); });
+    }
+    document.addEventListener('keydown', function (event) { if (event.key === 'Escape') closeDropdown(); });
 })();
 </script>
 
